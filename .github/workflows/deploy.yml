@@ -1,15 +1,14 @@
 # Deploy the site to GitHub Pages (dotdecoded.com).
 # The code comes from this repository; the generated data is NOT in git (plan rule) — it comes from
 # the newest GitHub Release whose tag starts with "data-", as one data.tar.gz file that unpacks to data/.
-# Run it by hand (Actions → Deploy site → Run workflow), on every push to main, or when a data release is published.
+# Runs on every push to main, or by hand (Actions → Deploy site → Run workflow) after publishing a new data release.
+# (Not on the release event: GitHub Pages only accepts deploys from main, and a release runs on its tag.)
 name: Deploy site
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
-  release:
-    types: [published]
 
 permissions:
   contents: read

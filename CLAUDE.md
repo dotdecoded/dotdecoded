@@ -39,7 +39,7 @@ The full plan is the PDF "Trucking Site Complete Book v4" (in the owner's Downlo
 - In every browser test, block `googletagmanager.com` and `google-analytics.com` and set localStorage `dd-consent` so tests never count as visits.
 
 ## Deploy
-- `.github/workflows/deploy.yml` (GitHub Pages, source = GitHub Actions): copies the HTML + `assets/`, downloads `data.tar.gz` from the newest release tagged `data-*`, publishes both. Runs on push to main, on a new release, or by hand.
+- `.github/workflows/deploy.yml` (GitHub Pages, source = GitHub Actions): copies the HTML + `assets/`, downloads `data.tar.gz` from the newest release tagged `data-*`, builds sitemaps, publishes. Runs on push to main or by hand (`gh workflow run deploy.yml`) — run it by hand after publishing a data release.
 - New data: build locally (or in CI later), `tar -czf data.tar.gz data`, publish a release `data-YYYYMMDD-…` with that file.
 - GitHub Pages limits: 1 GB site, ~100 GB/month bandwidth. National data is ~780 MB / ~12,700 files.
 
