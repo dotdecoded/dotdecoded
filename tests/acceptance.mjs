@@ -301,6 +301,87 @@ async function privacyScan(samples) {
   return { read, total, missing, hits, enough: total >= PRIV_MIN_FILES };
 }
 
+// ------------------------------------------------------------------ browser contexts, analytics, consent
+
+// Google Tag Manager / Analytics never run in tests: no test counts as a visit, and weights stay first-party.
+// The test browser cannot resolve Google's tag, analytics and ad hosts at all (blocked below the page, so the
+// HTTP cache keeps working; Playwright's route() would switch the cache off and spoil repeat-visit bytes).
+const TAG_HOSTS = ['googletagmanager.com', 'google-analytics.com', 'analytics.google.com', 'doubleclick.net', 'google.com', 'googleadservices.com', 'googlesyndication.com'];
+const NO_TAGS_ARGS = [`--host-resolver-rules=${TAG_HOSTS.flatMap((h) => [`MAP ${h} ~NOTFOUND`, `MAP *.${h} ~NOTFOUND`]).join(', ')}`];
+const TAG_URL = new RegExp(`^https?://([^/]+\\.)?(${TAG_HOSTS.map((h) => h.replace(/\./g, '\\.')).join('|')})/`);
+const TAG_SCRIPT = /^https:\/\/www\.googletagmanager\.com\/(gtm\.js|gtag\/js)\b/;
+/**
+ * Every browser context the suite opens. consent: value seeded into localStorage 'dd-consent' before any page
+ * script runs ('denied' by default; null = a true first visit, which shows the banner). seen: collects the tag
+ * URLs pages ask for (they fail to resolve).
+ */
+async function newCtx(browser, opts = {}, { consent = 'denied', seen = null } = {}) {
+  const ctx = await browser.newContext(opts);
+  if (seen) ctx.on('request', (r) => { if (TAG_URL.test(r.url())) seen.push(r.url()); });
+  if (consent) await ctx.addInitScript((c) => { try { localStorage.setItem('dd-consent', c); } catch { /* storage blocked */ } }, consent);
+  return ctx;
+}
+
+/**
+ * Third-party bytes, measured once on the home page in a separate browser: only the site and the GTM/gtag script
+ * files may load; every other outside request (analytics hits included) is aborted, so nothing is counted as a visit.
+ */
+async function measureThirdParty(chromium) {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await ctx.addInitScript(() => { try { localStorage.setItem('dd-consent', 'denied'); } catch { /* ignore */ } });
+  let aborted = 0;
+  await ctx.route('**/*', (route) => {
+    const u = route.request().url();
+    if (u.startsWith(BASE) || TAG_SCRIPT.test(u)) return route.continue();
+    aborted++; return route.abort();
+  });
+  const page = await ctx.newPage();
+  const files = []; const pending = [];
+  page.on('response', (r) => {
+    if (r.url().startsWith(BASE) || r.status() >= 300) return;
+    pending.push(r.body().then((b) => files.push({ url: r.url().split('?')[0], gz: gz(b) })).catch(() => {}));
+  });
+  await page.goto(BASE, { waitUntil: 'networkidle', timeout: 30000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  await Promise.all(pending);
+  await browser.close();
+  return { gz: files.reduce((n, f) => n + f.gz, 0), files, aborted, reached: files.length > 0 };
+}
+
+/** First visit shows the cookie banner; both buttons store the choice and close it; "Cookie settings" reopens it. */
+async function consentTest(browser) {
+  const fails = []; const errors = [];
+  const ctx = await newCtx(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, { consent: null });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(e.message));
+  const stored = () => page.evaluate(() => localStorage.getItem('dd-consent'));
+  const bannerUp = () => page.locator('#consent').waitFor({ state: 'visible', timeout: 4000 }).then(() => true, () => false);
+  try {
+    await page.goto(BASE + 'about.html', { waitUntil: 'networkidle', timeout: 30000 });
+    if (!(await bannerUp())) fails.push('no banner on first visit');
+    else {
+      if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) fails.push('banner causes horizontal scroll at 390px');
+      await page.locator('#consent button[data-choice="denied"]').click();
+      if (await page.locator('#consent').count()) fails.push('Decline did not close the banner');
+      if ((await stored()) !== 'denied') fails.push(`Decline stored ${await stored()}`);
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForTimeout(800);
+      if (await page.locator('#consent').count()) fails.push('banner shown again after Decline');
+      await page.locator('#cookie-settings').click();
+      if (!(await bannerUp())) fails.push('footer "Cookie settings" did not reopen the banner');
+      else {
+        await page.locator('#consent button[data-choice="granted"]').click();
+        if (await page.locator('#consent').count()) fails.push('Accept did not close the banner');
+        if ((await stored()) !== 'granted') fails.push(`Accept stored ${await stored()}`);
+      }
+    }
+  } catch (e) { fails.push(e.message.split('\n')[0]); }
+  await ctx.close();
+  if (errors.length) fails.push(`errors: ${errors.join(' | ')}`);
+  return fails;
+}
+
 // ------------------------------------------------------------------ typing: search data per typed query
 
 // What a person costs the site by typing into a suggestion box at a human pace (every debounced keystroke
@@ -316,7 +397,7 @@ const TYPING_BOXES = [
 async function typingRuns(browser) {
   const out = [];
   for (const box of TYPING_BOXES) for (const q of TYPING_QUERIES) {
-    const ctx = await browser.newContext({ viewport: box.vp });
+    const ctx = await newCtx(browser, { viewport: box.vp });
     const page = await ctx.newPage();
     const files = []; const errors = []; const pending = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -394,7 +475,7 @@ async function pageList(samples, browser) {
   add('glossary', 'glossary.html', {});
   add('about', 'about.html', {});
   // tools and guides: whatever their index pages link to
-  const ctx = await browser.newContext();
+  const ctx = await newCtx(browser);
   const page = await ctx.newPage();
   for (const [idx, re, type] of [['tools.html', /^tool-[\w-]+\.html$/, 'tool'], ['learn.html', /^learn-[\w-]+\.html$/, 'guide']]) {
     try {
@@ -433,7 +514,7 @@ async function runAct(page, act) {
 
 /** Visual/text checks for one page at one viewport and scheme. */
 async function checkPage(browser, p, vp, scheme) {
-  const ctx = await browser.newContext({ viewport: vp, colorScheme: scheme, isMobile: vp.width < 600, hasTouch: vp.width < 600 });
+  const ctx = await newCtx(browser, { viewport: vp, colorScheme: scheme, isMobile: vp.width < 600, hasTouch: vp.width < 600 });
   const page = await ctx.newPage();
   const errors = [], missing = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
@@ -504,7 +585,9 @@ const snippet = (s, i, n) => s.slice(Math.max(0, i - 30), i + n + 30).replace(/\
 
 /** Bytes for one page: every response on a first visit, and what is fetched again on a repeat visit. */
 async function weighPage(browser, p) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  // A real first visit has no saved cookie choice, so it also downloads the banner (consent.js): not seeded here.
+  const tags = [];
+  const ctx = await newCtx(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, { consent: null, seen: tags });
   const page = await ctx.newPage();
   const files = new Map();
   const pending = [];
@@ -549,6 +632,7 @@ async function weighPage(browser, p) {
   return {
     requests: first.length, raw: sum(first, 'raw'), gz: sum(first, 'gz'),
     dataFiles: data.length, dataGz: sum(data, 'gz'),
+    tagPage: tags.some((u) => TAG_SCRIPT.test(u)), // the page asks for Google Tag Manager (blocked; reported apart)
     repeatGz, repeatRefetched: refetched, repeatRevalidated: revalidated, repeatFiles,
     heaviest, heaviestData, files: first.sort((a, b) => b.gz - a.gz),
   };
@@ -579,12 +663,14 @@ async function main() {
   const privacy = await privacyScan(samples);
   log(`  privacy scan: ${privacy.total} data files read (${Object.entries(privacy.read).map(([k, n]) => `${k} ${n}`).join(', ')}), ${privacy.hits.length} hits${privacy.missing.length ? `, ${privacy.missing.length} missing` : ''}`);
 
-  const browser = await chromium.launch({ channel: 'chrome' });
+  const browser = await chromium.launch({ channel: 'chrome', args: NO_TAGS_ARGS }); // Google tag hosts unresolvable
   const pages = await pageList(samples, browser);
   const VARIANTS = [[{ width: 390, height: 844 }, 'light'], [{ width: 390, height: 844 }, 'dark'], [{ width: 1200, height: 900 }, 'light'], [{ width: 1200, height: 900 }, 'dark']];
   log(`  ${pages.length} pages × ${VARIANTS.length} views + weight, concurrency ${CONC}`);
 
   const typing = !ONLY || ONLY.has('typing') ? await typingRuns(browser) : [];
+  const consentFails = !ONLY || ONLY.has('consent') ? await consentTest(browser) : null;
+  const third = flag('no-third-party') ? null : await measureThirdParty(chromium);
   const jobs = pages.flatMap((p, pi) => [...VARIANTS.map(([vp, sc]) => ({ pi, kind: 'view', vp, sc })), { pi, kind: 'weight' }]);
   let done = 0;
   const results = await pool(jobs, CONC, async (j) => {
@@ -633,11 +719,12 @@ async function main() {
     const fmt = (r) => r.map((c, i) => { const v = String(c).slice(0, wid[i]); return numeric.includes(i) ? v.padStart(wid[i]) : v.padEnd(wid[i]); }).join('  ');
     console.log(fmt(head)); console.log(wid.map((w) => '-'.repeat(w)).join('  ')); for (const r of body) console.log(fmt(r));
   };
-  table(['page', 'url', 'req', 'data files', 'data gz KB', 'total gz KB', 'budget', 'repeat KB', 'heaviest data file (gz KB)', ''],
-    rows.map((p) => [name(p).slice(0, 34), (p.url || '/').slice(0, 44), p.weight.requests, p.weight.dataFiles, kb(p.weight.dataGz), kb(p.weight.gz), p.budgetKB, kb(p.weight.repeatGz),
+  const tp = (w) => (w.tagPage ? (third?.reached ? kb(third.gz) : 'yes') : '–');
+  table(['page', 'url', 'req', 'data files', 'data gz KB', 'total gz KB', 'budget', 'repeat KB', '3rd-party KB', 'heaviest data file (gz KB)', ''],
+    rows.map((p) => [name(p).slice(0, 34), (p.url || '/').slice(0, 44), p.weight.requests, p.weight.dataFiles, kb(p.weight.dataGz), kb(p.weight.gz), p.budgetKB, kb(p.weight.repeatGz), tp(p.weight),
       p.weight.heaviestData ? `${p.weight.heaviestData.rel} (${kb(p.weight.heaviestData.gz)})` : '–',
       [p.weight.gz > p.budgetKB * KB ? 'OVER' : '', p.fails.some((f) => f.check === 'data file cap') ? 'CAP' : ''].filter(Boolean).join(' ')]),
-    [2, 3, 4, 5, 6, 7]);
+    [2, 3, 4, 5, 6, 7, 8]);
 
   console.log(`\nWEIGHT per page type (max over its pages; repeat = what a second visit costs with a warm cache)`);
   const types = [...new Set(report.map((p) => p.type))];
@@ -646,10 +733,15 @@ async function main() {
     const mx = (k) => Math.max(...l.map((p) => p.weight[k]));
     const top = l.slice().sort((a, b) => b.weight.gz - a.weight.gz)[0];
     return { t, n: l.length, gz: mx('gz'), budget: top.budgetKB, over: l.filter((p) => p.weight.gz > p.budgetKB * KB).length, files: mx('dataFiles'), dataGz: mx('dataGz'), repeat: mx('repeatGz'),
-      capped: l.filter((p) => p.fails.some((f) => f.check === 'data file cap')).length, heaviest: top.weight.heaviestData ? `${top.weight.heaviestData.rel} (${kb(top.weight.heaviestData.gz)})` : '–' };
+      tag: l.some((p) => p.weight.tagPage), capped: l.filter((p) => p.fails.some((f) => f.check === 'data file cap')).length, heaviest: top.weight.heaviestData ? `${top.weight.heaviestData.rel} (${kb(top.weight.heaviestData.gz)})` : '–' };
   }).sort((a, b) => b.gz - a.gz);
-  table(['type', 'pages', 'total gz KB', 'budget', 'over', 'data files', 'data gz KB', 'over cap', 'repeat KB', 'heaviest data file on heaviest page'],
-    byType.map((x) => [x.t, x.n, kb(x.gz), x.budget, x.over, x.files, kb(x.dataGz), x.capped, kb(x.repeat), x.heaviest]), [1, 2, 3, 4, 5, 6, 7, 8]);
+  table(['type', 'pages', 'total gz KB', 'budget', 'over', 'data files', 'data gz KB', 'over cap', 'repeat KB', '3rd-party KB', 'heaviest data file on heaviest page'],
+    byType.map((x) => [x.t, x.n, kb(x.gz), x.budget, x.over, x.files, kb(x.dataGz), x.capped, kb(x.repeat), x.tag ? (third?.reached ? kb(third.gz) : 'yes') : '–', x.heaviest]), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  console.log(third
+    ? third.reached
+      ? `3rd-party KB: Google Tag Manager scripts measured once on the home page (${third.files.map((f) => `${f.url.replace(/^https:\/\//, '')} ${kb(f.gz)}`).join(', ')}); not counted in any budget. Blocked in every other test; ${third.aborted} analytics hit(s) aborted during the measurement.`
+      : '3rd-party KB: could not download the tag scripts (offline?); "yes" marks pages that request them. Not counted in any budget.'
+    : '3rd-party KB: not measured (--no-third-party).');
 
   console.log(`\nPRIVACY SCAN of the data: ${privacy.total} files (${Object.entries(privacy.read).map(([k, n]) => `${k} ${n}`).join(', ')}); minimum ${PRIV_MIN_FILES}. ${privacy.hits.length ? `${privacy.hits.length} HITS` : 'no hits'}${privacy.enough ? '' : ' · TOO FEW FILES READ'}`);
   for (const h of privacy.hits.slice(0, 40)) console.log(`    [${h.kind}] ${h.file} ${h.where}: ${h.text}`);
@@ -663,6 +755,8 @@ async function main() {
     for (const t of typing.filter((x) => x.fails.length)) console.log(`    ✗ ${t.where} "${t.q}": ${t.fails.join('; ')}`);
   }
   const typingFail = typing.filter((t) => t.fails.length).length;
+  if (consentFails) console.log(`\nCOOKIE BANNER (about.html, 390px, no saved choice): ${consentFails.length ? `FAIL\n${consentFails.map((f) => `    ✗ ${f}`).join('\n')}` : 'banner on first visit, Decline and Accept store the choice and close it, footer "Cookie settings" reopens it. PASS'}`);
+  const consentFail = consentFails?.length ? 1 : 0;
 
   console.log(`\nFAILURES: ${failing.length} of ${report.length} pages`);
   for (const p of failing) {
@@ -673,12 +767,13 @@ async function main() {
   for (const p of failing) for (const f of p.fails) byCheck[f.check] = (byCheck[f.check] || 0) + 1;
   if (privacyFail) byCheck['data privacy'] = privacy.hits.length || 1;
   if (typingFail) byCheck['typing'] = typingFail;
+  if (consentFail) byCheck['cookie banner'] = consentFails.length;
   if (skipped.length) console.log(`\nSKIPPED: data/viol/meta.json is 404 on this build, so the violations pages' source/date check was not judged (${skipped.length} pages: ${skipped.join(', ')}).`);
   console.log(`\nSUMMARY by check: ${Object.entries(byCheck).map(([k, n]) => `${k} ${n}`).join(' · ') || 'none'}`);
-  console.log(`Done in ${((Date.now() - t0) / 1000).toFixed(0)}s. ${failing.length || privacyFail || typingFail ? 'FAIL' : 'PASS'}`);
+  console.log(`Done in ${((Date.now() - t0) / 1000).toFixed(0)}s. ${failing.length || privacyFail || typingFail || consentFail ? 'FAIL' : 'PASS'}`);
 
-  if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify({ base: BASE, states, builtAt: meta.builtAt, ranAt: new Date().toISOString(), typing, skipped, budgets: { pageKB: budgets, otherKB: BUDGET_OTHER, dataFileCaps: caps.describe() }, privacy, samples: Object.fromEntries(Object.entries(samples.states).map(([st, s]) => [st, { companies: s.companies, city: s.city, cargo: s.cargo, ranking: s.ranking, skipped: s.skipped }])), notes: samples.notes, pages: report }, null, 1));
-  process.exit(failing.length || privacyFail || typingFail ? 1 : 0);
+  if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify({ base: BASE, states, builtAt: meta.builtAt, ranAt: new Date().toISOString(), typing, consent: consentFails, thirdParty: third, skipped, budgets: { pageKB: budgets, otherKB: BUDGET_OTHER, dataFileCaps: caps.describe() }, privacy, samples: Object.fromEntries(Object.entries(samples.states).map(([st, s]) => [st, { companies: s.companies, city: s.city, cargo: s.cargo, ranking: s.ranking, skipped: s.skipped }])), notes: samples.notes, pages: report }, null, 1));
+  process.exit(failing.length || privacyFail || typingFail || consentFail ? 1 : 0);
 }
 
 main().catch((e) => { console.error(e); process.exit(2); });

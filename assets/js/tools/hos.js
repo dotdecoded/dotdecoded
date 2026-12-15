@@ -1,6 +1,6 @@
 import { $, layout } from '../core.js';
 import { hos, parseClock, parseHM, fmtClock, fmtDur, CYCLES } from './hos-calc.js';
-import { stampChecked, bindForm, tile } from './common.js';
+import { stampChecked, bindForm, tile, trackCalc } from './common.js';
 
 layout('tools');
 stampChecked();
@@ -49,6 +49,7 @@ function render() {
   if (r.warnings.includes('cycle-vs-driven')) warn.push('Weekly on-duty hours should include today’s driving.');
   const warnHtml = warn.length ? `<div class="alert info"><strong>Check your entries</strong>${warn.join(' ')}</div>` : '';
 
+  trackCalc('hos', { legal: !stops.length, hours_left: stops.length ? 0 : Math.round(n.left / 6) / 10, next_limit: stops.length ? 'stop' : n.reason, cycle });
   const left = (m) => (m <= 0 ? '0h 00m' : fmtDur(m));
   out.innerHTML = `${stopHtml}${warnHtml}
     ${headline ? `<div class="tiles">${headline}</div>` : ''}

@@ -1,6 +1,6 @@
 import { $, layout } from '../core.js';
 import { parseNum, ratePerMile, usd } from './rate-calc.js';
-import { stampChecked, bindForm, tile } from './common.js';
+import { stampChecked, bindForm, tile, trackCalc } from './common.js';
 
 layout('tools');
 stampChecked();
@@ -16,6 +16,7 @@ function render() {
       : '<div class="alert warn"><strong>Check your numbers</strong>Use digits only, like 1500 or 6.5.</div>';
     return;
   }
+  trackCalc('rate', { rate_per_mile: Math.round(r.advertised * 100) / 100, real_rate_per_mile: Math.round(r.real * 100) / 100, deadhead_pct: Math.round(r.deadheadShare * 100), has_fuel: !!r.fuel });
   const lost = r.lostPerMile > 0.0005 ? `${usd(r.lostPerMile)} less per mile once empty miles count` : 'No empty miles';
   let fuel = '';
   if (r.fuel) {

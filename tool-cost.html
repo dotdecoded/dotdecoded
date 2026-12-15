@@ -1,6 +1,22 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<!-- Google tag, with Consent Mode v2: denied by default in the EEA, UK and Switzerland, granted elsewhere; a saved choice from the banner overrides both -->
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  (function () {
+    var no = { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied' };
+    var yes = { ad_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted', analytics_storage: 'granted' };
+    gtag('consent', 'default', Object.assign({ region: ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH'], wait_for_update: 500 }, no));
+    gtag('consent', 'default', yes);
+    var c = null; try { c = localStorage.getItem('dd-consent'); } catch (e) {}
+    if (c === 'granted') gtag('consent', 'update', yes);
+    if (c === 'denied') gtag('consent', 'update', no);
+  })();
+  gtag('js', new Date());
+</script>
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-K33VF7V5"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cost to run a truck: break-even per mile | DOTDecoded</title>
@@ -51,7 +67,7 @@
       <li><b>Per loaded mile</b> = break-even ÷ (1 − empty share), the rate you need on paid miles to cover the empty ones.</li>
       <li><b>With your pay</b> adds what you want to take home each month before dividing.</li>
     </ul>
-    <p class="src">No industry averages are built in; every number comes from you. Nothing is sent anywhere. Your last numbers are saved on this device only, so they’re there next time; Clear removes them.</p>
+    <p class="src">No industry averages are built in; every number comes from you. Your inputs aren't sent anywhere; if analytics is on, we record the break-even result to see how the tool is used. Your last numbers are saved on this device only, so they’re there next time; Clear removes them.</p>
   </section>
 </main>
 </body>

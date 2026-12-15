@@ -2,7 +2,7 @@
 // Facts side by side; no winner, no colour that says one side is "better" than the other.
 import {
   $, $$, params, layout, fail, getMeta, getCarrier, parseQuery, resolveNumber,
-  esc, int, pct, date, monthsSince, nice, carrierName, plural,
+  esc, int, pct, date, monthsSince, nice, carrierName, plural, track,
 } from './core.js';
 import { badge, oosVerdict, RATING, OPERATION, suspectSize } from './safety.js';
 import { compareRates } from './charts.js';
@@ -39,7 +39,7 @@ async function main() {
 function setupPicker(side) {
   const form = $(`#pick-${side}`), input = $('input', form), clear = $('[data-clear]', form), msg = $('.picker-msg', form);
   lazyAutocomplete(input, {
-    onPick: async (item) => { msg.textContent = ''; await load(side, item.dot); fillInput(side); sync(); },
+    onPick: async (item) => { msg.textContent = ''; track('compare_pick', { slot: side, dot: item.dot }); await load(side, item.dot); fillInput(side); sync(); },
   });
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -48,7 +48,7 @@ function setupPicker(side) {
     if (p.type === 'name') { msg.textContent = 'Choose a company from the list, or type its USDOT or MC number.'; input.focus(); return; }
     msg.textContent = 'Looking it up…';
     const c = await resolveNumber(p);
-    if (c) { msg.textContent = ''; state[side] = { dot: c.dot, c }; rememberLookup(c); }
+    if (c) { msg.textContent = ''; state[side] = { dot: c.dot, c }; rememberLookup(c); track('compare_pick', { slot: side, dot: c.dot }); }
     else { msg.textContent = ''; state[side] = { dot: p.n, missing: true, kind: p.type }; }
     fillInput(side);
     sync();
@@ -79,6 +79,7 @@ function sync(push = true) {
   if (push) history.replaceState(null, '', url);
   $('#tools').hidden = !(state.a || state.b);
   $('#copy-msg').textContent = '';
+  if (state.a || state.b) track('compare_view', { a: state.a?.dot ?? null, b: state.b?.dot ?? null });
   render();
 }
 

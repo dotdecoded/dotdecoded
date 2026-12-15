@@ -1,7 +1,7 @@
 import { $, layout } from '../core.js';
 import { parseNum, usd } from './rate-calc.js';
 import { runningCost } from './cost-calc.js';
-import { bindForm, tile } from './common.js';
+import { bindForm, tile, trackCalc } from './common.js';
 
 layout('tools');
 const out = $('#out'), sum = $('#sum');
@@ -21,6 +21,7 @@ function render() {
       : '<div class="alert warn"><strong>Check your numbers</strong>Use digits only, like 1200 or 6.5. Miles per gallon must be more than 0 and empty miles under 100%.</div>';
     return;
   }
+  trackCalc('cost', { break_even: Math.round(r.perMile * 100) / 100, has_fuel: !!r.hasFuel, with_pay: !!r.withPay });
   sum.innerHTML = `Break-even <b>${usd(r.perMile)}/mi</b> · ${usd(r.total, 0)}/mo`;
   const L = r.lines;
   const rows = [['Truck payment', L.payment], ['Insurance', L.insurance], ['Maintenance', L.maintenance], ['Tires', L.tires], ['Permits and fees (÷ 12)', L.permits], ['Other', L.other], ['Fuel', L.fuel]]

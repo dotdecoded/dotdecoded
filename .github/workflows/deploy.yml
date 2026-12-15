@@ -1,0 +1,59 @@
+# Deploy the site to GitHub Pages (dotdecoded.com).
+# The code comes from this repository; the generated data is NOT in git (plan rule) — it comes from
+# the newest GitHub Release whose tag starts with "data-", as one data.tar.gz file that unpacks to data/.
+# Run it by hand (Actions → Deploy site → Run workflow), on every push to main, or when a data release is published.
+name: Deploy site
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get the newest data release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release list --limit 50 --json tagName,isDraft,createdAt \
+                --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("data-"))] | sort_by(.createdAt) | last | .tagName')
+          if [ -z "$tag" ]; then echo "No data-* release found"; exit 1; fi
+          echo "Using data release $tag"
+          gh release download "$tag" --pattern 'data.tar.gz' --dir /tmp
+          mkdir -p _site
+          tar -xzf /tmp/data.tar.gz -C _site
+          test -f _site/data/meta.json
+
+      - name: Assemble the site (pages, assets, CNAME only)
+        run: |
+          cp *.html _site/
+          cp -R assets _site/
+          [ -f CNAME ] && cp CNAME _site/ || true
+          touch _site/.nojekyll
+          echo "files: $(find _site -type f | wc -l)  size: $(du -sh _site | cut -f1)"
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

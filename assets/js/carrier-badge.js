@@ -1,6 +1,6 @@
 // "Show this on your website" card for the company page. Loaded only for companies that qualify,
 // and only when the card is about to scroll into view (see carrier.js).
-import { $, esc, int, pct, date, carrierName } from './core.js';
+import { $, esc, int, pct, date, carrierName, track } from './core.js';
 
 // Public address of the site, used in the copy-paste badge (which runs on other people's websites).
 const SITE_ORIGIN = 'https://dotdecoded.com';
@@ -37,6 +37,7 @@ export function renderBadge(host, c, meta, vV, dV, windowText, saferUrl) {
     try { await navigator.clipboard.writeText(ta.value); ok = true; } catch {
       try { ta.select(); ok = document.execCommand('copy'); } catch { ok = false; }
     }
+    track('badge_snippet_copy', { dot: c.dot });
     status.textContent = ok ? 'Copied.' : 'Could not copy automatically: select the code and copy it.';
     if (!ok) { ta.focus(); ta.select(); }
   });

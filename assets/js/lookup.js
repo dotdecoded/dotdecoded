@@ -1,6 +1,6 @@
 // Quick DOT lookup dialog. Loaded by core.js only when the floating "Quick DOT lookup" button is first
 // used, so pages where nobody opens it don't download it. Markup and behaviour are unchanged from core.js.
-import { $, esc, parseQuery, resolveNumber, getMeta, date, carrierName, nice, plural, pct, int } from './core.js';
+import { $, esc, parseQuery, resolveNumber, getMeta, date, carrierName, nice, plural, pct, int, track } from './core.js';
 import { oosVerdict } from './safety.js';
 import { coveragePhrase } from './coverage.js';
 
@@ -31,6 +31,7 @@ function build() {
     out.innerHTML = '<p class="loading">Looking it up…</p>';
     try {
       const [c, meta] = await Promise.all([resolveNumber(p), getMeta()]);
+      track('lookup_result', { kind: p.type, found: !!c });
       out.innerHTML = c ? miniCard(c, meta) : `<p>No active carrier with ${p.type === 'mc' ? 'MC' : 'USDOT'} ${p.n} in our data. We only list active carriers based in ${meta.states?.length ? esc(coveragePhrase(meta.states.map((s) => s.st))) : 'the places we cover'}. Check <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a>.</p>`;
     } catch (err) {
       out.innerHTML = `<p class="nodata">${esc(err.message)}</p>`;
@@ -41,6 +42,7 @@ function build() {
 /** Open the dialog (building it the first time), as the button's click did before. */
 export function openLookup() {
   if (!dlg) build();
+  track('lookup_open', { from: window.dataLayer?.find?.((e) => e?.event === 'dd_page')?.page_type || 'other' });
   dlg.showModal();
   input.select();
 }

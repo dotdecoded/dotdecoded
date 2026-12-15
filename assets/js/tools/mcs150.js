@@ -1,6 +1,6 @@
 import { $, layout, getCarrier, getMeta, esc, date, carrierName } from '../core.js';
 import { parseDot, dueDates, updateStatus, fmtDate } from './mcs150-calc.js';
-import { stampChecked, today, bindForm, tile } from './common.js';
+import { stampChecked, today, bindForm, tile, trackCalc } from './common.js';
 import { coveragePhrase } from '../coverage.js';
 
 layout('tools');
@@ -31,6 +31,7 @@ async function render() {
   let c = null, meta = null;
   try { [c, meta] = await Promise.all([getCarrier(dot), getMeta().catch(() => null)]); } catch { c = null; }
   if (my !== seq) return;
+  trackCalc('mcs150', { found: !!c, dot, status: c ? updateStatus(dot, c.mcs150, t) : 'not-in-data' });
   const box = $('#carrier');
   const asOf = meta?.builtAt ? ` (data built ${date(meta.builtAt.slice(0, 10))})` : '';
   const safer = '<a href="https://safer.fmcsa.dot.gov/CompanySnapshot.aspx">FMCSA SAFER</a>';

@@ -1,5 +1,15 @@
 // Shared bits for the tool pages: saved inputs (this device only), today's date, "rules checked" stamps.
-import { $$ } from '../core.js';
+import { $$, track } from '../core.js';
+
+// Analytics: one tool_calculate event per user calculation, 1 s after the last change (forms update live).
+// The first render from saved inputs is not counted: only renders after the person touches the form.
+let touched = false, calcTimer = 0;
+for (const ev of ['input', 'change', 'click']) document.addEventListener(ev, (e) => { if (e.target.closest?.('#form')) touched = true; }, true);
+export function trackCalc(tool, params) {
+  if (!touched) return;
+  clearTimeout(calcTimer);
+  calcTimer = setTimeout(() => track('tool_calculate', { tool, ...params }), 1000);
+}
 
 export const RULES_CHECKED = 'December 15, 2026';
 

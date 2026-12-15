@@ -1,7 +1,7 @@
 import { $, layout, esc } from '../core.js';
 import { parseDot, dueDates, fromYmd, fmtDate, MONTH_NAMES } from './mcs150-calc.js';
 import { nextIfta, next2290Annual, UCR, QUARTER_MONTHS, daysBetween, key } from './deadlines-calc.js';
-import { stampChecked, today, bindForm } from './common.js';
+import { stampChecked, today, bindForm, trackCalc } from './common.js';
 
 layout('tools');
 stampChecked();
@@ -44,6 +44,7 @@ function render() {
 
   const dated = items.filter((i) => i.due).sort((a, b) => key(a.due) - key(b.due));
   const undated = items.filter((i) => !i.due);
+  trackCalc('deadlines', { rows: items.length });
   const row = (i) => `<li class="${i.past ? 'past' : ''}">
       <div class="when">${i.due ? `<b>${MONTH_NAMES[i.due.m - 1].slice(0, 3)} ${i.due.d}</b><span>${wd(i.due)} ${i.due.y}</span>` : '<b>Now</b>'}</div>
       <div class="what"><b>${esc(i.title)}</b><span class="meta">${i.due ? `${when(t, i.due)}. ` : ''}${i.note}${i.src ? ` <small>${i.src}</small>` : ''}</span></div>

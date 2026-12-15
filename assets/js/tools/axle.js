@@ -1,6 +1,6 @@
 import { $, layout } from '../core.js';
 import { axles, parseLbs, LIMITS, DEFAULT_PER_HOLE } from './axle-calc.js';
-import { stampChecked, bindForm, tile } from './common.js';
+import { stampChecked, bindForm, tile, trackCalc } from './common.js';
 
 layout('tools');
 stampChecked();
@@ -21,6 +21,7 @@ function render() {
     return;
   }
   const s = r.slide;
+  trackCalc('axle', { over_limit: ['steer', 'drives', 'trailer', 'gross'].some((k) => r.over[k] > 0), axles: ['steer', 'drives', 'trailer', 'gross'].filter((k) => r.over[k] > 0).join(',') || 'none', slide: s.action, holes: s.holes ?? 0 });
   let advice;
   if (s.action === 'none') advice = '<div class="alert good"><strong>Tandems within 34,000 lb</strong>No slide needed for the tandems.</div>';
   else if (s.action === 'slide') {

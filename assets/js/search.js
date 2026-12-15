@@ -1,4 +1,4 @@
-import { $, params, layout, fail, getMeta, parseQuery, resolveNumber, esc, nice, date } from './core.js';
+import { $, params, layout, fail, getMeta, parseQuery, resolveNumber, esc, nice, date, track } from './core.js';
 import { attachAutocomplete, suggest, displayName, trucksText, placeText, recentLookups, rememberLookup, clearRecentLookups } from './autocomplete.js';
 import { coveragePhrase, placeName } from './coverage.js';
 
@@ -27,6 +27,10 @@ form.addEventListener('submit', (e) => {
 
 // Remember a company when its result row is opened.
 let shown = [];
+let lastTerm = '';
+// Analytics gets the typed text only when it can't be contact details: anything shaped like an email,
+// a phone number or a long ID number is sent as "[redacted]".
+const safeTerm = (q) => { const t = q.trim().slice(0, 80); return /@|\d{9,}|\d{3}\D{0,2}\d{3}\D?\d{4}/.test(t) ? '[redacted]' : t; };
 out.addEventListener('click', (e) => {
   const a = e.target.closest('a.result[data-dot]');
   if (a) rememberLookup(shown.find((r) => r.dot === Number(a.dataset.dot)));
@@ -38,6 +42,7 @@ out.addEventListener('change', (e) => {
   let n = 0;
   for (const a of out.querySelectorAll('a.result[data-st]')) { const on = !st || a.dataset.st === st; a.hidden = !on; if (on) n++; }
   out.querySelector('#st-count').textContent = st ? `${n} in ${placeName(st)}` : '';
+  track('search', { search_term: lastTerm, results: n, state_filter: st || 'all' });
 });
 recentBox.addEventListener('click', (e) => {
   if (e.target.closest('#recent-clear')) { clearRecentLookups(); renderRecent(); input.focus(); }
@@ -62,12 +67,18 @@ async function run(q) {
   const meta = await getMeta();
   if (p.type !== 'name') {
     const c = await resolveNumber(p);
+    lastTerm = safeTerm(q);
+    track('search', { search_term: lastTerm, results: c ? 1 : 0, state_filter: 'all' });
+    if (!c) track('search_no_results', { search_term: lastTerm });
     if (c) { rememberLookup(c); location.replace(`carrier.html?dot=${c.dot}`); return; }
     out.innerHTML = `<p>No active carrier with ${p.type === 'mc' ? 'MC' : 'USDOT or MC'} number <b>${p.n}</b> among companies based in ${esc(coveragePhrase(meta.states.map((s) => s.st)))}. Try the official <a href="https://safer.fmcsa.dot.gov/CompanySnapshot.aspx">FMCSA SAFER snapshot</a>.</p>`;
     return;
   }
   if (q.trim().length < 2) { out.innerHTML = '<p>Type at least two letters.</p>'; return; }
   shown = await suggest(q, MAX_RESULTS);
+  lastTerm = safeTerm(q);
+  track('search', { search_term: lastTerm, results: shown.length, state_filter: 'all' });
+  if (!shown.length) track('search_no_results', { search_term: lastTerm });
   const states = [...new Set(shown.map((r) => r.st).filter(Boolean))].sort();
   const census = meta.sources?.census;
   out.innerHTML = shown.length

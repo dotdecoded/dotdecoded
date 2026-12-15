@@ -1,6 +1,6 @@
 // Job-offer check: what the public registration says about the company named in an offer.
 // Wording rule: "matches an active registration", never "safe", "legit" or "scam" about a company.
-import { $, params, layout, fail, getMeta, getCarrier, parseQuery, resolveNumber, esc, int, date, monthsSince, nice, plural } from './core.js';
+import { $, params, layout, fail, getMeta, getCarrier, parseQuery, resolveNumber, esc, int, date, monthsSince, nice, plural, track } from './core.js';
 import { badge, OPERATION, suspectSize } from './safety.js';
 import { coveragePhrase } from './coverage.js';
 import { rememberLookup } from './recent.js';
@@ -21,7 +21,7 @@ async function main() {
   meta = await getMeta();
   setSource(false);
 
-  lazyAutocomplete(input, { onPick: (item) => { setUrl({ dot: item.dot }); showDot(item.dot).catch(fail); } });
+  lazyAutocomplete(input, { onPick: (item) => { setUrl({ dot: item.dot }); showDot(item.dot, 'name').catch(fail); } });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const v = input.value.trim();
@@ -31,7 +31,7 @@ async function main() {
   });
   out.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-dot]');
-    if (b) { setUrl({ dot: b.dataset.dot }); showDot(Number(b.dataset.dot)).catch(fail); }
+    if (b) { setUrl({ dot: b.dataset.dot }); showDot(Number(b.dataset.dot), 'name').catch(fail); }
   });
 
   const dot = params.get('dot'), q = params.get('q');
@@ -64,7 +64,7 @@ async function run(v) {
   const { suggest, placeText } = await import('./autocomplete.js');
   const list = await suggest(v, 12);
   if (!list.length) return notFoundName(v);
-  if (list.length === 1) { setUrl({ dot: list[0].dot }); return showDot(list[0].dot); }
+  if (list.length === 1) { setUrl({ dot: list[0].dot }); return showDot(list[0].dot, 'name'); }
   out.innerHTML = `<section class="card">
     <h2>${list.length >= 12 ? 'Many' : list.length} companies match that name</h2>
     <p>Pick the one in your offer. Compare the city and, if the offer gives one, the USDOT number. Similar names are common, and scammers sometimes pick a name close to a real company’s.</p>
@@ -75,17 +75,18 @@ async function run(v) {
   </section>`;
 }
 
-async function showDot(dot) {
+async function showDot(dot, via = 'dot') {
   setSource(false);
   out.innerHTML = '<p class="loading">Checking</p>';
   const c = await getCarrier(dot);
-  if (c) { input.value = `USDOT ${c.dot}`; return result(c, { type: 'dot', n: dot }); }
+  if (c) { input.value = `USDOT ${c.dot}`; return result(c, { type: 'dot', n: dot }, via); }
   return notFoundNumber({ type: 'dot', n: dot });
 }
 
 function coverage() { return coveragePhrase(meta.states.map((s) => s.st)); }
 
 function notFoundNumber(p) {
+  track('check_result', { ...(p.type === 'mc' ? {} : { dot: p.n }), outcome: 'not_found', via: p.type === 'mc' ? 'mc' : 'dot' });
   const label = p.type === 'mc' ? `MC ${p.n}` : `USDOT ${p.n}`;
   document.title = `${label}: not in our data | DOTDecoded`;
   out.innerHTML = `<section class="card check-result">
@@ -97,6 +98,7 @@ function notFoundNumber(p) {
 }
 
 function notFoundName(v) {
+  track('check_result', { outcome: 'not_found', via: 'name' });
   document.title = 'No matching company | DOTDecoded';
   out.innerHTML = `<section class="card check-result">
     <h2>No company with that name in our data</h2>
@@ -113,7 +115,7 @@ function span(months) {
   return plural(y, 'year');
 }
 
-function result(c, p) {
+function result(c, p, via = p.type === 'mc' ? 'mc' : 'dot') {
   rememberLookup(c);
   const name = nice(c.dba || c.name);
   document.title = `${name} (USDOT ${c.dot}): job offer check | DOTDecoded`;
@@ -123,6 +125,7 @@ function result(c, p) {
   const forHire = /AUTHORIZED FOR HIRE/.test(c.cls || '');
   const sum = authoritySummary(c); // covers both licensing-file and Motus shapes
   const age = monthsSince(c.added);
+  track('check_result', { dot: c.dot, outcome: c.oos ? 'oos_order' : forHire && sum.carrierDocket && !sum.active && sum.pending ? 'pending' : sum.warnNoActive ? 'not_active' : 'active', via }); // same conditions as the notes below
   const matchedBy = p.type === 'mc' ? `MC ${p.n} belongs to USDOT ${c.dot}, which` : `USDOT ${c.dot}`;
 
   // Facts worth a second look, stated as facts.

@@ -1,6 +1,22 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<!-- Google tag, with Consent Mode v2: denied by default in the EEA, UK and Switzerland, granted elsewhere; a saved choice from the banner overrides both -->
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  (function () {
+    var no = { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied' };
+    var yes = { ad_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted', analytics_storage: 'granted' };
+    gtag('consent', 'default', Object.assign({ region: ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH'], wait_for_update: 500 }, no));
+    gtag('consent', 'default', yes);
+    var c = null; try { c = localStorage.getItem('dd-consent'); } catch (e) {}
+    if (c === 'granted') gtag('consent', 'update', yes);
+    if (c === 'denied') gtag('consent', 'update', no);
+  })();
+  gtag('js', new Date());
+</script>
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-K33VF7V5"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How it works | DOTDecoded</title>
@@ -25,7 +41,7 @@
     <p>Nothing here is a government rating or a recommendation. It is a summary of public records, and it is wrong when those records are wrong. Always confirm a company on <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a> before you decide anything.</p>
 
     <nav class="az" aria-label="On this page">
-      <a href="#window">Time window</a><a href="#rates">Out-of-service rates</a><a href="#rankings">Rankings</a><a href="#typos">Typo fleet sizes</a><a href="#violations">Violations</a><a href="#badge">Website badge</a><a href="#authority">Authority file</a><a href="#not-shown">What we leave out</a><a href="#saved">Saved companies</a><a href="#sources">Sources</a>
+      <a href="#window">Time window</a><a href="#rates">Out-of-service rates</a><a href="#rankings">Rankings</a><a href="#typos">Typo fleet sizes</a><a href="#violations">Violations</a><a href="#badge">Website badge</a><a href="#authority">Authority file</a><a href="#not-shown">What we leave out</a><a href="#saved">Saved companies</a><a href="#privacy">Privacy</a><a href="#sources">Sources</a>
     </nav>
 
     <h2 id="which">Which companies we list</h2>
@@ -98,7 +114,12 @@
     </ul>
 
     <h2 id="saved">Saved companies</h2>
-    <p>When you save a company, the list stays in your own browser on this device. There is no account, and the list is never sent to us. Clearing your browser data removes it. <a href="saved.html">Your saved companies</a>.</p>
+    <p>When you save a company, the list stays in your own browser on this device. There is no account, and the list itself is not uploaded anywhere, though analytics can record that a Save button was used (see <a href="#privacy">Privacy</a>). Clearing your browser data removes it. <a href="saved.html">Your saved companies</a>.</p>
+
+    <h2 id="privacy">Privacy</h2>
+    <p>DOTDecoded uses Google Analytics (loaded through Google Tag Manager), which sets cookies. It records the pages you view, including the company, state or city in the page address; the links and buttons you click; what you type into a search or USDOT number box when you submit it; and when a page is printed or hits an error. Google Analytics also collects details such as your device and rough location.</p>
+    <p>In the European Economic Area, the UK and Switzerland, Google Analytics cookies are not set until you accept them; elsewhere they are set unless you decline. To change your choice, use <b>Cookie settings</b> at the bottom of any page.</p>
+    <p>There are no accounts. Your saved companies and light or dark setting are stored in your own browser. Google explains how it handles this data in its <a href="https://policies.google.com/privacy">privacy policy</a>.</p>
 
     <h2 id="sources">Data sources</h2>
     <p>All data comes from <a href="https://data.transportation.gov/">data.transportation.gov</a>, the U.S. Department of Transportation's open data portal. DOTDecoded is not affiliated with the Department.</p>

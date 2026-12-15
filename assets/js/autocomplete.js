@@ -3,7 +3,7 @@
 // Data comes through core.js searchNames (the one reader of the search range files, on either layout;
 // its getJSON cache means repeated keystrokes don't refetch). On the new layout the dropdown answers
 // short queries from the search index's top file (the biggest fleets) before reading a range file.
-import { searchNames, getJSON, getMeta, esc, int, nice, parseQuery } from './core.js';
+import { searchNames, getJSON, getMeta, esc, int, nice, parseQuery, track } from './core.js';
 import { searchIndexPath } from './datalayout.js';
 import { recentLookups, rememberLookup } from './recent.js';
 
@@ -237,6 +237,7 @@ export function attachAutocomplete(input, opts = {}) {
     const item = items[i];
     if (!item) return;
     close();
+    track('suggestion_select', { dot: item.dot, position: i + 1, query_length: norm(input.value).length });
     input.value = displayName(item);
     if (remember) rememberLookup(item);
     onPick(item, event);

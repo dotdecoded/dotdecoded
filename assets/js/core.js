@@ -187,7 +187,7 @@ export function layout(active) {
   });
   document.body.insertAdjacentHTML('beforeend', `
     <footer class="site-footer"><div class="wrap">
-      <nav aria-label="Footer"><a href="./">Home</a><a href="search.html">Search</a><a href="ranking.html">Rankings</a><a href="compare.html">Compare</a><a href="check.html">Check a job offer</a><a href="tools.html">Driver tools</a><a href="saved.html">Saved companies</a><a href="learn.html">Learn</a><a href="about.html">How it works</a><a href="about.html#sources">Data sources</a></nav>
+      <nav aria-label="Footer"><a href="./">Home</a><a href="search.html">Search</a><a href="ranking.html">Rankings</a><a href="compare.html">Compare</a><a href="check.html">Check a job offer</a><a href="tools.html">Driver tools</a><a href="saved.html">Saved companies</a><a href="learn.html">Learn</a><a href="about.html">How it works</a><a href="about.html#sources">Data sources</a><a href="about.html#privacy">Privacy</a><button class="linkish" type="button" id="cookie-settings">Cookie settings</button></nav>
       <p>Built from public FMCSA data on data.transportation.gov. Not affiliated with the U.S. Department of Transportation. Always confirm a company's live record on <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a>.</p>
       <p id="built-at"></p>
     </div></footer>
@@ -204,6 +204,7 @@ export function layout(active) {
     ].map(([k, v]) => `<span>${k}${v ? `<b>${esc(v)}</b>` : ''}</span>`).join('');
     $('#built-at').textContent = `Data built ${date(m.builtAt.slice(0, 10))}, covering inspections and crashes from ${date(m.window.start)} to ${date(m.window.end)}.`; }).catch(() => {});
   setupLookup();
+  setupTracking(active);
   // Suggestions as you type, on the header and home search boxes. The module is fetched only when a
   // search box is first focused or touched, so pages that never search don't pay for it.
   for (const id of ['cmd-q', 'hero-q']) {
@@ -253,4 +254,54 @@ function setupLookup() {
 export function fail(err) {
   console.error(err);
   $('#main').innerHTML = `<div class="alert bad"><strong>Something went wrong</strong>${esc(err.message)}</div>`;
+}
+
+/* ---- Analytics (Google Tag Manager dataLayer) ----
+   track() pushes a named event for GTM/GA4. Page modules call it for their own actions;
+   setupTracking() adds the page context plus every click, form submit, print and script error.
+   Consent is handled in the page head (Consent Mode v2) and by the banner in consent.js. */
+export function track(event, params = {}) {
+  try { (window.dataLayer = window.dataLayer || []).push({ event, ...params }); } catch { /* never break the page */ }
+}
+
+const clip = (v, n = 100) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+// Search text is sent as typed; only email addresses are masked (Google Analytics does not accept them).
+const clean = (v, n = 80) => clip(v, n).replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]');
+
+function setupTracking(active) {
+  const q = new URLSearchParams(location.search);
+  const ctx = { page_type: (location.pathname.split('/').pop() || 'index.html').replace(/\.html$/, '') || 'index', nav_section: active || 'other', theme: document.documentElement.dataset.theme || 'auto' };
+  for (const k of ['st', 'city', 'cargo', 'r', 'dot', 'a', 'b', 'q']) if (q.get(k)) ctx[`page_${k}`] = clean(q.get(k));
+  track('dd_page', ctx);
+
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest?.('a, button, summary, [role="option"]');
+    if (!el) return;
+    const href = el.tagName === 'A' ? el.href : '';
+    const external = !!href && new URL(href, location.href).origin !== location.origin;
+    track(external ? 'dd_outbound' : 'dd_click', {
+      click_text: clip(el.getAttribute('aria-label') || el.textContent, 80),
+      click_url: href ? clip(href, 200) : undefined,
+      click_kind: el.tagName.toLowerCase(),
+      click_id: el.id || undefined,
+      click_class: clip(el.className, 60) || undefined,
+      click_area: el.closest('header') ? 'header' : el.closest('footer') ? 'footer' : el.closest('dialog') ? 'dialog' : 'main',
+      safer: /safer\.fmcsa\.dot\.gov/i.test(href) || undefined,
+    });
+  }, { capture: true });
+
+  document.addEventListener('submit', (e) => {
+    const f = e.target; const field = f.querySelector?.('input[type="search"], input[name="q"], input:not([type])');
+    // Driver tools promise that what people type stays on their phone, so their entries are never sent.
+    const tool = !!f.closest?.('.tool, .tool-form');
+    track('dd_form', { form_id: f.id || f.getAttribute('action') || 'form', search_term: field && !tool ? clean(field.value) : undefined });
+  }, { capture: true });
+
+  addEventListener('beforeprint', () => track('dd_print', { page_type: ctx.page_type }));
+  addEventListener('error', (e) => track('dd_error', { error_message: clip(e.message, 150), error_source: clip(e.filename, 120) }));
+
+  const open = () => import('./consent.js').then((m) => m.showConsentBanner()).catch(() => {});
+  document.getElementById('cookie-settings')?.addEventListener('click', open);
+  let saved = null; try { saved = localStorage.getItem('dd-consent'); } catch { /* blocked storage: ask each visit */ }
+  if (!saved) open();
 }

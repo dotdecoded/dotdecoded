@@ -1,4 +1,4 @@
-import { $, $$, layout, fail, getMeta, getCarrier, esc, date, nice } from './core.js';
+import { $, $$, layout, fail, getMeta, getCarrier, esc, date, nice, track } from './core.js';
 import { carrierTable } from './carrier-table.js';
 import { getSaved, removeSaved, clearSaved, storageWorks } from './saved-store.js';
 
@@ -29,6 +29,7 @@ async function main() {
     return;
   }
   const dots = getSaved();
+  if (!main.viewed) { main.viewed = true; track('saved_list_view', { count: dots.length }); }
   if (!dots.length) {
     $('#main').innerHTML = `${head}<p class="nodata">You haven't saved any companies yet. Open a company page from <a href="search.html">search</a> and tap ☆ Save.</p>`;
     return;
@@ -68,7 +69,7 @@ async function main() {
   carrierTable($('#saved-table'), found.map(row), meta, { caption: 'Your saved companies', stateOf: (r) => stateOf.get(r[0]) });
 
   $('#show-more')?.addEventListener('click', () => { shown += PAGE; main().catch(fail); });
-  $$('[data-remove]').forEach((b) => b.addEventListener('click', () => { removeSaved(b.dataset.remove); main().catch(fail); }));
+  $$('[data-remove]').forEach((b) => b.addEventListener('click', () => { removeSaved(b.dataset.remove); track('saved_remove', { dot: Number(b.dataset.remove) }); main().catch(fail); }));
   $('#clear-all').addEventListener('click', () => {
     if (confirm('Remove all saved companies from this device?')) { clearSaved(); main().catch(fail); }
   });

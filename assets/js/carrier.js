@@ -1,6 +1,6 @@
 import {
   $, params, layout, fail, getMeta, resolveNumber, parseQuery, esc, int, pct, date, month, monthsSince,
-  nice, carrierName, plural,
+  nice, carrierName, plural, track,
 } from './core.js';
 import { badge, oosVerdict, RATING, OPERATION, suspectSize } from './safety.js';
 import { placeName } from './states.js';
@@ -25,7 +25,7 @@ async function main() {
     p = Number.isInteger(n) && n > 0 ? { type: 'dot', n, explicit: true } : { type: 'name' };
   } else p = parseQuery(q);
   const [meta, c] = await Promise.all([getMeta(), p.type === 'name' ? null : resolveNumber(p)]);
-  if (!c) return notFound(q, meta);
+  if (!c) { track('company_not_found', p.type === 'dot' ? { dot: p.n } : {}); return notFound(q, meta); }
   document.title = `${carrierName(c)} (USDOT ${c.dot}) safety record | DOTDecoded`;
   render(c, meta);
 }
@@ -350,7 +350,7 @@ function render(c, meta) {
     $('.lbl', saveBtn).textContent = on ? 'Saved' : 'Save';
     saveBtn.title = on ? 'Remove from your saved companies' : 'Save to your list on this device (see saved.html)';
   };
-  if (saveBtn) { paint(); saveBtn.addEventListener('click', () => { toggleSaved(c.dot); paint(); }); }
+  if (saveBtn) { paint(); saveBtn.addEventListener('click', () => { track(toggleSaved(c.dot) ? 'company_save' : 'company_unsave', { dot: c.dot }); paint(); }); }
   if (badgeOk) whenNear($('#badge-slot'), () => import('./carrier-badge.js')
     .then((m) => m.renderBadge($('#badge-slot'), c, meta, vV, dV, windowText, saferUrl))
     .catch(() => $('#badge-slot').remove()));
@@ -367,7 +367,11 @@ function render(c, meta) {
   slot.classList.add('pending');
   if ((i?.n || 0) >= 5) slot.classList.add('big'); // companies with inspections get the full violations card
   afterPaint(loadViolations);
-  $('.print-btn').addEventListener('click', () => loadViolations().then(() => window.print()));
+  $('.print-btn').addEventListener('click', () => { track('company_print', { dot: c.dot }); loadViolations().then(() => window.print()); });
+  $('.page-actions a[href^="compare.html"]')?.addEventListener('click', () => track('company_compare_start', { dot: c.dot }));
+  // "Show as table" boxes come from charts.js and violations.js; toggle doesn't bubble, so listen in the capture phase.
+  $('#main').addEventListener('toggle', (e) => { if (e.target.matches?.('details.table-view') && e.target.open) track('chart_table_open', { chart: e.target.closest('[id]')?.id || 'chart' }); }, true);
+  track('company_view', { dot: c.dot, st: c.st, power_units: c.pu, has_oos_order: Boolean(c.oos), rating: c.rating || 'none', authority_active: authSum.active, rank_count: ranks.length });
 }
 
 /** Run fn once, when el comes within ~one screen of the viewport (immediately if IntersectionObserver is missing). */

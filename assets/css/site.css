@@ -424,3 +424,16 @@ thead td { background: var(--surface-2); border-bottom-color: var(--line-2); }
 /* Phones: logo and theme switch at least 44 px tall to tap (they fit the 3rem first header row). */
 @media (max-width: 640px) { .site-header .logo, .site-header .theme-toggle { min-height: 2.75rem; } }
 @media (max-width: 640px) { .site-header .site-nav { align-items: stretch; } }
+
+/* ---- Cookie banner (consent.js) ---- */
+.consent { position: fixed; inset: auto 0 0 0; z-index: 60; background: var(--surface); color: var(--text);
+  border-top: 2px solid var(--accent); box-shadow: 0 -6px 18px rgba(0,0,0,.12); }
+.consent .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1.2rem; padding-top: .8rem; padding-bottom: .8rem; }
+.consent p { margin: 0; max-width: 46rem; }
+.consent p a { display: inline-block; min-height: 24px; }
+.consent-actions { display: flex; gap: .6rem; }
+.consent-actions .btn { min-height: 44px; min-width: 6.5rem; }
+body.consent-open .lookup-fab { display: none; }
+body.consent-open main { padding-bottom: 7rem; }
+.linkish { background: none; border: 0; padding: .3rem 0; min-height: 24px; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+@media print { .consent { display: none; } }
