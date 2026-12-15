@@ -16,6 +16,8 @@ async function main() {
     $('#main').innerHTML = `<h1>State not covered yet</h1><p>We currently cover ${meta.states.map((x) => `<a href="state.html?st=${x.st}">${x.st}</a>`).join(', ')}.</p>`;
     return;
   }
+  // states/US.json is the national lists index, not a state: its page is ranking.html?st=US.
+  if (s.national || !s.summary) { location.replace('ranking.html?st=US'); return; }
   const name = STATE_NAMES[st] || st;
   document.title = `${name} trucking companies: safety data | DOTDecoded`;
   const sum = s.summary, nat = meta.national;
