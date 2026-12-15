@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Range request test</title>
+<style>
+  body { font: 15px/1.5 ui-monospace, Menlo, Consolas, monospace; margin: 1.5rem; max-width: 60rem; }
+  h1 { font-size: 1.2rem; }
+  table { border-collapse: collapse; margin: .5rem 0 1rem; }
+  th, td { text-align: left; padding: .25rem .8rem .25rem 0; vertical-align: top; }
+  #verdict { font-size: 1.4rem; font-weight: bold; margin: 1rem 0; }
+  button { font: inherit; padding: .5rem 1rem; }
+</style>
+</head>
+<body>
+<h1>HTTP Range test for this host</h1>
+<p>Fetches 100 bytes from the middle of <code>test.bin</code> on this same site, twice, and checks that the host answers with exactly those bytes. It contacts nothing but this site.</p>
+<p><button id="again" type="button">Run again</button></p>
+<div id="verdict">Running…</div>
+<div id="out"></div>
+<script>
+// Must match make-test-bin.mjs
+const SIZE = 5 * 1024 * 1024, START = 1000000, LEN = 100, END = START + LEN - 1;
+function byteAt(i) {
+  let x = (Math.floor(i / 4) + 0x9e3779b9) >>> 0;
+  x = Math.imul(x ^ (x >>> 16), 0x7feb352d);
+  x = Math.imul(x ^ (x >>> 15), 0x846ca68b);
+  x = (x ^ (x >>> 16)) >>> 0;
+  return (x >>> (8 * (i % 4))) & 255;
+}
+const HEADERS = ['Content-Range', 'Content-Length', 'Content-Encoding', 'Content-Type', 'Accept-Ranges', 'Cache-Control', 'Age', 'CF-Cache-Status', 'ETag'];
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+async function one(n) {
+  const r = { n, problems: [] };
+  const ctrl = new AbortController();
+  try {
+    // no-store: skip this browser's cache so both requests reach the host/CDN (the 2nd shows CDN caching)
+    // same URL both times so request 2 can be a CDN cache hit
+    const res = await fetch('test.bin', { headers: { Range: `bytes=${START}-${END}` }, cache: 'no-store', signal: ctrl.signal });
+    r.status = res.status;
+    r.headers = Object.fromEntries(HEADERS.map((h) => [h, res.headers.get(h)]));
+    if (res.status !== 206) {
+      ctrl.abort(); // a 200 means the whole 5 MB file is coming: stop it
+      r.problems.push(`status ${res.status}, expected 206 (the host ignored the Range header)`);
+      return r;
+    }
+    const buf = new Uint8Array(await res.arrayBuffer());
+    r.bytes = buf.length;
+    if (r.headers['Content-Range'] !== `bytes ${START}-${END}/${SIZE}`) r.problems.push(`Content-Range is "${r.headers['Content-Range']}", expected "bytes ${START}-${END}/${SIZE}"`);
+    if (buf.length !== LEN) r.problems.push(`received ${buf.length} bytes, expected ${LEN}`);
+    const enc = (r.headers['Content-Encoding'] || '').toLowerCase();
+    if (enc && enc !== 'identity') r.problems.push(`Content-Encoding is "${enc}": the host re-compresses this file, so byte offsets can't be trusted`);
+    let bad = -1;
+    for (let i = 0; i < Math.min(buf.length, LEN); i++) if (buf[i] !== byteAt(START + i)) { bad = i; break; }
+    if (bad >= 0) r.problems.push(`wrong bytes from offset ${START + bad}: the host did not return the requested slice`);
+  } catch (e) {
+    if (!r.problems.length) r.problems.push(`request failed: ${e.message}`);
+  }
+  return r;
+}
+
+async function run() {
+  document.getElementById('verdict').textContent = 'Running…';
+  const results = [];
+  for (const n of [1, 2]) results.push(await one(n));
+  const pass = results.every((r) => !r.problems.length);
+  document.getElementById('verdict').textContent = pass
+    ? 'PASS: this host serves byte ranges correctly.'
+    : `FAIL: ${results.flatMap((r) => r.problems.map((p) => `request ${r.n}: ${p}`)).join('; ')}`;
+  document.getElementById('out').innerHTML = results.map((r) => `
+    <h2>Request ${r.n}</h2>
+    <table>
+      <tr><th>Status</th><td>${esc(r.status ?? '–')}</td></tr>
+      <tr><th>Bytes received</th><td>${esc(r.bytes ?? '–')}</td></tr>
+      ${HEADERS.map((h) => `<tr><th>${h}</th><td>${esc(r.headers?.[h] ?? '(none)')}</td></tr>`).join('')}
+      <tr><th>Result</th><td>${r.problems.length ? esc(r.problems.join('; ')) : 'ok'}</td></tr>
+    </table>`).join('');
+  document.title = pass ? 'PASS: Range test' : 'FAIL: Range test';
+}
+document.getElementById('again').addEventListener('click', run);
+run();
+</script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DOTDecoded: trucking company safety records, decoded</title>
+<meta name="description" content="Look up any trucking company by name, USDOT or MC number and get a plain-English safety report from public FMCSA data.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%222%22 fill=%22%2308090b%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-family=%22Arial%22 font-weight=%22bold%22 font-size=%2216%22 text-anchor=%22middle%22 fill=%22%23f59a1b%22%3EDD%3C/text%3E%3C/svg%3E">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f1ede4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#08090b" media="(prefers-color-scheme: dark)">
+<script>try{var t=localStorage.getItem('dd-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="assets/css/site.css">
+<script type="module" src="assets/js/home.js"></script>
+</head>
+<body>
+<section class="hero"><div class="wrap">
+ <div>
+  <p class="eyebrow">Carrier safety terminal · public FMCSA records</p>
+  <h1>Know the company <em>before you sign on.</em></h1>
+  <p>Look up any carrier by name, USDOT or MC number. We turn FMCSA inspection, crash, authority and insurance records into a plain-English report.</p>
+  <form class="searchbar" role="search" action="search.html">
+    <label class="sr-only" for="hero-q">Company name, USDOT or MC number</label>
+    <input id="hero-q" name="q" autocomplete="off" placeholder="Company name, USDOT or MC number">
+    <button class="btn lookup">Search</button>
+  </form>
+  <p class="try">Try <a href="carrier.html?dot=21800">UPS (USDOT 21800)</a> <a href="search.html?q=heavy+haul">“heavy haul”</a></p>
+ </div>
+ <aside class="board" id="hero-board" aria-label="National yardsticks"><h2 class="board-head">National yardsticks <span>24 months</span></h2><p class="foot loading">Loading</p></aside>
+</div></section>
+<main id="main" class="wrap"><p class="loading">Loading…</p></main>
+</body>
+</html>

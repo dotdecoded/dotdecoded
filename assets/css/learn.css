@@ -1,0 +1,46 @@
+/* Explainers, glossary and method pages. Loaded after site.css; uses only its variables. */
+.article { font-size: 1rem; line-height: 1.65; }
+.article .answer { font-size: 1.12rem; line-height: 1.55; color: var(--text); border-left: 3px solid var(--accent-fill); padding-left: .9rem; margin-bottom: 1.25rem; }
+.article h2 { margin: 2rem 0 .7rem; }
+.article ul:not([class]), .article ol { padding-left: 1.2rem; margin: 0 0 1rem; }
+.article li { margin-bottom: .45rem; }
+.article li::marker { color: var(--accent); }
+.article dl.levels { margin: 0 0 1rem; }
+.article dl.levels dt { font-weight: 650; margin-top: .6rem; }
+.article dl.levels dd { margin: 0 0 0 1rem; color: var(--text-2); }
+.checked { font: .74rem var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--text-2); margin: 0 0 1rem; }
+.note { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--line-2); padding: .75rem 1rem; margin: 0 0 1rem; font-size: .95rem; }
+.related, .sources { margin-top: 2rem; }
+.related ul, .sources ul { list-style: none; padding: 0; margin: 0; }
+.related li a { display: block; padding: .55rem .25rem; border-bottom: 1px solid var(--line); text-decoration: none; color: var(--text); }
+.related li a:hover { background: var(--surface-2); color: var(--accent); }
+.sources li { font-size: .85rem; color: var(--text-2); padding: .3rem 0; overflow-wrap: anywhere; }
+.learn-list { list-style: none; padding: 0; margin: 0 0 1.5rem; border: 1px solid var(--line); background: var(--surface); }
+.learn-list li { border-bottom: 1px solid var(--line); }
+.learn-list li:last-child { border-bottom: 0; }
+.learn-list a { display: block; padding: .8rem 1rem; text-decoration: none; color: var(--text); border-left: 3px solid transparent; }
+.learn-list a:hover { background: var(--surface-2); border-left-color: var(--accent-fill); }
+.learn-list a b { display: block; font-size: 1.02rem; }
+.learn-list a:hover b { color: var(--accent); }
+.learn-list a span { display: block; color: var(--text-2); font-size: .9rem; margin-top: .15rem; }
+.article .table-wrap { margin: 0 0 1rem; border: 1px solid var(--line); background: var(--surface); }
+/* glossary */
+.az { display: flex; flex-wrap: wrap; gap: .25rem; margin: 0 0 1.5rem; }
+.az a { font: 600 .78rem var(--mono); text-decoration: none; padding: .3rem .55rem; border: 1px solid var(--line-2); background: var(--surface); color: var(--text); }
+.az a:hover { border-color: var(--accent); color: var(--accent); }
+dl.glossary { margin: 0 0 1rem; }
+dl.glossary dt { font-weight: 650; margin-top: 1rem; scroll-margin-top: 4.5rem; }
+dl.glossary dt a.self { color: var(--text); text-decoration: none; }
+dl.glossary dt a.self:hover { color: var(--accent); }
+dl.glossary dt:target { color: var(--accent); }
+dl.glossary dt:target a.self { color: var(--accent); }
+dl.glossary dd { margin: .2rem 0 0; }
+.article h2[id^="letter-"] { scroll-margin-top: 4.5rem; border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
+/* phones: make the small links at least 44 px tall to tap */
+@media (max-width: 640px) {
+  .az a { min-width: 2.75rem; min-height: 2.75rem; display: inline-flex; align-items: center; justify-content: center; }
+  .sources li { padding: .85rem 0; }
+  .sources li a { padding: .9rem 0; }
+  .related li a { padding: .75rem .25rem; }
+  dl.glossary dt a.self { display: inline-block; padding: .7rem 0; margin: -.7rem 0; }
+}

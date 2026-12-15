@@ -1,0 +1,38 @@
+/* List pages (rankings, city, state): additions on top of site.css. Variables only, no colours. */
+.lists-grid .result .meta { font-family: var(--mono); }
+.result.lists-empty { color: var(--text-2); border-left-style: dashed; }
+.result.lists-empty b { color: var(--text-2); }
+.result.lists-empty:hover { background: var(--surface); border-left-color: var(--line-2); }
+.lists-down { color: var(--good-ink); }
+
+/* paged tables */
+.lists-more { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; padding: .75rem 1rem; border-top: 1px solid var(--line); }
+.lists-more .muted { font: .74rem var(--mono); letter-spacing: .03em; margin-right: auto; }
+
+/* city cargo filter */
+.lists-filter { display: flex; align-items: baseline; gap: .25rem .75rem; flex-wrap: wrap; margin-bottom: .5rem; }
+.lists-filter-label { font: 600 .68rem var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--text-2); }
+.lists-filter .chips { margin: 0; }
+.lists-filter .chip .num { color: var(--text-2); margin-left: .2rem; }
+.lists-filter .chip[aria-current="true"] { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-ink); }
+.lists-filter .chip[aria-current="true"] .num { color: var(--accent-ink); }
+.lists-namefilter { max-width: 360px; margin-bottom: 1rem; }
+.card > #biggest .lists-more, .card > #table .lists-more { padding-left: 1rem; }
+
+/* new companies */
+.lists-tabs { display: flex; gap: 0; border-bottom: 1px solid var(--line-2); margin: 0 0 1rem; }
+.lists-tabs a { padding: .5rem .9rem; font: 600 .74rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.lists-tabs a:hover { color: var(--text); background: var(--surface-2); }
+.lists-tabs a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
+td.lists-wrap { white-space: normal; min-width: 9rem; }
+.lists-tile-date { font-size: 1.15rem; padding: .3rem 0 .25rem; }
+.lists-one-col { grid-template-columns: 1fr; }
+.lists-tiles-tight { margin: 0 0 .5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+a.lists-tile-link { text-decoration: none; color: var(--text); }
+a.lists-tile-link:hover { background: var(--surface-2); }
+a.lists-tile-link .note { color: var(--link); }
+.lists-stack { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.lists-stack > .card { margin-bottom: 0; }
+
+/* Touch/pointer target minimum (WCAG 2.5.8): filter chips at least 24px tall. */
+.lists-filter a.chip { display: inline-flex; align-items: center; min-height: 24px; box-sizing: border-box; }

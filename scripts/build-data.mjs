@@ -1,0 +1,1434 @@
+#!/usr/bin/env node
+/**
+ * DOTDecoded data build.
+ *
+ * Pulls FMCSA public data from the DOT open data portal (data.transportation.gov,
+ * Socrata SODA API, no key required), keeps only non-private fields, and writes
+ * small static JSON files under ./data for the static site to read.
+ *
+ * Usage:   node scripts/build-data.mjs
+ * Env:     STATES=GA            comma-separated states to build (default GA); STATES=ALL = the 56 US codes
+ *          DATA_LAYOUT=2        2 (default): sharded/packed layout for all states (assets/js/datalayout.js)
+ *                               1: the original GA-only layout (dot % 1000 shards, plain records)
+ *          SODA_APP_TOKEN=...   optional Socrata app token (avoids throttling)
+ *          SNAPSHOT=1           also write a weekly history snapshot
+ *          BUILD_OUT_DIR=/some/dir  build into that folder and stop: data/ is not touched (for checking a build)
+ *          BUILD_TEST_FAIL_SWAP=n  test only: fail after n folders were swapped (checks the rollback)
+ *          CACHE_DIR=/some/dir  keep raw API responses there and reuse them on the
+ *                               next run (for development; never point it inside the site)
+ *
+ * Safe rebuilds: everything is written to a temporary folder next to data/. Only when
+ * the whole build succeeds are the folders this script owns (OWNED below) and meta.json
+ * swapped into data/. Anything else in data/ (folders written by other scripts) is
+ * never touched, and a failed build leaves data/ exactly as it was.
+ *
+ * Privacy: we only ever $select an allow-list of columns, and the build fails if
+ * any private column (phones, emails, officer names, street addresses, plates,
+ * VINs) ever shows up in a response.
+ */
+import { mkdir, writeFile, readFile, readdir, rename, rm, appendFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { encodeCarrier, carrierShardPath, mcShardPath, CARRIER_FIELDS, normKey, slugify as layoutSlug, cityHash } from '../assets/js/datalayout.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DATA = path.join(ROOT, 'data');
+const OUT_ONLY = process.env.BUILD_OUT_DIR ? path.resolve(process.env.BUILD_OUT_DIR) : '';
+const OUT = OUT_ONLY || path.join(ROOT, `.data-build-${process.pid}`); // swapped into DATA on success
+const OWNED = ['carriers', 'cities', 'rankings', 'states', 'search', 'mc']; // + meta.json
+const CACHE_DIR = process.env.CACHE_DIR || '';
+const MAX_FILES = Number(process.env.MAX_FILES || 18000); // the host allows 20,000 files for the whole site
+const HISTORY = path.join(ROOT, 'history');
+// The 50 states, DC and the five inhabited territories. Canadian and Mexican codes are left out.
+export const US_CODES = ['AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'DC', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME',
+  'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN',
+  'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY', 'PR', 'GU', 'VI', 'AS', 'MP'];
+const STATES_RAW = (process.env.STATES || 'GA').trim().toUpperCase();
+const STATES = STATES_RAW === 'ALL' ? US_CODES : STATES_RAW.split(',').map((s) => s.trim()).filter(Boolean);
+for (const st of STATES) if (!US_CODES.includes(st)) throw new Error(`Unknown state code ${st}`);
+const LAYOUT = Number(process.env.DATA_LAYOUT || 2);
+if (![1, 2].includes(LAYOUT)) throw new Error('DATA_LAYOUT must be 1 or 2');
+if (LAYOUT === 1 && STATES.length > 1) throw new Error('DATA_LAYOUT=1 is the GA-only layout: build one state with it');
+// v2 sizes. All tunable from the environment; the defaults keep each fetch small on a phone.
+const envInt = (k, d) => { const v = Number(process.env[k] || d); if (!Number.isInteger(v) || v <= 0) throw new Error(`${k} must be a positive integer`); return v; };
+// One size cap drives every file a page fetches: each is packed close to MAX_FILE_GZ_KB gzipped
+// and the build fails if any goes more than 10% over (exceptions: FILE_CAP_EXCEPTIONS).
+// The cap is per top-level folder: one default, lower for the files the busiest pages fetch.
+const MAX_FILE_GZ = envInt('MAX_FILE_GZ_KB', 35) * 1024;        // default cap (search, cities, rankings, states)
+const FOLDER_CAP_GZ = {
+  carriers: envInt('CARRIER_FILE_GZ_KB', 20) * 1024,             // company, check, compare, saved pages
+  mc: envInt('MC_FILE_GZ_KB', 20) * 1024,                        // MC-number lookups
+  search: envInt('SEARCH_FILE_GZ_KB', 35) * 1024,                // one or two per search
+};
+const capFor = (folder) => FOLDER_CAP_GZ[folder] || MAX_FILE_GZ;
+const targetFor = (folder) => Math.floor(capFor(folder) * 0.97); // what packing aims for
+const PACK_TARGET = targetFor('default');
+const FILE_CAP_EXCEPTIONS = [/^states\/[A-Z]{2}-cities\.json$/, /^states\/[A-Z]{2}-new\.json$/]; // loaded only on request
+const CARRIER_SHARDS = Number(process.env.CARRIER_SHARDS || 0);  // 0 = smallest dot % N whose biggest shard fits the cap
+const MC_SHARDS = Number(process.env.MC_SHARDS || 0);            // 0 = the same rule for MC -> USDOT files
+const CITY_PACK_MIN = envInt('CITY_PACK_MIN', 200);              // cities this big are packed first-fit (state file maps them)
+const CITY_OWN_MIN = Number(process.env.CITY_OWN_MIN || 0);      // 0 = every city in a hash bundle; N = cities with N+ carriers get their own file
+const BUNDLE_MAX = envInt('CITY_BUNDLE_KB', 100) * 1024;        // target size of a small-city bundle (hash-split)
+const CARGO_BUNDLE_MAX = envInt('CITY_CARGO_KB', 110) * 1024;   // city cargo-list bundle cap (one city may exceed it alone)
+const SEARCH_FILE_MAX = Math.round(capFor('search') * 3.4);       // raw size rows gather to before the gzip fit
+const SEARCH_TOP = envInt('SEARCH_TOP', 1500);                  // biggest fleets nationally, for short or very common queries
+const SEARCH_QUICK = envInt('SEARCH_QUICK', 300);                // rows in search/top-s.json
+const STATE_TOP_CITIES = 10;                                    // cities kept in the small state file
+const APP_TOKEN = process.env.SODA_APP_TOKEN || '';
+const PORTAL = 'https://data.transportation.gov';
+const PAGE = 50000;
+
+// Thresholds shared with the front end (also written to meta.json).
+const MIN_INSP_FOR_RATE = 5;      // fewer inspections than this -> "not enough data"
+const MIN_INSP_FOR_TREND = 5;     // per 12-month period
+const TREND_DEADBAND = 0.03;      // +/- 3 percentage points counts as "about the same"
+const SAFEST = { minPowerUnits: 10, minDriverInsp: 20, minVehicleInsp: 20 };
+const CITY_MIN_CARRIERS = 3;
+const CITY_LIST_CAP = 500;
+// City x cargo lists ("reefer companies in Atlanta") live inside the city file, so they
+// cost no extra files. A list is only written when the city has this many carriers of that cargo.
+const CITY_CARGO = { minCarriers: 20, maxRows: 200 };
+const NEW_DAYS = { week: 7, month: 30 }; // "new companies" windows, counted back from the build date
+const RANKING_SIZE = 100;          // rows kept in a size-ranked list
+const SAFEST_LIST_SIZE = 250;      // rows kept in a safety-ranked list
+const SIZE_GROUPS = [
+  { slug: '10-49', label: '10 to 49 trucks', min: 10, max: 49 },
+  { slug: '50-199', label: '50 to 199 trucks', min: 50, max: 199 },
+  { slug: '200-plus', label: '200 or more trucks', min: 200, max: Infinity },
+];
+// "Most improved": inspection checks needed in EACH 12-month period.
+const IMPROVED = { minChecksPerPeriod: 20, minPowerUnits: 5 };
+// Miles per truck: skip tiny fleets, stale mileage and numbers no truck can run.
+const MILES = { minPowerUnits: 10, maxPerTruck: 200000, maxAgeYears: 2 };
+
+export const DATASETS = {
+  census: { id: 'az4n-8mr2', name: 'FMCSA Company Census File' },
+  inspections: { id: 'fx4q-ay7w', name: 'FMCSA Vehicle Inspection File' },
+  crashes: { id: 'aayw-vxb3', name: 'FMCSA Crash File' },
+  authority: { id: '6eyk-hxee', name: 'FMCSA Licensing & Insurance: Carrier' },
+  oosOrders: { id: 'p2mt-9ige', name: 'FMCSA Out of Service Orders' },
+  motus: { id: 'b7hi-urve', name: 'FMCSA Motus Complete Carrier (all with history)' },
+};
+
+// Columns that must never be published. Any response containing one aborts the build.
+const FORBIDDEN = [
+  /phone/i, /fax/i, /email/i, /officer/i, /street/i, /mailing/i, /license/i,
+  /vehicle_id_number/i, /\bvin\b/i, /policy_no/i, /dun_bradstreet/i, /shipper/i,
+  // Motus column names: telephone, ZIP, colonia (MX neighbourhood), mailing address, mail flags.
+  /telno/i, /zip/i, /colonia/i, /^mail_/i, /undeliverable/i, /^bus_city$/i, /rfc_number/i,
+];
+
+// Cargo families -> MCS-150 cargo checkboxes. The census has no equipment type,
+// so e.g. "flatbed" means "hauls the kinds of freight that usually go on flatbeds".
+export const CARGO = [
+  { slug: 'general-freight', label: 'General freight', fields: ['crgo_genfreight'] },
+  { slug: 'reefer', label: 'Reefer (refrigerated food & meat)', fields: ['crgo_coldfood', 'crgo_meat'] },
+  { slug: 'flatbed', label: 'Flatbed freight (metal, building materials, machinery)', fields: ['crgo_metalsheet', 'crgo_bldgmat', 'crgo_machlrg'] },
+  { slug: 'hazmat', label: 'Hazmat', fields: [], hazmat: true },
+  { slug: 'tanker', label: 'Tanker freight (liquids, gases, chemicals)', fields: ['crgo_liqgas', 'crgo_chem'] },
+  { slug: 'dump', label: 'Dump & construction', fields: ['crgo_construct'] },
+  { slug: 'dry-bulk', label: 'Dry bulk', fields: ['crgo_drybulk'] },
+  { slug: 'log', label: 'Logs, poles & lumber', fields: ['crgo_logpole'] },
+  { slug: 'car-haulers', label: 'Car haulers & tow-away', fields: ['crgo_motoveh', 'crgo_drivetow'] },
+  { slug: 'movers', label: 'Movers (household goods)', fields: ['crgo_household'] },
+  { slug: 'intermodal', label: 'Intermodal containers', fields: ['crgo_intermodal'] },
+  { slug: 'livestock', label: 'Livestock', fields: ['crgo_livestock'] },
+  { slug: 'grain', label: 'Grain, feed & hay', fields: ['crgo_grainfeed'] },
+  { slug: 'produce', label: 'Fresh produce', fields: ['crgo_produce'] },
+  { slug: 'beverages', label: 'Beverages', fields: ['crgo_beverages'] },
+  { slug: 'oilfield', label: 'Oilfield equipment', fields: ['crgo_oilfield'] },
+  { slug: 'garbage', label: 'Garbage & refuse', fields: ['crgo_garbage'] },
+  { slug: 'passengers', label: 'Passengers', fields: ['crgo_passengers'] },
+];
+const CARGO_FIELDS = [...new Set(CARGO.flatMap((c) => c.fields))];
+
+const CENSUS_COLS = [
+  'dot_number', 'legal_name', 'dba_name', 'phy_city', 'phy_state', 'status_code',
+  'carrier_operation', 'classdef', 'hm_ind', 'power_units', 'total_drivers', 'total_cdl',
+  'mcs150_date', 'mcs150_mileage', 'mcs150_mileage_year', 'add_date',
+  'safety_rating', 'safety_rating_date', 'business_org_desc', ...CARGO_FIELDS,
+];
+
+// ---------------------------------------------------------------- helpers
+
+const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+const ymd = (d) => d.toISOString().slice(0, 10).replace(/-/g, '');
+const clean = (s) => (s || '').toString().replace(/\s+/g, ' ').trim();
+
+// Some carriers type a phone number, email or an ID number into the name or DBA box. Never
+// publish those: cut them out, tidy, and drop the field if nothing with letters is left.
+// Web addresses stay (a trade name like "HUBCAPS.COM" is what's painted on the truck); a DBA that
+// is only a social handle is dropped. Counted for the build log, with digit-masked samples.
+const PHONE_RE = /(?:\+?1[\s.-]*)?\(?\b\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}\b/g;
+const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+const ID_RES = [
+  /\b\d{3}-\d{2}-\d{4}\b/g,               // SSN shape
+  /\b\d{2}-\d{7}\b/g,                     // EIN shape
+  /\b(?:\d{4}[ -]){3}\d{1,4}\b/g,         // card shape, grouped
+  /\d{9,}/g,                              // any run of 9+ digits, even glued to letters
+];
+// VIN shape: 17 characters from the VIN alphabet (no I, O, Q) with at least 4 digits.
+const VIN_RE = /\b[A-HJ-NPR-Z0-9]{17}\b/gi;
+const isVinLike = (m) => (m.match(/\d/g) || []).length >= 4;
+// Labels left dangling once their number is cut: "(EIN", "SSN:", "TAX ID #", ...
+const ID_LABEL_TAIL = /[\s(]*\b(?:F?EIN|SSN|TAX ?ID|TIN|VIN|ID|NO|NUMBER)\b[\s:#.()-]*$/i;
+const HANDLE_ONLY = /^@[A-Z0-9_.]{2,}$/i;
+const scrubbed = { n: 0, handles: 0, digits: 0, short: 0, samples: [] };
+const mask = (x) => x.replace(/\d/g, '#');
+function noContact(s) {
+  const t = clean(s);
+  if (!t) return t;
+  // No letters at all: years, dates of birth, tax or ID numbers, card-like digit runs. Not a name.
+  if (!/[A-Za-z]/.test(t)) { scrubbed.digits++; return ''; }
+  if (HANDLE_ONLY.test(t)) { scrubbed.handles++; return ''; }
+  let cut = t.replace(EMAIL_RE, ' ').replace(PHONE_RE, ' ');
+  cut = cut.replace(VIN_RE, (m) => (isVinLike(m) ? ' ' : m));
+  for (const re of ID_RES) cut = cut.replace(re, ' ');
+  if (cut !== t) cut = cut.replace(ID_LABEL_TAIL, '').replace(/\(\s*\)/g, ' ').replace(/\(([^)]*)$/, '$1');
+  if (cut === t) return t;
+  const out = cut.replace(/\s+/g, ' ').replace(/^[\s\-–,.;:/#]+|[\s\-–,.;:/#]+$/g, '').trim();
+  scrubbed.n++;
+  // Fewer than 3 letters left after a cut ("BN" from "BN#########") is a stub, not a name: drop it
+  // like a letterless one (the legal name then falls back to "USDOT n").
+  const letters = (out.match(/[A-Za-z]/g) || []).length;
+  if (letters > 0 && letters < 3) scrubbed.short++;
+  const kept = letters >= 3 ? out : '';
+  if (scrubbed.samples.length < 400) scrubbed.samples.push([mask(t), mask(kept)]);
+  return kept;
+}
+const slugify = layoutSlug; // one rule, shared with the pages
+const pad = (n, len) => String(n).padStart(len, '0');
+
+function checkPrivate(rows, id) {
+  for (const row of rows) {
+    for (const key in row) {
+      if (FORBIDDEN.some((re) => re.test(key))) {
+        throw new Error(`Privacy guard: dataset ${id} returned forbidden column "${key}". Fix the $select list.`);
+      }
+    }
+  }
+}
+
+async function getJSON(url, tries = 6) {
+  if (!CACHE_DIR) return fetchJSON(url, tries);
+  const file = path.join(CACHE_DIR, `${createHash('sha1').update(url).digest('hex')}.json`);
+  try { return JSON.parse(await readFile(file, 'utf8')); } catch { /* not cached yet */ }
+  const data = await fetchJSON(url, tries);
+  await mkdir(CACHE_DIR, { recursive: true });
+  await writeFile(file, JSON.stringify(data));
+  return data;
+}
+
+async function fetchJSON(url, tries) {
+  const headers = { Accept: 'application/json' };
+  if (APP_TOKEN) headers['X-App-Token'] = APP_TOKEN;
+  for (let i = 1; ; i++) {
+    try {
+      const res = await fetch(url, { headers, signal: AbortSignal.timeout(10 * 60 * 1000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
+      return await res.json();
+    } catch (err) {
+      if (i >= tries) throw err;
+      const wait = Math.min(60000, 2000 * 2 ** i);
+      log(`  retry ${i}/${tries - 1} in ${wait / 1000}s (${err.message.slice(0, 120)})`);
+      await sleep(wait);
+    }
+  }
+}
+
+/** Fetch every row matching params, paging through the SODA API. */
+async function soda(id, params, label = id) {
+  const rows = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const qs = new URLSearchParams({ ...params, $order: ':id', $limit: String(PAGE), $offset: String(offset) });
+    const page = await getJSON(`${PORTAL}/resource/${id}.json?${qs}`);
+    checkPrivate(page, id);
+    for (const r of page) rows.push(r);
+    log(`  ${label}: ${rows.length.toLocaleString()} rows`);
+    if (page.length < PAGE) return rows;
+  }
+}
+
+async function aggregate(id, params) {
+  const qs = new URLSearchParams(params);
+  return getJSON(`${PORTAL}/resource/${id}.json?${qs}`);
+}
+
+async function datasetUpdated(id) {
+  try {
+    const v = await getJSON(`${PORTAL}/api/views/${id}.json`, 3);
+    const t = v.rowsUpdatedAt || v.viewLastModified;
+    return t ? new Date(t * 1000).toISOString().slice(0, 10) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeJSON(rel, data) { // data: a value, or an already-serialized JSON string
+  const file = path.join(OUT, rel);
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, typeof data === 'string' ? data : JSON.stringify(data));
+}
+
+// ---------------------------------------------------------------- packing to the size cap
+
+const gzLen = (text) => gzipSync(text, { level: 6 }).length;
+
+/**
+ * Smallest N such that grouping items by key % N keeps the biggest group under PACK_TARGET
+ * gzipped. keys: numbers; lens: serialized bytes per item; groupText(n, j): the file text of group j.
+ * Sizes by raw bytes, calibrating the raw->gzip ratio on the biggest groups until it holds.
+ */
+function chooseModulus(keys, lens, groupText, target = PACK_TARGET) {
+  const total = keys.length;
+  if (!total) return 1;
+  const sums = (n) => { const s = new Float64Array(n); for (let i = 0; i < total; i++) s[keys[i] % n] += lens[i]; return s; };
+  const maxOf = (s) => { let m = 0; for (let k = 0; k < s.length; k++) if (s[k] > m) m = s[k]; return m; };
+  const smallestN = (budget) => {
+    let lo = 1, hi = total;
+    if (maxOf(sums(hi)) > budget) return hi;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (maxOf(sums(mid)) <= budget) hi = mid; else lo = mid + 1; }
+    return lo;
+  };
+  let ratio = 0.3, best = null;
+  for (let it = 0; it < 10; it++) {
+    const n = smallestN(target / ratio);
+    const s = sums(n);
+    const top = [...s.keys()].sort((a, b) => s[b] - s[a]).slice(0, 6);
+    const gz = top.map((j) => gzLen(groupText(n, j)));
+    const worst = Math.max(...gz);
+    const seen = Math.max(...gz.map((g, i) => g / Math.max(1, s[top[i]])));
+    if (worst <= target && (best === null || n < best)) best = n;
+    if (worst <= target && Math.abs(seen - ratio) < 0.002) break;
+    ratio = worst <= target ? Math.max(seen, ratio * 0.98) : seen * 1.01;
+  }
+  return best ?? smallestN((target / ratio) * 0.9);
+}
+
+/** Group item indexes by key % n. */
+function groupByModulus(keys, n) {
+  const groups = Array.from({ length: n }, () => []);
+  for (let i = 0; i < keys.length; i++) groups[keys[i] % n].push(i);
+  return groups;
+}
+
+/**
+ * Split named items (each [name, jsonText]) into hash bundles: item -> bundle hash(name) % n, with
+ * the smallest n whose biggest bundle stays under PACK_TARGET gzipped. Returns { n, bundles: [[name, text]...][] }.
+ */
+function hashBundles(items, hash, wrap) {
+  if (!items.length) return { n: 0, bundles: [] };
+  const est = items.reduce((a, [, t]) => a + gzLen(t), 0);
+  let n = Math.max(1, Math.ceil(est / (PACK_TARGET * 1.1)));
+  for (;;) {
+    const bundles = Array.from({ length: n }, () => []);
+    for (const it of items) bundles[hash(it[0]) % n].push(it);
+    const worst = Math.max(...bundles.map((b) => gzLen(wrap(b))));
+    if (worst <= PACK_TARGET || n >= items.length) return { n, bundles };
+    n += Math.max(1, Math.ceil(n * 0.03));
+  }
+}
+
+/**
+ * v2: every data file a page fetches must gzip to at most MAX_FILE_GZ (+10%), apart from the
+ * listed on-request exceptions. Throws (nothing is published) when one is over. Returns per-folder stats.
+ */
+async function checkFileCap() {
+  const over = [], folders = {};
+  const walk = async (dir) => {
+    for (const e of await readdir(dir, { withFileTypes: true })) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) { if (e.name !== '.tmp') await walk(full); continue; }
+      if (e.name.endsWith('.json') === false) continue;
+      const rel = path.relative(OUT, full).split(path.sep).join('/');
+      if (rel === 'meta.json' || rel === 'build.json') continue;
+      const g = gzLen(await readFile(full));
+      const top = rel.split('/')[0];
+      const f = (folders[top] ??= { files: 0, gzBytes: 0, maxGz: 0, maxFile: null, sizes: [] });
+      f.files++; f.gzBytes += g; f.sizes.push(g);
+      if (g > f.maxGz) { f.maxGz = g; f.maxFile = rel; }
+      if (g > capFor(top) * 1.1 && !FILE_CAP_EXCEPTIONS.some((re) => re.test(rel))) over.push(`${rel} (${(g / 1024).toFixed(1)} KB gz, cap ${capFor(top) / 1024})`);
+    }
+  };
+  await walk(OUT);
+  for (const f of Object.values(folders)) { f.sizes.sort((a, b) => a - b); f.medianGz = f.sizes[f.sizes.length >> 1]; }
+  for (const [k, f] of Object.entries(folders)) log(`  ${k}: ${f.files} files, ${(f.gzBytes / 1e6).toFixed(1)} MB gz, cap ${capFor(k) / 1024} KB, max ${(f.maxGz / 1024).toFixed(1)} KB gz (${f.maxFile}), median ${(f.medianGz / 1024).toFixed(1)} KB gz`);
+  if (over.length) throw new Error(`Size cap: ${over.length} files over their folder's cap (+10%): ${over.slice(0, 10).join(', ')}. Nothing was published.`);
+  return {
+    exceptions: FILE_CAP_EXCEPTIONS.map((re) => re.source),
+    folders: Object.fromEntries(Object.entries(folders).map(([k, f]) => [k, { files: f.files, capGzKb: capFor(k) / 1024, maxGzKb: +(f.maxGz / 1024).toFixed(1), medianGzKb: +(f.medianGz / 1024).toFixed(1), maxFile: f.maxFile }])),
+  };
+}
+
+/** v2: every non-empty ranking list of a place packed into rankings/<ST>/_r<k>.json bundles; sets index[].file. */
+function packRankings(st, index, list) {
+  const items = list.map(([, json]) => [json.slug, JSON.stringify(json)]);
+  const wrap = (b) => `{"st":${JSON.stringify(st)},"lists":{${b.map(([slug, t]) => `${JSON.stringify(slug)}:${t}`).join(',')}}}`;
+  const bins = packFirstFit(items, wrap);
+  const fileOf = new Map();
+  bins.forEach((b, k) => b.forEach(([slug]) => fileOf.set(slug, `_r${k}`)));
+  for (const r of index) if (fileOf.has(r.slug)) r.file = fileOf.get(r.slug);
+  return bins.map((b, k) => [`rankings/${st}/_r${k}.json`, wrap(b)]);
+}
+
+/** First-fit-decreasing pack of named items into bundles whose gzipped text stays under PACK_TARGET. */
+function packFirstFit(items, wrap) {
+  // Sum of single-item gzip sizes overestimates a bundle's; only bundles whose estimate is near
+  // the target are gzipped for real.
+  const sized = items.map((it) => [it, gzLen(wrap([it]))]).sort((a, b) => b[1] - a[1]);
+  const bins = [];
+  for (const [it, g] of sized) {
+    let placed = false;
+    for (const b of bins) {
+      if ((b.est + g) * 0.8 > PACK_TARGET) continue;
+      if ((b.est + g) <= PACK_TARGET || gzLen(wrap([...b.items, it])) <= PACK_TARGET) { b.items.push(it); b.est += g; placed = true; break; }
+    }
+    if (!placed) bins.push({ items: [it], est: g });
+  }
+  return bins.map((b) => b.items);
+}
+
+// Cross-state outputs (carrier shards, MC lookups, search) are appended to temporary NDJSON
+// files state by state and turned into their final JSON once at the end (finalize()).
+const TMP = path.join(OUT, '.tmp');
+const sink = {
+  buf: new Map(),
+  add(rel, value) { let b = this.buf.get(rel); if (!b) this.buf.set(rel, (b = [])); b.push(JSON.stringify(value)); },
+  async flush() {
+    const dirs = new Set();
+    for (const [rel, lines] of this.buf) {
+      const file = path.join(TMP, rel);
+      const dir = path.dirname(file);
+      if (!dirs.has(dir)) { await mkdir(dir, { recursive: true }); dirs.add(dir); }
+      await appendFile(file, `${lines.join('\n')}\n`);
+    }
+    this.buf.clear();
+  },
+};
+async function readLines(file) {
+  return (await readFile(file, 'utf8')).split('\n').filter(Boolean).map((l) => JSON.parse(l));
+}
+const listTmp = async (dir) => { try { return await readdir(path.join(TMP, dir)); } catch { return []; } };
+
+// Output writers for everything that spans states (carrier records, MC lookups, search rows).
+// The build only calls write*() per carrier and finish() once at the end; how the rows are
+// spooled and which files they become lives here alone (with the paths in datalayout.js), so a
+// different packaging (e.g. a few packed files read by byte range) is a change to these writers.
+const writers = {
+  carriers: {
+    write(c, layoutMeta) {
+      if (LAYOUT === 1) {
+        const key = path.basename(carrierShardPath(c.dot, layoutMeta), '.json');
+        sink.add(`carriers/${key}`, [c.dot, { ...c, noCity: undefined }]);
+      } else {
+        sink.add(`carriers/s${pad(c.dot % 64, 2)}`, [c.dot, encodeCarrier(c, layoutMeta)]); // spool; shards cut in finish()
+      }
+    },
+    /**
+     * patches: Map dot -> carrier object whose record changed after it was written (national ranks).
+     * v2: picks the shard count (CARRIER_SHARDS, or the smallest dot % N under the size cap) and
+     * sets layoutMeta.carrierShards, which carrierShardPath reads.
+     */
+    async finish(layoutMeta, patches) {
+      let shards = 0, biggestShard = 0;
+      if (LAYOUT === 1) {
+        for (const name of await listTmp('carriers')) {
+          const out = {};
+          for (const [dot, rec] of await readLines(path.join(TMP, 'carriers', name))) out[dot] = patches.get(dot) || rec;
+          const json = JSON.stringify(out);
+          biggestShard = Math.max(biggestShard, json.length);
+          await writeJSON(`carriers/${name}.json`, json);
+          shards++;
+        }
+        return { shards, biggestShard };
+      }
+      const keys = [], texts = [];
+      for (const name of await listTmp('carriers')) {
+        for (const [dot, rec] of await readLines(path.join(TMP, 'carriers', name))) {
+          const p = patches.get(dot);
+          keys.push(dot); texts.push(JSON.stringify(p ? encodeCarrier(p, layoutMeta) : rec));
+        }
+      }
+      const entry = (i) => `"${keys[i]}":${texts[i]}`;
+      const lens = texts.map((t, i) => t.length + String(keys[i]).length + 4);
+      const groupText = (n, j) => { const parts = []; for (let i = 0; i < keys.length; i++) if (keys[i] % n === j) parts.push(entry(i)); return `{${parts.join(',')}}`; };
+      const n = CARRIER_SHARDS || chooseModulus(keys, lens, groupText, targetFor('carriers'));
+      layoutMeta.carrierShards = n;
+      const gz = [];
+      for (const [j, idx] of groupByModulus(keys, n).entries()) {
+        const json = `{${idx.map(entry).join(',')}}`;
+        biggestShard = Math.max(biggestShard, json.length);
+        gz.push(gzLen(json));
+        await writeJSON(carrierShardPath(j, layoutMeta).replace(/^data\//, ''), json);
+        shards++;
+      }
+      gz.sort((a, b) => a - b);
+      return { shards, biggestShard, gzMax: gz[gz.length - 1] || 0, gzMedian: gz[gz.length >> 1] || 0 };
+    },
+  },
+  mc: {
+    write(mc, dot) { sink.add(LAYOUT === 1 ? `mc/${pad(mc % 100, 2)}` : `mc/s${pad(mc % 16, 2)}`, [mc, dot]); },
+    /** v2: picks the MC file count like the carrier shards and sets layoutMeta.mcShards. */
+    async finish(layoutMeta) {
+      if (LAYOUT === 1) {
+        for (const name of await listTmp('mc')) {
+          const out = {};
+          for (const [mc, dot] of await readLines(path.join(TMP, 'mc', name))) out[mc] = dot;
+          await writeJSON(`mc/${name}.json`, out);
+        }
+        return { files: (await listTmp('mc')).length };
+      }
+      const map = new Map();
+      for (const name of await listTmp('mc')) for (const [mc, dot] of await readLines(path.join(TMP, 'mc', name))) map.set(mc, dot);
+      const keys = [...map.keys()], vals = keys.map((k) => map.get(k));
+      const entry = (i) => `"${keys[i]}":${vals[i]}`;
+      const lens = keys.map((k, i) => String(k).length + String(vals[i]).length + 4);
+      const groupText = (n, j) => { const parts = []; for (let i = 0; i < keys.length; i++) if (keys[i] % n === j) parts.push(entry(i)); return `{${parts.join(',')}}`; };
+      const n = MC_SHARDS || chooseModulus(keys, lens, groupText, targetFor('mc'));
+      layoutMeta.mcShards = n;
+      let gzMax = 0;
+      for (const [j, idx] of groupByModulus(keys, n).entries()) {
+        const json = `{${idx.map(entry).join(',')}}`;
+        gzMax = Math.max(gzMax, gzLen(json));
+        await writeJSON(mcShardPath(j, layoutMeta).replace(/^data\//, ''), json);
+      }
+      return { files: n, gzMax };
+    },
+  },
+  search: {
+    top: [], // biggest fleets, kept to SEARCH_TOP
+    write(c, st) {
+      // Implausible (typo) fleet sizes are written as null and sorted last.
+      const pu = plausibleSize(c) ? c.pu : null;
+      if (LAYOUT === 2) {
+        const r = [c.dot, c.name, c.dba && c.dba !== c.name ? c.dba : '', c.city, st, pu];
+        const keys = new Set([normKey(c.name), ...(c.dba ? [normKey(c.dba)] : [])]);
+        for (const k of keys) sink.add(`search/${Buffer.from(k.slice(0, 2)).toString('hex') || 'empty'}`, [k, r]);
+        if (pu) {
+          this.top.push(r);
+          if (this.top.length > SEARCH_TOP * 2) { this.top.sort((a, b) => b[5] - a[5] || a[0] - b[0]); this.top.length = SEARCH_TOP; }
+        }
+      } else {
+        const letter = (x) => { const ch = x.toLowerCase().replace(/[^a-z0-9]/g, '')[0] || '0'; return /[0-9]/.test(ch) ? '0' : ch; };
+        const keys = new Set([letter(c.name), ...(c.dba ? [letter(c.dba)] : [])]);
+        for (const k of keys) sink.add(`search/${k}`, [c.dot, c.name, c.dba || '', c.city, pu]);
+      }
+    },
+    async finish() {
+    const searchStats = { files: 0, biggest: 0, rows: 0 };
+    if (LAYOUT === 1) {
+      for (const name of await listTmp('search')) {
+        const rows = await readLines(path.join(TMP, 'search', name));
+        rows.sort((x, y) => (x[4] == null) - (y[4] == null) || (y[4] ?? 0) - (x[4] ?? 0));
+        await writeJSON(`search/${name}.json`, rows);
+        searchStats.files++;
+      }
+    } else {
+      // Buckets are the first two key characters (hex-named); sorted by the decoded prefix they
+      // come out in key order. Rows are cut into files of at most SEARCH_FILE_MAX bytes.
+      const buckets = (await listTmp('search')).map((h) => [h, h === 'empty' ? '' : Buffer.from(h, 'hex').toString()]);
+      buckets.sort((a, b) => (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
+      const files = []; // separator keys: file i holds keys >= files[i] (and < files[i + 1])
+      let cur = [], curBytes = 2, prevLast = null; // cur: [key, row] pairs
+      // Write one range file of exactly these rows.
+      const emit = async (part) => {
+        const json = JSON.stringify(part.map((x) => x[1]));
+        const name = `r${pad(files.length, 4)}`;
+        await writeJSON(`search/${name}.json`, json);
+        searchStats.biggest = Math.max(searchStats.biggest, json.length);
+        const firstKey = part[0][0];
+        // Shortest prefix of the first key that still sorts after the previous file's last key.
+        let sep = firstKey;
+        if (prevLast !== null && firstKey > prevLast) for (let k = 1; k <= firstKey.length; k++) if (firstKey.slice(0, k) > prevLast) { sep = firstKey.slice(0, k); break; }
+        if (prevLast === null) sep = '';
+        files.push(sep);
+        prevLast = part[part.length - 1][0];
+      };
+      // Rows gather up to a raw size a bit past the cap; the file then takes the longest run of
+      // them that gzips under the search target, and the rest start the next file.
+      const target = targetFor('search');
+      const fits = (n) => gzLen(JSON.stringify(cur.slice(0, n).map((x) => x[1]))) <= target;
+      const flushFile = async () => {
+        while (cur.length) {
+          let n = cur.length;
+          if (!fits(n)) { let lo = 1, hi = n - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (fits(mid)) lo = mid; else hi = mid - 1; } n = lo; }
+          await emit(cur.slice(0, n));
+          cur = cur.slice(n);
+        }
+        curBytes = 2;
+      };
+      for (const [h] of buckets) {
+        const rows = await readLines(path.join(TMP, 'search', h));
+        rows.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[1][0] - y[1][0]));
+        for (const [key, r] of rows) {
+          const size = JSON.stringify(r).length + 1;
+          if (cur.length && curBytes + size > SEARCH_FILE_MAX) await flushFile();
+          cur.push([key, r]); curBytes += size; searchStats.rows++;
+        }
+      }
+      await flushFile();
+      const top = this.top;
+      top.sort((a, b) => b[5] - a[5] || a[0] - b[0]);
+      top.length = Math.min(top.length, SEARCH_TOP);
+      // top.json is a search file too: keep the most rows that fit the search cap.
+      { let lo = 1, hi = top.length; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (gzLen(JSON.stringify(top.slice(0, mid))) <= target) lo = mid; else hi = mid - 1; } top.length = Math.min(top.length, lo); }
+      await writeJSON('search/top.json', top);
+      // A small head of the same list, for instant suggestions before any range file arrives.
+      await writeJSON('search/top-s.json', top.slice(0, SEARCH_QUICK));
+      await writeJSON('search/index.json', { v: 2, top: 'top', quick: 'top-s', rows: searchStats.rows, maxBytes: SEARCH_FILE_MAX, name: 'r', digits: 4, files });
+      searchStats.files = files.length + 3;
+    }
+      return searchStats;
+    },
+  },
+};
+
+async function countFiles(dir) {
+  let n = 0;
+  for (const e of await readdir(dir, { withFileTypes: true })) n += e.isDirectory() ? await countFiles(path.join(dir, e.name)) : 1;
+  return n;
+}
+
+/** Move the finished build into data/, replacing only what this script owns. */
+async function swapIn() {
+  await mkdir(DATA, { recursive: true });
+  const old = path.join(OUT, '.old');
+  await mkdir(old, { recursive: true });
+  const done = [];
+  try {
+    for (const dir of OWNED) {
+      const fresh = path.join(OUT, dir), live = path.join(DATA, dir);
+      let hadLive = true;
+      try { await rename(live, path.join(old, dir)); } catch (e) { if (e.code !== 'ENOENT') throw e; hadLive = false; }
+      done.push([dir, hadLive]);
+      await rename(fresh, live);
+      if (process.env.BUILD_TEST_FAIL_SWAP && done.length >= Number(process.env.BUILD_TEST_FAIL_SWAP)) {
+        throw new Error(`BUILD_TEST_FAIL_SWAP: simulated failure after swapping ${done.length} folder(s)`);
+      }
+    }
+    await rename(path.join(OUT, 'meta.json'), path.join(DATA, 'meta.json'));
+    await rename(path.join(OUT, 'build.json'), path.join(DATA, 'build.json'));
+  } catch (err) {
+    // Put back whatever was already moved so data/ is as it was.
+    for (const [dir, hadLive] of done.reverse()) {
+      const live = path.join(DATA, dir);
+      try {
+        await rm(live, { recursive: true, force: true });
+        if (hadLive) await rename(path.join(old, dir), live);
+      } catch (e) { console.error(`Could not restore data/${dir}: ${e.message}`); }
+    }
+    throw err;
+  }
+}
+
+// ---------------------------------------------------------------- time window
+
+// 24 full calendar months ending last month. Recent = last 12, prior = the 12 before.
+const now = new Date();
+const curMonthIdx = now.getUTCFullYear() * 12 + now.getUTCMonth();
+const startIdx = curMonthIdx - 24;
+const monthStart = (idx) => new Date(Date.UTC(Math.floor(idx / 12), idx % 12, 1));
+const WINDOW = {
+  start: ymd(monthStart(startIdx)),
+  mid: ymd(monthStart(startIdx + 12)),
+  end: ymd(new Date(monthStart(curMonthIdx) - 86400000)), // last day of last month
+  endExclusive: ymd(monthStart(curMonthIdx)),
+  months: Array.from({ length: 24 }, (_, i) => monthStart(startIdx + i).toISOString().slice(0, 7)),
+};
+const monthOf = (d) => (num(d.slice(0, 4)) * 12 + num(d.slice(4, 6)) - 1) - startIdx; // d = YYYYMMDD
+const inWindow = `>= '${WINDOW.start}' AND %s < '${WINDOW.endExclusive}'`;
+
+const DRIVER_LEVELS = new Set(['1', '2', '3', '6']);
+const VEHICLE_LEVELS = new Set(['1', '2', '5', '6']);
+
+// ---------------------------------------------------------------- national averages
+
+async function nationalAverages() {
+  log('National out-of-service averages');
+  const where = `insp_date ${inWindow.replace('%s', 'insp_date')}`;
+  const by = async (extra) => {
+    const rows = await aggregate(DATASETS.inspections.id, {
+      $select: 'insp_level_id, count(*) AS n',
+      $group: 'insp_level_id',
+      $where: extra ? `${where} AND ${extra}` : where,
+    });
+    return Object.fromEntries(rows.map((r) => [r.insp_level_id, num(r.n)]));
+  };
+  const [all, dOos, vOos] = await Promise.all([
+    by(null),
+    by('driver_oos_total::number > 0'),
+    by('vehicle_oos_total::number > 0'),
+  ]);
+  const sum = (obj, levels) => [...levels].reduce((s, l) => s + (obj[l] || 0), 0);
+  const di = sum(all, DRIVER_LEVELS), dout = sum(dOos, DRIVER_LEVELS);
+  const vi = sum(all, VEHICLE_LEVELS), vout = sum(vOos, VEHICLE_LEVELS);
+  return {
+    driverInsp: di, driverOos: dout, driverOosRate: di ? dout / di : null,
+    vehicleInsp: vi, vehicleOos: vout, vehicleOosRate: vi ? vout / vi : null,
+    totalInsp: Object.values(all).reduce((a, b) => a + b, 0),
+  };
+}
+
+// ---------------------------------------------------------------- per-state build
+
+function emptyInsp() {
+  return { n: 0, clean: 0, di: 0, do: 0, vi: 0, vo: 0, viol: 0, last: null, r: [0, 0, 0, 0], p: [0, 0, 0, 0], m: Array.from({ length: 24 }, () => [0, 0]) };
+}
+function emptyCrash() {
+  return { n: 0, fatal: 0, killed: 0, injured: 0, tow: 0, last: null, r: 0, p: 0, m: Array(24).fill(0) };
+}
+
+// ---------------------------------------------------------------- Motus (new registration system)
+
+// Only non-private columns. Never add address, phone, name or mail fields here.
+const MOTUS_SELECT = ['docket_number', 'usdot_number', 'op_auth_type', 'op_auth_status',
+  'min_cov_amount', 'bipd_file', 'cargo_req', 'cargo_file', 'bond_req', 'bond_file'];
+// op_auth_type -> which status letter it sets, and what it hauls. Motus does not say whether a
+// motor carrier authority is "common" or "contract", so it gets its own letter (carrier) and the
+// old common/contract fields are left out rather than guessed. Types not listed stay unmapped.
+const MOTUS_TYPES = {
+  'Motor Carrier of Property (Except Household Goods)': { kind: 'carrier', property: true },
+  'Motor Carrier of Household Goods': { kind: 'carrier', hhg: true },
+  'Motor Carrier of Passengers': { kind: 'carrier', passenger: true },
+  'Broker of Property (Except Household Goods)': { kind: 'broker', property: true },
+  'Broker of Household Goods': { kind: 'broker', hhg: true },
+  'Freight Forwarder of Property (Except Household Goods)': { kind: 'forwarder', property: true },
+  'Freight Forwarder of Household Goods': { kind: 'forwarder', hhg: true },
+};
+// op_auth_status -> the old file's letters (A active, I inactive, N none) and pending flag.
+const MOTUS_STATUS = {
+  Active: { letter: 'A', appPend: false },
+  Inactive: { letter: 'I', appPend: false },
+  Pending: { letter: 'N', appPend: true },
+  Withdrawn: { letter: 'N', appPend: false },
+};
+const tf = (v) => String(v).toLowerCase() === 'true' || v === 'Y';
+
+/** One Motus row -> an auth entry in the same shape as the licensing-file entries, or null. */
+function motusEntry(r) {
+  const t = MOTUS_TYPES[r.op_auth_type], st = MOTUS_STATUS[r.op_auth_status];
+  if (!t || !st) return null;
+  return {
+    docket: clean(r.docket_number).replace(/^([A-Z]+)0+/, '$1'),
+    [t.kind]: st.letter,
+    appPend: st.appPend,
+    property: !!t.property, passenger: !!t.passenger, hhg: !!t.hhg,
+    // Motus amounts are whole dollars (the licensing file uses thousands).
+    bipdReq: num(r.min_cov_amount), bipdFile: num(r.bipd_file),
+    cargoReq: tf(r.cargo_req), cargoFile: tf(r.cargo_file),
+    bondReq: tf(r.bond_req), bondFile: tf(r.bond_file),
+    // Motus has no "revocation pending" field: unknown, not "no".
+    revUnknown: 1,
+    src: 'motus', type: r.op_auth_type, status: r.op_auth_status,
+  };
+}
+
+/**
+ * How far the licensing & insurance file reaches. throughAdded: latest census add date among
+ * carriers that have an authority record. maxDot: highest USDOT number with a record, after
+ * dropping isolated outliers (a number more than OUTLIER_GAP above the next one down, while
+ * fewer than 1 in 1,000 records lie above it); left out if that cannot be settled.
+ */
+function authorityCoverage(carriers, authRows) {
+  let throughAdded = '';
+  for (const c of carriers) if (c.auth.length && c.added && c.added > throughAdded) throughAdded = c.added;
+  const dots = [...new Set(authRows.map((r) => num(r.dot_number)).filter(Boolean))].sort((a, b) => b - a);
+  const OUTLIER_GAP = 100000;
+  let i = 0;
+  while (i < dots.length - 1 && dots[i] - dots[i + 1] > OUTLIER_GAP && i + 1 < dots.length / 1000) i++;
+  const maxDot = dots.length && (i === dots.length - 1 || dots[i] - dots[i + 1] <= OUTLIER_GAP) ? dots[i] : null;
+  return { throughAdded: throughAdded || null, ...(maxDot ? { maxDot } : {}), outliersAbove: i };
+}
+
+// Self-reported fleet sizes contain typos (e.g. 100,001 trucks and 4 drivers); keep
+// them out of size rankings and search order. Same rule as suspectSize() in assets/js/safety.js.
+function plausibleSize(c) {
+  const inspected = c.insp ? c.insp.di + c.insp.vi : 0;
+  if (c.pu >= 100 && c.pu > 20 * Math.max(c.drv, 1)) return false;
+  if (c.pu >= 1000 && !inspected) return false;
+  return true;
+}
+
+const rate = (oos, insp, min = MIN_INSP_FOR_RATE) => (insp >= min ? oos / insp : null);
+
+// ---------------------------------------------------------------- list helpers (states and national)
+
+// Compact row used by city & ranking lists.
+const row = (c) => [
+  c.dot, c.dba || c.name, c.city, c.pu, c.drv,
+  c.insp ? c.insp.vi : 0, c.insp ? c.insp.vo : 0,
+  c.insp ? c.insp.di : 0, c.insp ? c.insp.do : 0,
+  c.crash ? c.crash.n : 0, c.rating || '',
+];
+const ROW_COLS = ['dot', 'name', 'city', 'powerUnits', 'drivers', 'vehicleInsp', 'vehicleOos', 'driverInsp', 'driverOos', 'crashes', 'rating'];
+
+const qualifiesSafest = (c) => c.insp && c.pu >= SAFEST.minPowerUnits && c.insp.di >= SAFEST.minDriverInsp &&
+  c.insp.vi >= SAFEST.minVehicleInsp && c.rating !== 'U' && !c.oos;
+// Bus, tour and charter companies: the only cargo box is passengers, or every
+// classification is a passenger one. Mixed carriers count as truck fleets.
+const passengerOnly = (c) => (c.cargo.length === 1 && c.cargo[0] === 'passengers')
+  || (!!c.cls && c.cls.split(';').every((x) => /PASSENGER/.test(x)));
+const truckSafest = (c) => qualifiesSafest(c) && !passengerOnly(c);
+const combinedOos = (c) => (c.insp.do + c.insp.vo) / (c.insp.di + c.insp.vi);
+const safestSort = (a, b) => combinedOos(a) - combinedOos(b) || (b.insp.di + b.insp.vi) - (a.insp.di + a.insp.vi) || b.pu - a.pu || a.dot - b.dot;
+const intrastate = (c) => c.op === 'B' || c.op === 'C';
+const isSized = (c) => c.pu > 0 && plausibleSize(c);
+
+// Self-reported yearly mileage we are willing to do arithmetic with.
+const minMilesYear = now.getUTCFullYear() - MILES.maxAgeYears;
+const milesPerTruck = (c) => {
+  const year = /^\d{4}$/.test(c.milesYear || '') ? Number(c.milesYear) : 0;
+  if (!c.miles || c.miles <= 1 || c.pu < 1 || year < minMilesYear || year > now.getUTCFullYear()) return null;
+  const per = c.miles / c.pu;
+  return per > MILES.maxPerTruck ? null : Math.round(per);
+};
+// Crashes are counted over 24 months, mileage is for one year: use two years of miles.
+const crashesPerMillionMiles = (c) => (milesPerTruck(c) == null || c.miles < 1e6 ? null
+  : Math.round(((c.crash ? c.crash.n : 0) / (2 * c.miles / 1e6)) * 100) / 100);
+const improvement = (c) => {
+  if (!c.insp || c.oos || c.rating === 'U' || !plausibleSize(c) || c.pu < IMPROVED.minPowerUnits || passengerOnly(c)) return null;
+  const [rdi, rdo, rvi, rvo] = c.insp.r, [pdi, pdo, pvi, pvo] = c.insp.p;
+  const rN = rdi + rvi, pN = pdi + pvi;
+  if (rN < IMPROVED.minChecksPerPeriod || pN < IMPROVED.minChecksPerPeriod) return null;
+  const drop = (pdo + pvo) / pN - (rdo + rvo) / rN;
+  return drop >= TREND_DEADBAND ? { drop, cols: [pN, pdo + pvo, rN, rdo + rvo] } : null;
+};
+const summarize = (list) => {
+  const s = { carriers: list.length, powerUnits: 0, drivers: 0, inspected: 0, insp: 0, di: 0, do: 0, vi: 0, vo: 0, crashes: 0, killed: 0, injured: 0 };
+  for (const c of list) {
+    s.powerUnits += c.pu; s.drivers += c.drv;
+    if (c.insp) { s.inspected++; s.insp += c.insp.n; s.di += c.insp.di; s.do += c.insp.do; s.vi += c.insp.vi; s.vo += c.insp.vo; }
+    if (c.crash) { s.crashes += c.crash.n; s.killed += c.crash.killed; s.injured += c.crash.injured; }
+  }
+  return s;
+};
+// Is a carrier a candidate for any national list? (Keeps the national pool small.)
+const nationalCandidate = (c) => (isSized(c) && qualifiesSafest(c)) || !!improvement(c)
+  || (isSized(c) && c.pu >= MILES.minPowerUnits && milesPerTruck(c) != null);
+
+/**
+ * The ranking lists for one place (a state, or 'US' for national lists). Sets carrier.rank on
+ * carriers in the published rows of safety lists. opts.national: national set of lists;
+ * opts.biggestPool / opts.biggestCount: for national biggest, the pre-cut pool and the full count.
+ * Returns { index: [...], files: [[relPath, json], ...] } with cargo lists marked cargo: true.
+ */
+function buildRankings(st, carriers, opts = {}) {
+  const place = st === 'US' ? 'the US' : st;
+  const index = [];
+  const files = [];
+  const ranking = (slug, group, kind, title, description, list, o = {}) => {
+    const count = o.count ?? list.length;
+    if (!list.length) { index.push({ slug, group, kind, title, description, count: 0 }); return; } // shown as "not enough data"
+    const published = list.slice(0, o.limit || RANKING_SIZE);
+    // Safety lists: each carrier in the published rows learns its place (carrier.rank, read by carrier.js).
+    if (kind === 'safest' || kind === 'improved') {
+      // "Safest fleets in Georgia" -> "Safest fleets" (the rank carries st); "... that stay in GA" stays whole.
+      const group = / that stay in /.test(title) ? title : title.replace(` in ${place}`, '');
+      published.forEach((c, i) => (c.rank ||= []).push({ n: i + 1, of: count, group, slug, st }));
+    }
+    const rows = published.map((c) => (o.extra ? [...row(c), ...o.extra(c)] : row(c)));
+    index.push({ slug, group, kind, title, description, count });
+    files.push([`rankings/${st}/${slug}.json`, { st, slug, group, kind, title, description, count, cols: [...ROW_COLS, ...(o.extraCols || [])], rows }, group === 'cargo']);
+  };
+
+  const safestCols = ['inspections', 'cleanInspections', 'crashesPerMillionMiles'];
+  const safestExtra = (c) => [c.insp.n, c.insp.clean, crashesPerMillionMiles(c)];
+  const safestOpts = { limit: SAFEST_LIST_SIZE, extraCols: safestCols, extra: safestExtra };
+  const safestRule = `at least ${SAFEST.minDriverInsp} driver inspections and ${SAFEST.minVehicleInsp} vehicle inspections in 24 months, no Unsatisfactory rating, and no active out-of-service order`;
+  const sized = carriers.filter(isSized);
+  const safestAny = sized.filter(qualifiesSafest).sort(safestSort);
+  const safestAll = safestAny.filter((c) => !passengerOnly(c));
+  const safestBus = safestAny.filter(passengerOnly);
+  const noBus = ' Bus, tour and charter companies (passengers as their only cargo, or a passenger-only classification) are listed separately.';
+  const improved = carriers.map((c) => [c, improvement(c)]).filter((x) => x[1]).sort((a, b) => b[1].drop - a[1].drop || b[0].pu - a[0].pu || a[0].dot - b[0].dot);
+  const improvedBy = new Map(improved.map(([c, i]) => [c.dot, i.cols]));
+  const byMiles = sized.filter((c) => c.pu >= MILES.minPowerUnits && milesPerTruck(c) != null)
+    .sort((a, b) => milesPerTruck(b) - milesPerTruck(a) || b.pu - a.pu || a.dot - b.dot);
+  const biggest = opts.biggestPool ? opts.biggestPool.filter(isSized).sort((a, b) => b.pu - a.pu || a.dot - b.dot) : sized;
+
+  ranking('biggest', 'size', 'size', `Biggest fleets in ${place}`, 'Ranked by power units (trucks and tractors) reported on the carrier\'s MCS-150.', biggest, { count: opts.biggestCount });
+  ranking('safest', 'safety', 'safest', `Safest fleets in ${place}`,
+    `Lowest combined out-of-service rate over 24 months. Only fleets with at least ${SAFEST.minPowerUnits} power units, ${safestRule}.${noBus}`,
+    safestAll, safestOpts);
+  for (const g of SIZE_GROUPS) {
+    ranking(`safest-${g.slug}`, 'safety', 'safest', `Safest fleets with ${g.label} in ${place}`,
+      `Fleets reporting ${g.label}, lowest combined out-of-service rate over 24 months first. Only fleets with ${safestRule}.${noBus}`,
+      safestAll.filter((c) => c.pu >= g.min && c.pu <= g.max), safestOpts);
+  }
+  ranking('most-improved', 'safety', 'improved', `Most improved fleets in ${place}`,
+    `Biggest drop in combined out-of-service rate, last 12 months against the 12 months before. Only fleets with at least ${IMPROVED.minPowerUnits} power units, at least ${IMPROVED.minChecksPerPeriod} inspection checks in each period, a drop of at least ${Math.round(TREND_DEADBAND * 100)} percentage points, no Unsatisfactory rating, and no active out-of-service order.${noBus}`,
+    improved.map((x) => x[0]), { limit: SAFEST_LIST_SIZE, extraCols: ['priorChecks', 'priorOos', 'recentChecks', 'recentOos'], extra: (c) => improvedBy.get(c.dot) });
+  ranking('miles-per-truck', 'size', 'miles', `Most miles per truck in ${place}`,
+    `Yearly miles divided by power units, both self-reported on the MCS-150. Only fleets with at least ${MILES.minPowerUnits} power units and mileage reported for ${minMilesYear} or later. Figures above ${MILES.maxPerTruck.toLocaleString('en-US')} miles per truck are left out as not believable.`,
+    byMiles, { extraCols: ['miles', 'milesYear', 'milesPerTruck'], extra: (c) => [c.miles, Number(c.milesYear), milesPerTruck(c)] });
+  ranking('hazmat-safest', 'work', 'safest', `Safest hazmat fleets in ${place}`,
+    `Carriers registered to haul hazardous materials, lowest combined out-of-service rate over 24 months first. Only fleets with at least ${SAFEST.minPowerUnits} power units, ${safestRule}.${noBus}`,
+    safestAll.filter((c) => c.hm), safestOpts);
+  ranking('bus-safest', 'work', 'safest', `Safest bus and charter fleets in ${place}`,
+    `Bus, tour and charter companies (passengers as their only cargo, or a passenger-only classification), lowest combined out-of-service rate over 24 months first. Only fleets with at least ${SAFEST.minPowerUnits} power units, ${safestRule}.`,
+    safestBus, safestOpts);
+  if (opts.national) return { index, files };
+
+  ranking('intrastate', 'work', 'size', `Biggest fleets that stay in ${st}`,
+    `Carriers registered as intrastate: they report hauling only inside ${st}. Ranked by power units reported on the MCS-150. Intrastate says where the freight moves, not how long a shift is.`,
+    sized.filter(intrastate));
+  ranking('intrastate-safest', 'work', 'safest', `Safest fleets that stay in ${st}`,
+    `Carriers registered as intrastate (hauling only inside ${st}), lowest combined out-of-service rate over 24 months first. Only fleets with at least ${SAFEST.minPowerUnits} power units, ${safestRule}.${noBus}`,
+    safestAll.filter(intrastate), safestOpts);
+  for (const k of CARGO) {
+    ranking(`cargo-${k.slug}`, 'cargo', 'size', `${k.label}: biggest fleets in ${st}`,
+      k.hazmat ? 'Carriers registered to haul hazardous materials, ranked by power units reported on the MCS-150.'
+        : `Carriers that list "${k.label}" as cargo on their MCS-150, ranked by power units. Carriers tick these boxes themselves.`,
+      sized.filter((c) => c.cargo.includes(k.slug)));
+  }
+  return { index, files };
+}
+
+function trendOf(ins) {
+  if (!ins) return { dir: 'none' };
+  const [rdi, rdo, rvi, rvo] = ins.r;
+  const [pdi, pdo, pvi, pvo] = ins.p;
+  const rIns = rdi + rvi, pIns = pdi + pvi;
+  if (rIns < MIN_INSP_FOR_TREND || pIns < MIN_INSP_FOR_TREND) return { dir: 'none' };
+  const recent = (rdo + rvo) / rIns, prior = (pdo + pvo) / pIns;
+  const diff = recent - prior;
+  return { dir: diff <= -TREND_DEADBAND ? 'better' : diff >= TREND_DEADBAND ? 'worse' : 'same', recent, prior };
+}
+
+async function buildState(st, national, sharedOos, ctx) {
+  log(`=== ${st} ===`);
+  const tState = Date.now();
+
+  log('Census (active carriers)');
+  const census = await soda(DATASETS.census.id, {
+    $select: CENSUS_COLS.join(','),
+    $where: `phy_state='${st}' AND status_code='A'`,
+  }, `${st} census`);
+
+  log('Inspections (24 months)');
+  const inspRows = await soda(DATASETS.inspections.id, {
+    $select: 'dot_number,insp_date,insp_level_id,driver_oos_total,vehicle_oos_total,viol_total',
+    $where: `insp_carrier_state='${st}' AND insp_date ${inWindow.replace('%s', 'insp_date')}`,
+  }, `${st} inspections`);
+
+  log('Crashes (24 months)');
+  const crashRows = await soda(DATASETS.crashes.id, {
+    $select: 'dot_number,report_date,fatalities,injuries,tow_away',
+    $where: `crash_carrier_state='${st}' AND report_date ${inWindow.replace('%s', 'report_date')}`,
+  }, `${st} crashes`);
+
+  log('Licensing & insurance');
+  const authRows = await soda(DATASETS.authority.id, {
+    $select: [
+      'docket_number', 'dot_number', 'common_stat', 'contract_stat', 'broker_stat',
+      'common_app_pend', 'contract_app_pend', 'broker_app_pend',
+      'common_rev_pend', 'contract_rev_pend', 'broker_rev_pend',
+      'property_chk', 'passenger_chk', 'hhg_chk',
+      'min_cov_amount', 'bipd_file', 'cargo_req', 'cargo_file', 'bond_req', 'bond_file',
+    ].join(','),
+    $where: `bus_state_code='${st}'`,
+  }, `${st} authority`);
+
+  // --- aggregate inspections
+  const insp = new Map();
+  const stateMonthly = Array.from({ length: 24 }, () => ({ n: 0, oos: 0, crashes: 0 }));
+  for (const r of inspRows) {
+    const dot = num(r.dot_number);
+    if (!dot || !r.insp_date) continue;
+    const mi = monthOf(r.insp_date);
+    if (mi < 0 || mi > 23) continue;
+    let a = insp.get(dot);
+    if (!a) insp.set(dot, (a = emptyInsp()));
+    const lvl = String(r.insp_level_id);
+    const dOut = num(r.driver_oos_total) > 0, vOut = num(r.vehicle_oos_total) > 0;
+    const period = mi >= 12 ? a.r : a.p;
+    a.n++;
+    a.viol += num(r.viol_total);
+    if (num(r.viol_total) === 0) a.clean++; // inspection with no violations written up
+    if (DRIVER_LEVELS.has(lvl)) { a.di++; period[0]++; if (dOut) { a.do++; period[1]++; } }
+    if (VEHICLE_LEVELS.has(lvl)) { a.vi++; period[2]++; if (vOut) { a.vo++; period[3]++; } }
+    a.m[mi][0]++;
+    if (dOut || vOut) a.m[mi][1]++;
+    stateMonthly[mi].n++;
+    if (dOut || vOut) stateMonthly[mi].oos++;
+    if (!a.last || r.insp_date > a.last) a.last = r.insp_date;
+  }
+
+  // --- aggregate crashes
+  const crash = new Map();
+  for (const r of crashRows) {
+    const dot = num(r.dot_number);
+    if (!dot || !r.report_date) continue;
+    const mi = monthOf(r.report_date);
+    if (mi < 0 || mi > 23) continue;
+    let c = crash.get(dot);
+    if (!c) crash.set(dot, (c = emptyCrash()));
+    c.n++;
+    const killed = num(r.fatalities);
+    if (killed > 0) c.fatal++;
+    c.killed += killed;
+    c.injured += num(r.injuries);
+    if (r.tow_away === 'Y') c.tow++;
+    if (mi >= 12) c.r++; else c.p++;
+    c.m[mi]++;
+    stateMonthly[mi].crashes++;
+    if (!c.last || r.report_date > c.last) c.last = r.report_date;
+  }
+
+  // --- authority by DOT
+  const auth = new Map();
+  for (const r of authRows) {
+    const dot = num(r.dot_number);
+    if (!dot) continue;
+    const list = auth.get(dot) || [];
+    list.push({
+      docket: clean(r.docket_number).replace(/^([A-Z]+)0+/, '$1'),
+      common: r.common_stat, contract: r.contract_stat, broker: r.broker_stat,
+      appPend: [r.common_app_pend, r.contract_app_pend, r.broker_app_pend].includes('Y'),
+      revPend: [r.common_rev_pend, r.contract_rev_pend, r.broker_rev_pend].includes('Y'),
+      property: r.property_chk === 'Y', passenger: r.passenger_chk === 'Y', hhg: r.hhg_chk === 'Y',
+      // Amounts are in thousands of dollars.
+      bipdReq: num(r.min_cov_amount) * 1000, bipdFile: num(r.bipd_file) * 1000,
+      cargoReq: r.cargo_req === 'Y', cargoFile: r.cargo_file === 'Y',
+      bondReq: r.bond_req === 'Y', bondFile: r.bond_file === 'Y',
+    });
+    auth.set(dot, list);
+  }
+
+  // --- build carrier records
+  const carriers = [];
+  for (const c of census) {
+    const dot = num(c.dot_number);
+    if (!dot) continue;
+    const cargo = CARGO.filter((k) => (k.hazmat ? c.hm_ind === 'Y' : k.fields.some((f) => c[f] === 'X'))).map((k) => k.slug);
+    const i = insp.get(dot) || null;
+    const k = crash.get(dot) || null;
+    const city = clean(c.phy_city).toUpperCase();
+    const rec = {
+      dot,
+      name: noContact(c.legal_name) || `USDOT ${dot}`,
+      dba: noContact(c.dba_name) || null,
+      city,
+      citySlug: slugify(city),
+      st,
+      op: c.carrier_operation || null,
+      cls: clean(c.classdef) || null,
+      org: clean(c.business_org_desc) || null,
+      hm: c.hm_ind === 'Y',
+      pu: num(c.power_units),
+      drv: num(c.total_drivers),
+      cdl: num(c.total_cdl),
+      mcs150: c.mcs150_date || null,
+      miles: num(c.mcs150_mileage) || null,
+      milesYear: c.mcs150_mileage_year || null,
+      added: c.add_date || null,
+      rating: c.safety_rating || null,
+      ratingDate: c.safety_rating_date || null,
+      cargo,
+      insp: i,
+      crash: k,
+      auth: auth.get(dot) || [],
+      oos: sharedOos.get(dot) || null,
+    };
+    rec.trend = trendOf(i);
+    carriers.push(rec);
+  }
+  carriers.sort((a, b) => b.pu - a.pu || a.dot - b.dot);
+  log(`${st}: ${carriers.length.toLocaleString()} carriers, ${insp.size.toLocaleString()} inspected, ${crash.size.toLocaleString()} with crashes`);
+
+  // --- authority coverage. The licensing file has stopped picking up new carriers: it has no
+  // USDOT number above ctx.maxDot (national, found once in main()). An empty auth list for a
+  // carrier past that line means "not in the file", not "no authority". If maxDot could not be
+  // found, fall back to the add-date rule (added after the newest carrier that has a record).
+  const authCoverage = authorityCoverage(carriers, authRows);
+  const pastLine = (c) => (ctx.maxDot ? c.dot > ctx.maxDot : (authCoverage.throughAdded && c.added && c.added > authCoverage.throughAdded));
+  let authUnknown = 0;
+  for (const c of carriers) if (!c.auth.length && pastLine(c)) { c.authUnknown = 1; authUnknown++; }
+
+  // Fill the gap from Motus: the bulk pull covers USDOT numbers above maxDot; anything flagged
+  // at or below it (none so far) is looked up by number.
+  const motusPairs = {};
+  const flagged = carriers.filter((c) => c.authUnknown);
+  if (flagged.length) {
+    const byDot = new Map(flagged.map((c) => [c.dot, c]));
+    const rows = [];
+    for (const c of flagged) for (const r of ctx.motusByDot.get(c.dot) || []) rows.push(r);
+    const below = flagged.filter((c) => !ctx.maxDot || c.dot <= ctx.maxDot).map((c) => c.dot);
+    for (let i = 0; i < below.length; i += 200) {
+      const batch = below.slice(i, i + 200);
+      rows.push(...await soda(DATASETS.motus.id, {
+        $select: MOTUS_SELECT.join(','),
+        $where: `usdot_number in(${batch.map((d) => `'${d}'`).join(',')})`,
+      }, `${st} motus by number ${i / 200 + 1}/${Math.ceil(below.length / 200)}`));
+    }
+    for (const r of rows) {
+      const key = `${r.op_auth_type} | ${r.op_auth_status}`;
+      const e = motusEntry(r);
+      (motusPairs[key] ||= { rows: 0, mapped: !!e }).rows++;
+      const c = byDot.get(num(r.usdot_number));
+      if (!e || !c) continue;
+      if (c.auth.some((a) => a.docket === e.docket)) continue;
+      c.auth.push(e);
+    }
+    let filled = 0;
+    for (const c of flagged) if (c.auth.length) { delete c.authUnknown; filled++; }
+    authUnknown -= filled;
+    log(`${st}: Motus filled ${filled.toLocaleString()} of ${flagged.length.toLocaleString()} carriers past the licensing file`);
+  }
+  authCoverage.motusPairs = motusPairs;
+  authCoverage.authUnknown = authUnknown;
+  log(`${st}: ${authUnknown.toLocaleString()} carriers flagged authUnknown`);
+
+  // --- cross-state outputs go to the sink (finalized in main). Called at the end, after
+  // rankings have set carrier.rank.
+  const layoutMeta = ctx.layoutMeta;
+  const emitCrossState = () => {
+    for (const c of carriers) {
+      writers.carriers.write(c, layoutMeta);
+      for (const a of c.auth) { const m = /^MC(\d+)$/.exec(a.docket); if (m) writers.mc.write(num(m[1]), c.dot); }
+      writers.search.write(c, st);
+    }
+  };
+
+  // --- cities
+  const byCity = new Map();
+  for (const c of carriers) {
+    if (!c.citySlug) { c.noCity = true; continue; }
+    if (!byCity.has(c.citySlug)) byCity.set(c.citySlug, []);
+    byCity.get(c.citySlug).push(c);
+  }
+  const cityIndex = [];
+  const cityFiles = [];
+  let cityCargoLists = 0;
+  for (const [slug, list] of byCity) {
+    if (list.length < CITY_MIN_CARRIERS) { for (const c of list) c.noCity = true; continue; }
+    const name = list[0].city;
+    const summary = summarize(list);
+    const biggestList = list.slice(0, CITY_LIST_CAP);
+    // Cargo lists point into one row pool: the biggest rows first, then extra rows only cargo lists need.
+    const pool = new Map(biggestList.map((c, i) => [c.dot, i]));
+    const extra = [];
+    const cargo = [];
+    for (const k of CARGO) {
+      const all = list.filter((c) => c.cargo.includes(k.slug));
+      if (all.length < CITY_CARGO.minCarriers) continue;
+      const ranked = all.filter((c) => c.pu > 0 && plausibleSize(c));
+      const idx = ranked.slice(0, CITY_CARGO.maxRows).map((c) => {
+        if (!pool.has(c.dot)) { pool.set(c.dot, biggestList.length + extra.length); extra.push(c); }
+        return pool.get(c.dot);
+      });
+      cargo.push({ slug: k.slug, label: k.label, carriers: all.length, ranked: ranked.length, idx });
+      cityCargoLists++;
+    }
+    cityIndex.push({ slug, name, carriers: list.length, powerUnits: summary.powerUnits, cargo: cargo.map((x) => x.slug) });
+    const first = {
+      st, slug, name, summary,
+      cols: ROW_COLS,
+      biggest: biggestList.map(row),
+      safest: list.filter(truckSafest).sort(safestSort).slice(0, 25).map(row),
+      truncated: list.length > CITY_LIST_CAP,
+    };
+    if (LAYOUT === 2) {
+      // First screen only; the cargo lists go to a shared cargo bundle loaded when a chip is picked.
+      first.cargo = cargo.map(({ idx, ...k }) => k);
+      cityFiles.push([slug, first, cargo.length ? { rows: extra.map(row), idx: Object.fromEntries(cargo.map((k) => [k.slug, k.idx])) } : null]);
+    } else {
+      cityFiles.push([slug, { ...first, cargoRows: extra.map(row), cargo }, null]); // rows referenced by cargo[].idx past the end of biggest
+    }
+  }
+  cityIndex.sort((a, b) => b.carriers - a.carriers);
+  // v2: big cities get their own first-screen file; small ones share cities/<ST>/_b<hash % n>.json,
+  // so a page finds any city from the small state file alone (cityOwn + cityBundles). Cargo lists
+  // are packed into cities/<ST>/_c<k>.json and each city file names its bundle (cargoFile).
+  const cityOut = [];
+  const cityLayout = { cityOwn: [], cityBundles: 0 };
+  if (LAYOUT === 2) {
+    const entryOf = new Map(cityIndex.map((e) => [e.slug, e]));
+    const bytes = (x) => JSON.stringify(x).length;
+    // cargo bundles: biggest cities first, first-fit into bundles of at most CARGO_BUNDLE_MAX
+    const cargoBundles = [];
+    for (const [slug, first, cargoPart] of [...cityFiles].sort((a, b) => entryOf.get(b[0]).carriers - entryOf.get(a[0]).carriers || (a[0] < b[0] ? -1 : 1))) {
+      if (!cargoPart) continue;
+      const size = bytes(cargoPart) + slug.length + 4;
+      let b = cargoBundles.find((x) => x.bytes + size <= CARGO_BUNDLE_MAX);
+      if (!b) { b = { bytes: 20, json: { st, cities: {} }, name: `_c${cargoBundles.length}` }; cargoBundles.push(b); }
+      b.json.cities[slug] = cargoPart;
+      b.bytes += size;
+      first.cargoFile = b.name;
+    }
+    for (const b of cargoBundles) cityOut.push([`cities/${st}/${b.name}.json`, b.json]);
+    // first-screen files, packed to the cap: cities with CITY_PACK_MIN+ carriers are packed
+    // first-fit into _p<k> bundles (the state file maps slug -> k); the many small ones go to
+    // _b<hash % n> bundles, which need no map. CITY_OWN_MIN, if set, gives big cities their own file.
+    const ownMin = CITY_OWN_MIN || Infinity;
+    const wrap = (b) => `{"st":${JSON.stringify(st)},"cities":{${b.map(([slug, t]) => `${JSON.stringify(slug)}:${t}`).join(',')}}}`;
+    const carriersOf = (slug) => entryOf.get(slug).carriers;
+    const packed = cityFiles.filter(([slug]) => carriersOf(slug) >= CITY_PACK_MIN && carriersOf(slug) < ownMin).map(([slug, first]) => [slug, JSON.stringify(first)]);
+    const hashed = cityFiles.filter(([slug]) => carriersOf(slug) < CITY_PACK_MIN).map(([slug, first]) => [slug, JSON.stringify(first)]);
+    const pbins = packFirstFit(packed, wrap);
+    cityLayout.cityPacked = {};
+    pbins.forEach((b, k) => { cityOut.push([`cities/${st}/_p${k}.json`, wrap(b)]); for (const [slug] of b) cityLayout.cityPacked[slug] = k; });
+    const { n, bundles } = hashBundles(hashed, cityHash, wrap);
+    cityLayout.cityBundles = n;
+    bundles.forEach((b, k) => cityOut.push([`cities/${st}/_b${k}.json`, wrap(b)]));
+    for (const [slug, first] of cityFiles) {
+      if (carriersOf(slug) >= ownMin) { cityOut.push([`cities/${st}/${slug}.json`, first]); cityLayout.cityOwn.push(slug); }
+    }
+    log(`${st}: ${cityIndex.length} cities: ${cityLayout.cityOwn.length} own files, ${pbins.length} packed + ${n} hashed first-screen bundles, ${cargoBundles.length} cargo bundles (${cityCargoLists} city x cargo lists)`);
+  } else {
+    for (const [slug, json] of cityFiles) cityOut.push([`cities/${st}/${slug}.json`, json]);
+    log(`${st}: ${cityIndex.length} cities in ${cityOut.length} files; ${cityCargoLists} city x cargo lists inside them`);
+  }
+
+  // --- rankings
+  const { index: rankings, files: rankingList } = buildRankings(st, carriers);
+  const rankingFiles = [];
+  if (LAYOUT === 2) {
+    rankingFiles.push(...packRankings(st, rankings, rankingList));
+  } else {
+    for (const [rel, json] of rankingList) rankingFiles.push([rel, json]);
+  }
+  // National pool: carriers that could make a national list, plus this state's biggest fleets.
+  if (ctx.nationalPool) {
+    const sized = carriers.filter(isSized);
+    ctx.nationalStats.sized += sized.length;
+    const seen = new Set();
+    for (const c of sized.slice(0, RANKING_SIZE)) { ctx.nationalPool.push(c); seen.add(c.dot); }
+    for (const c of carriers) if (!seen.has(c.dot) && nationalCandidate(c)) ctx.nationalPool.push(c);
+  }
+
+  // --- new companies (census add date), last NEW_DAYS.month days before the build date
+  const daysAgo = (n) => ymd(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - n)));
+  const newFrom = { week: daysAgo(NEW_DAYS.week), month: daysAgo(NEW_DAYS.month) };
+  const authState = (c) => (c.auth.some((a) => a.common === 'A' || a.contract === 'A' || a.carrier === 'A') ? 'active'
+    : c.auth.some((a) => a.appPend) ? 'pending' : c.auth.length ? 'inactive' : 'none');
+  const newList = carriers.filter((c) => c.added && c.added > newFrom.month && c.added <= ymd(now))
+    .sort((a, b) => b.added.localeCompare(a.added) || b.pu - a.pu || a.dot - b.dot);
+  const newFile = {
+    st, asOf: ymd(now), from: newFrom, days: NEW_DAYS,
+    latestAdded: carriers.reduce((m, c) => (c.added && c.added <= ymd(now) && c.added > m ? c.added : m), ''),
+    cols: ['dot', 'name', 'city', 'added', 'powerUnits', 'drivers', 'operation', 'hazmat', 'cargo', 'authority', 'inspections'],
+    rows: newList.map((c) => [c.dot, c.dba || c.name, c.city, c.added, plausibleSize(c) ? c.pu : null, c.drv, c.op || '', c.hm ? 1 : 0, c.cargo, authState(c), c.insp ? c.insp.n : 0]),
+  };
+  const newCounts = { week: newList.filter((c) => c.added > newFrom.week).length, month: newList.length, from: newFrom };
+
+  // --- state summary
+  const ratings = { S: 0, C: 0, U: 0, none: 0 };
+  for (const c of carriers) ratings[c.rating in ratings ? c.rating : 'none']++;
+  const sizes = [[1, 1], [2, 5], [6, 10], [11, 50], [51, 100], [101, 500], [501, Infinity]].map(([lo, hi]) => ({
+    label: hi === Infinity ? `${lo}+` : lo === hi ? `${lo}` : `${lo}–${hi}`,
+    carriers: carriers.filter((c) => c.pu >= lo && c.pu <= hi).length,
+  }));
+  const stateFile = {
+    st,
+    summary: summarize(carriers),
+    ratings,
+    sizes,
+    cargo: CARGO.map((k) => ({ slug: k.slug, label: k.label, carriers: carriers.filter((c) => c.cargo.includes(k.slug)).length })),
+    monthly: stateMonthly,
+    cities: cityIndex,
+    rankings,
+    newCompanies: newCounts,
+  };
+  // v2: the state file is a small head every page can load; the full city list is a second file.
+  let citiesFile = null;
+  if (LAYOUT === 2) {
+    citiesFile = { st, cities: cityIndex };
+    Object.assign(stateFile, {
+      cities: cityIndex.slice(0, STATE_TOP_CITIES).map(({ slug, name, carriers, powerUnits }) => ({ slug, name, carriers, powerUnits })),
+      cityCount: cityIndex.length,
+      ...cityLayout,
+    });
+  }
+
+  // --- write
+  log(`${st}: writing files`);
+  emitCrossState();
+  await sink.flush();
+  await Promise.all(cityOut.map(([f, v]) => writeJSON(f, v)));
+  await Promise.all(rankingFiles.map(([f, v]) => writeJSON(f, v)));
+  await writeJSON(`states/${st}.json`, stateFile);
+  if (citiesFile) await writeJSON(`states/${st}-cities.json`, citiesFile);
+  await writeJSON(`states/${st}-new.json`, newFile);
+
+  if (process.env.SNAPSHOT) {
+    const snap = {
+      asOf: ymd(now), window: WINDOW, national, summary: stateFile.summary,
+      cols: ['powerUnits', 'drivers', 'driverInsp', 'driverOos', 'vehicleInsp', 'vehicleOos', 'crashes', 'rating'],
+      carriers: Object.fromEntries(carriers.filter((c) => c.insp || c.crash).map((c) => [c.dot, [
+        c.pu, c.drv, c.insp?.di || 0, c.insp?.do || 0, c.insp?.vi || 0, c.insp?.vo || 0, c.crash?.n || 0, c.rating || '',
+      ]])),
+    };
+    const file = path.join(HISTORY, st, `${new Date().toISOString().slice(0, 10)}.json.gz`);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, gzipSync(JSON.stringify(snap)));
+    log(`${st}: snapshot -> ${path.relative(ROOT, file)}`);
+  }
+
+  const seconds = Math.round((Date.now() - tState) / 1000);
+  log(`${st}: done in ${seconds}s (heap ${Math.round(process.memoryUsage().heapUsed / 1e6)} MB, rss ${Math.round(process.memoryUsage().rss / 1e6)} MB)`);
+  return { st, carriers: carriers.length, cities: cityIndex.length, ratings, authCoverage, seconds };
+}
+
+// ---------------------------------------------------------------- main
+
+/** Highest USDOT number in the licensing file, skipping isolated outliers (e.g. one 8,973,468 above a run ending 4,582,558). */
+async function licensingMaxDot() {
+  try {
+    const rows = await aggregate(DATASETS.authority.id, { $select: 'dot_number', $order: 'dot_number::number DESC', $limit: '200' });
+    checkPrivate(rows, DATASETS.authority.id);
+    const dots = [...new Set(rows.map((r) => num(r.dot_number)).filter(Boolean))].sort((a, b) => b - a);
+    const GAP = 100000, MAX_OUTLIERS = 10;
+    let i = 0;
+    while (i < MAX_OUTLIERS && i < dots.length - 1 && dots[i] - dots[i + 1] > GAP) i++;
+    if (i >= dots.length - 1 || dots[i] - dots[i + 1] > GAP) return { maxDot: null, outliers: i };
+    return { maxDot: dots[i], outliers: i };
+  } catch (err) {
+    log(`  licensing max USDOT not found (${err.message.slice(0, 80)}): falling back to the add-date rule`);
+    return { maxDot: null, outliers: 0 };
+  }
+}
+
+/** Turn the temporary NDJSON files into the final carrier shards, MC lookups and search files. */
+async function finalize(layoutMeta, patches) {
+  await sink.flush();
+  const carriers = await writers.carriers.finish(layoutMeta, patches);
+  const mc = await writers.mc.finish(layoutMeta);
+  const search = await writers.search.finish();
+  await rm(TMP, { recursive: true, force: true });
+  return { ...carriers, mc, search };
+}
+
+async function main() {
+  const t0 = Date.now();
+  log(`Building ${STATES.join(', ')} | layout ${LAYOUT} | window ${WINDOW.start}–${WINDOW.end}${APP_TOKEN ? '' : ' | no app token'}`);
+
+  const [national, oosRows, updated, lic] = await Promise.all([
+    nationalAverages(),
+    soda(DATASETS.oosOrders.id, { $select: 'dot_number,oos_date,oos_reason', $where: 'rescind_date IS NULL' }, 'OOS orders'),
+    Promise.all(Object.entries(DATASETS).map(async ([k, d]) => [k, await datasetUpdated(d.id)])),
+    licensingMaxDot(),
+  ]);
+  const oos = new Map();
+  for (const r of oosRows) {
+    const dot = num(r.dot_number);
+    if (!dot) continue;
+    const date = clean(r.oos_date).slice(0, 10).replace(/-/g, '');
+    const prev = oos.get(dot);
+    if (!prev || date > prev.date) oos.set(dot, { date, reason: clean(r.oos_reason) });
+  }
+  log(`Licensing file: highest USDOT ${lic.maxDot ?? 'unknown'}${lic.outliers ? ` (${lic.outliers} isolated outlier(s) skipped)` : ''}`);
+
+  // Motus rows for every USDOT number past the licensing file, in one bulk pull.
+  const motusByDot = new Map();
+  if (lic.maxDot) {
+    const rows = await soda(DATASETS.motus.id, { $select: MOTUS_SELECT.join(','), $where: `usdot_number::number > ${lic.maxDot}` }, 'Motus (past the licensing file)');
+    for (const r of rows) { const d = num(r.usdot_number); if (!motusByDot.has(d)) motusByDot.set(d, []); motusByDot.get(d).push(r); }
+  }
+
+  // Build into a fresh temporary directory; data/ is only touched by swapIn() at the end.
+  await rm(OUT, { recursive: true, force: true });
+  await mkdir(OUT, { recursive: true });
+
+  const cargoMeta = CARGO.map(({ slug, label, fields, hazmat }) => ({ slug, label, fields, hazmat: !!hazmat }));
+  const layoutMeta = LAYOUT === 2 ? { layout: 2, carrierShards: CARRIER_SHARDS, cargo: cargoMeta } : { cargo: cargoMeta };
+  // National lists only when every state is in the build: a partial set must not be called "the US".
+  const nationalLists = LAYOUT === 2 && US_CODES.every((c) => STATES.includes(c));
+  const ctx = {
+    layoutMeta, maxDot: lic.maxDot, motusByDot,
+    nationalPool: nationalLists ? [] : null, nationalStats: { sized: 0 },
+  };
+
+  const states = [];
+  for (const st of STATES) states.push(await buildState(st, national, oos, ctx));
+
+  // National lists (same rules and minimums as the states).
+  const patches = new Map();
+  let nationalIndex = null;
+  if (nationalLists) {
+    log(`National lists from ${ctx.nationalPool.length.toLocaleString()} candidates`);
+    const before = new Map(ctx.nationalPool.map((c) => [c, (c.rank || []).length]));
+    const { index, files } = buildRankings('US', ctx.nationalPool, { national: true, biggestPool: ctx.nationalPool, biggestCount: ctx.nationalStats.sized });
+    await Promise.all((LAYOUT === 2 ? packRankings('US', index, files) : files).map(([rel, json]) => writeJSON(rel, json)));
+    for (const c of ctx.nationalPool) if ((c.rank || []).length > before.get(c)) patches.set(c.dot, c);
+    nationalIndex = index;
+    await writeJSON('states/US.json', { st: 'US', name: 'United States', national: true, states: STATES, rankings: index });
+  }
+  const fin = await finalize(layoutMeta, patches);
+  log(`Finalized: ${fin.shards.toLocaleString()} carrier shards (largest ${Math.round(fin.biggestShard / 1024)} KB raw${fin.gzMax ? `, ${(fin.gzMax / 1024).toFixed(1)} KB gz; median ${(fin.gzMedian / 1024).toFixed(1)} KB gz` : ''}), ${fin.mc.files} MC files, ${fin.search.files} search files${fin.search.biggest ? ` (largest ${Math.round(fin.search.biggest / 1024)} KB)` : ''}, ${patches.size} carriers with national ranks`);
+  const fileCap = LAYOUT === 2 ? await checkFileCap() : null;
+  log(`Privacy scrub: cut a phone number, email or ID-like number from ${scrubbed.n.toLocaleString()} names/DBAs; dropped ${scrubbed.digits.toLocaleString()} with no letters, ${scrubbed.short.toLocaleString()} left with under 3 letters after a cut, and ${scrubbed.handles.toLocaleString()} that were only a social handle`);
+  if (process.env.SCRUB_SAMPLES) await writeFile(process.env.SCRUB_SAMPLES, `${scrubbed.samples.map(([a, b]) => `${a}  ->  ${b || '(dropped)'}`).join('\n')}\n`);
+
+  const statesMeta = states.map(({ authCoverage, seconds, ...rest }) => rest);
+  const updatedMap = Object.fromEntries(updated);
+  const cov = states.map((x) => x.authCoverage).filter(Boolean);
+  const through = cov.map((x) => x.throughAdded).filter(Boolean).sort().pop() || null;
+  await writeJSON('meta.json', {
+    builtAt: new Date().toISOString(),
+    window: WINDOW,
+    national,
+    states: statesMeta,
+    ...(LAYOUT === 2 ? {
+      layout: 2,
+      carrierShards: layoutMeta.carrierShards,
+      mcShards: layoutMeta.mcShards,
+      maxFileGzKb: MAX_FILE_GZ / 1024, // default; build.json has the per-folder caps
+      search: { index: 'data/search/index.json' },
+      nationalRankings: nationalIndex ? 'US' : null,
+      details: 'data/build.json',
+    } : {}),
+    thresholds: {
+      minInspForRate: MIN_INSP_FOR_RATE, minInspForTrend: MIN_INSP_FOR_TREND, trendDeadband: TREND_DEADBAND, safest: SAFEST,
+      improved: IMPROVED, miles: MILES, cityCargo: CITY_CARGO, newCompanies: NEW_DAYS,
+      sizeGroups: SIZE_GROUPS.map((g) => ({ slug: g.slug, label: g.label, min: g.min, max: Number.isFinite(g.max) ? g.max : null })),
+    },
+    cargo: cargoMeta,
+    // Pages read only coverage.authority.throughAdded; the full coverage record is in build.json.
+    coverage: { authority: { throughAdded: through } },
+    sources: Object.fromEntries(Object.entries(DATASETS).map(([k, d]) => [k, {
+      ...d, url: `${PORTAL}/d/${d.id}`, updated: updatedMap[k],
+    }])),
+  });
+  // build.json: what the build and the tests need but no page loads on first view. It grows with
+  // every state (Motus rows, authUnknown counts), so it stays out of meta.json, which every page loads.
+  await writeJSON('build.json', {
+    builtAt: new Date().toISOString(),
+    ...(LAYOUT === 2 ? {
+      maxFileGzKb: MAX_FILE_GZ / 1024,
+      maxFileGzKbByFolder: Object.fromEntries(Object.entries(FOLDER_CAP_GZ).map(([k, v]) => [k, v / 1024])),
+      fileCap,
+      carrierSchema: { v: 2, fields: CARRIER_FIELDS, decoder: 'assets/js/datalayout.js' },
+      cityOwnMin: CITY_OWN_MIN || null,
+    } : {}),
+    coverage: {
+      authority: {
+        throughAdded: through,
+        ...(lic.maxDot ? { maxDot: lic.maxDot } : {}),
+        rule: lic.maxDot ? 'authUnknown: no licensing-file record and USDOT number above maxDot' : 'authUnknown: no licensing-file record and added after throughAdded',
+        note: 'Carriers past the licensing file are filled from Motus where it has them (auth entries with src "motus"); the rest are flagged authUnknown.',
+        authUnknown: Object.fromEntries(cov.map((x, i) => [states[i].st, x.authUnknown])),
+        motusMapping: { types: MOTUS_TYPES, statuses: MOTUS_STATUS },
+        motusRows: Object.fromEntries(states.map((x) => [x.st, x.authCoverage.motusPairs || {}])),
+      },
+    },
+    build: { seconds: Math.round((Date.now() - t0) / 1000), perState: Object.fromEntries(states.map((x) => [x.st, x.seconds])) },
+  });
+  const files = await countFiles(OUT);
+  if (files > MAX_FILES) throw new Error(`Build wrote ${files} files, over the ${MAX_FILES} budget. Nothing was published.`);
+  if (OUT_ONLY) { log(`BUILD_OUT_DIR: ${files.toLocaleString()} files left in ${OUT_ONLY}; data/ not touched (${Math.round((Date.now() - t0) / 1000)}s)`); return; }
+  await swapIn();
+  await rm(OUT, { recursive: true, force: true });
+  log(`Done in ${Math.round((Date.now() - t0) / 1000)}s: ${files.toLocaleString()} files swapped into data/ (${OWNED.join(', ')}, meta.json, build.json)`);
+}
+
+main().catch(async (err) => {
+  console.error(err);
+  await rm(OUT, { recursive: true, force: true }).catch(() => {});
+  console.error('Build failed: data/ was left as it was.');
+  process.exit(1);
+});

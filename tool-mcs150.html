@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCS-150 due date checker | DOTDecoded</title>
+<meta name="description" content="When is your MCS-150 biennial update due? Type a USDOT number to see the month, odd or even years, and the next deadline.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%222%22 fill=%22%2308090b%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-family=%22Arial%22 font-weight=%22bold%22 font-size=%2216%22 text-anchor=%22middle%22 fill=%22%23f59a1b%22%3EDD%3C/text%3E%3C/svg%3E">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f1ede4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#08090b" media="(prefers-color-scheme: dark)">
+<script>try{var t=localStorage.getItem('dd-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="assets/css/site.css">
+<link rel="stylesheet" href="assets/css/tools.css">
+<script type="module" src="assets/js/tools/mcs150.js"></script>
+</head>
+<body>
+<main id="main" class="wrap narrow tool">
+  <p class="crumbs"><a href="tools.html">Driver tools</a> / MCS-150</p>
+  <h1>MCS-150 due date</h1>
+  <form class="card tool-form" id="form" novalidate>
+    <div class="field">
+      <label for="dot">USDOT number</label>
+      <input id="dot" name="dot" inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="e.g. 1234521" aria-describedby="dot-hint">
+      <small id="dot-hint">Digits only. The result updates as you type.</small>
+    </div>
+  </form>
+  <section id="out" class="tool-out" aria-live="polite"></section>
+  <section class="card">
+    <h2>How the date is set</h2>
+    <ul>
+      <li>The <b>last digit</b> of the USDOT number sets the month: 1 is January, 2 is February, through 9 for September, and 0 for October. The update is due by the <b>last day</b> of that month.</li>
+      <li>The <b>next-to-last digit</b> sets the year: odd means odd-numbered years, even means even-numbered years. You file every two years, even if nothing changed.</li>
+      <li>Missing it can get the USDOT number deactivated and bring civil penalties.</li>
+    </ul>
+    <p class="src">Rule: <a href="https://www.ecfr.gov/current/title-49/subtitle-B/chapter-III/subchapter-B/part-390/subpart-E/section-390.19T">49 CFR 390.19T(b)</a>. Rules checked on <span class="checked"></span>. File or check yours on FMCSA’s <a href="https://www.fmcsa.dot.gov/registration/updating-your-registration">Updating your registration</a> page.</p>
+  </section>
+</main>
+</body>
+</html>

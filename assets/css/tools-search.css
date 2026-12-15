@@ -1,0 +1,92 @@
+/* Search, compare and job-offer check pages. Linked after site.css; theme variables only. */
+
+/* ---------- search page */
+.search-form { max-width: 640px; margin-bottom: .5rem; }
+.search-hint { font-size: .82rem; color: var(--text-2); margin-bottom: 1.25rem; }
+
+/* ---------- recent lookups */
+.recent { margin: 0 0 1.5rem; max-width: 60rem; }
+.recent[hidden] { display: none; }
+.recent-head { display: flex; align-items: baseline; gap: 1rem; margin-bottom: .5rem; }
+.recent-head h2 { margin: 0; }
+.linkish { background: none; border: 0; padding: .2rem 0; cursor: pointer; color: var(--link); font: 600 .72rem var(--mono); letter-spacing: .08em; text-transform: uppercase; text-decoration: underline; text-underline-offset: 3px; }
+.linkish:hover { color: var(--accent); }
+.recent-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+.recent-list .chip { display: block; padding: .4rem .65rem; font-family: var(--font); font-size: .88rem; letter-spacing: 0; }
+.recent-list .chip b { font-weight: 600; }
+.recent-list .chip span { font: .72rem var(--mono); color: var(--text-2); margin-left: .35rem; white-space: nowrap; }
+.recent .src { margin-top: .5rem; }
+
+@media (max-width: 640px) {
+  .recent-list { flex-direction: column; }
+  .recent-list .chip span { display: block; margin: .1rem 0 0; }
+}
+
+/* ---------- compare page */
+.side-tag { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5em; height: 1.5em; padding: 0 .3em; margin-right: .35rem; background: var(--accent-fill); color: var(--accent-ink); font: 700 .72rem/1 var(--mono); border-radius: var(--radius); vertical-align: .05em; }
+.pickers { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .75rem; align-items: start; margin: 1.25rem 0 .75rem; }
+.picker label { display: block; margin-bottom: .4rem; }
+.picker .searchbar .btn { border-radius: 0 var(--radius) var(--radius) 0; }
+.picker .searchbar input:has(+ .btn[hidden]) { border-right: 1px solid var(--line-2); border-radius: var(--radius); }
+.picker .searchbar input:focus:has(+ .btn[hidden]) { border-color: var(--accent); }
+.picker-msg { min-height: 1.2em; margin: .35rem 0 0; font-size: .82rem; color: var(--text-2); }
+.swap { margin-top: 1.55rem; padding: .7rem .8rem; font-size: 1rem; }
+.compare-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 0 0 1rem; }
+.compare-tools[hidden] { display: none; }
+.compare-tools .muted { font-size: .82rem; overflow-wrap: anywhere; }
+
+.cmp-card { padding-bottom: 1rem; }
+.cmp-wrap { margin: -1rem -1rem 0; }
+table.cmp { table-layout: fixed; }
+table.cmp th, table.cmp td { white-space: normal; overflow-wrap: anywhere; }
+table.cmp thead th { font: 600 .95rem/1.3 var(--font); letter-spacing: 0; text-transform: none; color: var(--text); background: var(--surface-2); vertical-align: top; }
+table.cmp thead th:first-child { width: 26%; }
+table.cmp thead th a { color: var(--text); text-decoration: none; font-weight: 650; }
+table.cmp thead th a:hover { color: var(--accent); text-decoration: underline; }
+table.cmp tbody th { width: 26%; font: 500 .7rem/1.6 var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--text-2); background: none; border-bottom-color: var(--line); vertical-align: top; }
+table.cmp td { width: 37%; font-size: .93rem; }
+table.cmp td .num, table.cmp td b.num { font-size: 1rem; }
+table.cmp th:first-child, table.cmp td:first-child { padding-left: 1rem; }
+table.cmp td + td { border-left: 1px solid var(--line); }
+table.cmp tbody tr:hover { background: none; }
+table.cmp .badge { white-space: normal; }
+.cell-note { display: block; font: .72rem/1.4 var(--mono); color: var(--text-2); margin-top: .15rem; }
+table.cmp .chips { margin: 0; gap: .25rem; }
+table.cmp .chip { font-size: .68rem; padding: .1rem .4rem; }
+.auth-line + .auth-line { margin-top: .3rem; }
+.compare-empty p:last-child { margin-bottom: 0; }
+
+@media (max-width: 640px) {
+  .pickers { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+  .swap { margin: 0; justify-self: center; padding: .35rem .9rem; transform: rotate(90deg); }
+  table.cmp, table.cmp tbody { display: block; }
+  table.cmp thead { display: none; }
+  table.cmp tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-bottom: 1px solid var(--line); }
+  table.cmp tbody tr:last-child { border-bottom: 0; }
+  table.cmp tbody th { grid-column: 1 / -1; width: auto; padding: .55rem 1rem 0; border: 0; }
+  table.cmp td { width: auto; border: 0; padding: .3rem 1rem .6rem; }
+  table.cmp td + td { border-left: 1px solid var(--line); padding-left: .75rem; }
+  table.cmp td::before { content: attr(data-side); display: inline-flex; align-items: center; justify-content: center; min-width: 1.4em; height: 1.4em; margin: 0 .4rem .2rem 0; background: var(--accent-fill); color: var(--accent-ink); font: 700 .66rem/1 var(--mono); border-radius: var(--radius); }
+}
+
+/* ---------- job-offer check */
+.check-form { max-width: 640px; margin: 1.25rem 0 .5rem; }
+.check-result .match-line { font-size: 1.1rem; }
+.check-result .match-line b { color: var(--text); }
+.check-result dl.facts { margin: 1rem 0; }
+.check-result .alerts { margin: 1rem 0 0; }
+.check-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0 0; }
+button.pick-row { display: block; width: 100%; text-align: left; font: inherit; cursor: pointer; }
+.results button.result { border: 0; border-bottom: 1px solid var(--line); border-left: 3px solid transparent; border-radius: 0; }
+.results button.result:last-child { border-bottom: 0; }
+.results button.result:focus-visible { outline-offset: -2px; }
+.check-steps { margin-top: 1.5rem; }
+@media (max-width: 640px) {
+  .check-actions .btn { flex: 1 1 100%; }
+}
+
+/* ---------- search results head + state filter */
+.results-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; margin-bottom: .6rem; }
+.results-head p { margin: 0; }
+.results .result[hidden] { display: none; }
+.st-filter { display: inline-flex; align-items: center; gap: .5rem; }

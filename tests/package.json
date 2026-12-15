@@ -1,0 +1,12 @@
+{
+  "name": "dotdecoded-acceptance",
+  "private": true,
+  "description": "Acceptance suite for any build of the site. Not part of the site; nothing here is served.",
+  "type": "module",
+  "scripts": {
+    "test": "node acceptance.mjs --base http://127.0.0.1:8080"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.0"
+  }
+}

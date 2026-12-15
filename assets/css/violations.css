@@ -1,0 +1,43 @@
+/* "What inspectors find" (violations). Uses only site.css variables. */
+.viol .viol-sub { margin: 1.25rem 0 .4rem; font-size: .95rem; }
+.viol .tiles { margin-top: .5rem; }
+.viol-key { display: inline-block; width: .7rem; height: .7rem; margin-right: .4rem; vertical-align: -1px; }
+.viol-key.s1 { background: var(--series-1); }
+.viol-key.s2 { background: var(--series-2); }
+.chart .value-text tspan.axis-text { font-weight: 400; }
+
+.viol-meter { display: grid; gap: .45rem; margin: .5rem 0 .75rem; max-width: 640px; }
+.viol-meter .row { display: grid; grid-template-columns: minmax(7rem, 11rem) 1fr 4.5rem; align-items: center; gap: .6rem; font-size: .86rem; }
+.viol-meter .k { color: var(--text-2); }
+.viol-meter .bar { display: block; height: 16px; background: var(--surface-2); border: 1px solid var(--line); }
+.viol-meter .bar i { display: block; height: 100%; }
+.viol-meter .bar i.me { background: var(--series-1); }
+.viol-meter .bar i.ref { background: var(--ref); opacity: .7; }
+.viol-meter b { font: 600 .86rem var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+
+@media (max-width: 480px) {
+  .viol-meter .row { grid-template-columns: 6.5rem 1fr 3.8rem; font-size: .8rem; }
+}
+
+/* violations.html */
+.viol-codes { list-style: none; counter-reset: vc; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.viol-codes li { counter-increment: vc; position: relative; padding: .7rem 0 .7rem 2.4rem; border-bottom: 1px solid var(--line); }
+.viol-codes li::before { content: counter(vc); position: absolute; left: 0; top: .7rem; width: 1.8rem; text-align: right; font: 600 .9rem var(--mono); color: var(--accent); }
+.viol-codes .vc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; }
+.viol-codes code { font: 600 .82rem var(--mono); color: var(--text); background: var(--surface-2); border: 1px solid var(--line); padding: .05rem .35rem; border-radius: var(--radius); overflow-wrap: anywhere; }
+.viol-codes .vc-cat { font: 500 .68rem var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--text-2); }
+.viol-codes .vc-plain { margin: .3rem 0 .15rem; }
+
+.viol-codes .vc-stats { margin: 0; font: .78rem var(--mono); color: var(--text-2); }
+.viol-codes .vc-stats b { color: var(--text); }
+.viol-pick { margin-bottom: .5rem; }
+.viol-pick .chip { cursor: pointer; color: var(--text-2); min-height: 24px; display: inline-flex; align-items: center; }
+.viol-pick .chip[aria-pressed="true"] { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-ink); }
+.viol-codes details.vc-official { margin: .15rem 0 0; font-size: .78rem; color: var(--text-2); }
+.viol-codes details.vc-official summary { cursor: pointer; min-height: 24px; display: flex; align-items: center; font: .7rem var(--mono); letter-spacing: .05em; text-transform: uppercase; }
+.vc-more > summary { cursor: pointer; min-height: 24px; display: flex; align-items: center; margin: .6rem 0; font: 600 .74rem var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--link); }
+.vc-more > .viol-codes { border-top: 0; }
+.viol-place { margin: .25rem 0 1rem; gap: .5rem; }
+.viol-place label { font: 600 .7rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }
+.viol-states td small { color: var(--text-2); }
+.viol-states td.num { white-space: nowrap; }

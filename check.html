@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check a job offer's company | DOTDecoded</title>
+<meta name="description" content="Got a trucking job offer? Check the company name or USDOT number against public FMCSA registration records: official name, city, how long it has been registered and any out-of-service order.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%222%22 fill=%22%2308090b%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-family=%22Arial%22 font-weight=%22bold%22 font-size=%2216%22 text-anchor=%22middle%22 fill=%22%23f59a1b%22%3EDD%3C/text%3E%3C/svg%3E">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f1ede4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#08090b" media="(prefers-color-scheme: dark)">
+<script>try{var t=localStorage.getItem('dd-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="assets/css/site.css">
+<link rel="stylesheet" href="assets/css/tools-search.css">
+<script type="module" src="assets/js/check.js"></script>
+</head>
+<body>
+<main id="main" class="wrap narrow">
+  <h1>Check the company in a job offer</h1>
+  <p class="lede">Type the company name, USDOT number or MC number exactly as it appears in the ad, text or email. We show what the public FMCSA registration says about that company, so you can compare it with what the offer tells you.</p>
+
+  <form id="check-form" class="searchbar check-form" role="search" novalidate>
+    <label class="sr-only" for="check-q">Company name, USDOT or MC number from the job offer</label>
+    <input id="check-q" name="q" autocomplete="off" placeholder="e.g. USDOT 29124, MC87511 or a company name">
+    <button class="btn">Check</button>
+  </form>
+  <p class="search-hint">A USDOT number is the most exact. Many offers list it; if this one doesn't, ask for it.</p>
+
+  <div id="check-out" aria-live="polite"></div>
+
+  <section class="card check-steps">
+    <h2>Before you accept any offer</h2>
+    <ul>
+      <li><b>Find the company’s phone number yourself</b>, on its own website or a listing you looked up, and call to ask whether the offer is real. Don’t rely only on the number, email or link in the ad.</li>
+      <li>A matching name or USDOT number does not prove the offer came from that company. Scammers copy real company names and numbers.</li>
+      <li>Be careful with any offer that asks you to pay up front, or for bank details, your Social Security number or a copy of your CDL before you have confirmed it with the company.</li>
+      <li>Check the company’s live record on <a href="https://safer.fmcsa.dot.gov/CompanySnapshot.aspx">FMCSA SAFER</a>.</li>
+    </ul>
+  </section>
+  <p class="src" id="check-src"></p>
+</main>
+</body>
+</html>

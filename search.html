@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Search carriers | DOTDecoded</title>
+<meta name="description" content="Search trucking companies by name, USDOT number or MC number.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%222%22 fill=%22%2308090b%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-family=%22Arial%22 font-weight=%22bold%22 font-size=%2216%22 text-anchor=%22middle%22 fill=%22%23f59a1b%22%3EDD%3C/text%3E%3C/svg%3E">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f1ede4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#08090b" media="(prefers-color-scheme: dark)">
+<script>try{var t=localStorage.getItem('dd-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="assets/css/site.css">
+<link rel="stylesheet" href="assets/css/tools-search.css">
+<script type="module" src="assets/js/search.js"></script>
+</head>
+<body>
+<main id="main" class="wrap">
+  <h1>Search carriers</h1>
+  <form id="search-form" class="searchbar search-form" role="search" action="search.html">
+    <label class="sr-only" for="q">Company name, USDOT or MC number</label>
+    <input id="q" name="q" autocomplete="off" placeholder="Company name, USDOT or MC number" autofocus>
+    <button class="btn">Search</button>
+  </form>
+  <p class="search-hint">Start typing a company name, like “Saia”, and pick it from the list. The name on the trailer works too.</p>
+  <section id="recent" class="recent" hidden></section>
+  <div id="results" aria-live="polite"></div>
+</main>
+</body>
+</html>

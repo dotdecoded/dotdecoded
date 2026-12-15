@@ -1,0 +1,256 @@
+// DOTDecoded shared helpers: data loading, formatting, layout, lookup pop-up, tables.
+// datalayout.js (file paths and record decoding for both data layouts) is loaded on the first company
+// lookup or name search, so pages that never fetch a company don't download it. A failed load is retried.
+let dataLayout = null;
+const loadDataLayout = () => (dataLayout ||= import('./datalayout.js').catch((e) => { dataLayout = null; throw e; }));
+
+export const $ = (sel, root = document) => root.querySelector(sel);
+export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+export const params = new URLSearchParams(location.search);
+
+// ---------------------------------------------------------------- data
+
+const cache = new Map();
+export function getJSON(path) {
+  if (!cache.has(path)) {
+    cache.set(path, fetch(path).then((res) => {
+      if (!res.ok) throw Object.assign(new Error(`Could not load ${path} (HTTP ${res.status})`), { status: res.status });
+      return res.json();
+    }));
+  }
+  return cache.get(path);
+}
+const orEmpty = (p) => p.catch((e) => { if (e.status === 404) return {}; throw e; });
+
+export const getMeta = () => getJSON('data/meta.json');
+export const getState = (st) => getJSON(`data/states/${st}.json`);
+
+export async function getCarrier(dot) {
+  dot = Number(dot);
+  if (!Number.isInteger(dot) || dot <= 0) return null;
+  const [meta, { carrierShardPath, decodeCarrier }] = await Promise.all([getMeta(), loadDataLayout()]);
+  const shard = await orEmpty(getJSON(carrierShardPath(dot, meta)));
+  const rec = shard[dot];
+  return rec ? decodeCarrier(rec, meta, dot) : null;
+}
+
+export async function dotFromMC(mc) {
+  mc = Number(mc);
+  if (!Number.isInteger(mc) || mc <= 0) return null;
+  const [meta, { mcShardPath }] = await Promise.all([getMeta(), loadDataLayout()]);
+  const shard = await orEmpty(getJSON(mcShardPath(mc, meta)));
+  return shard[mc] || null;
+}
+
+/** "MC-123", "mc 123" -> mc; "USDOT 123", "DOT#123", "123" -> dot; else a name. */
+export function parseQuery(raw) {
+  const q = (raw || '').trim();
+  let m = /^(?:MC|MX|FF)[\s#:-]*(\d{1,8})$/i.exec(q);
+  if (m) return { type: 'mc', n: Number(m[1]) };
+  m = /^(?:US\s*)?(DOT)?[\s#:-]*(\d{1,8})$/i.exec(q);
+  // explicit: the person wrote "DOT"/"USDOT", so a miss must not fall back to the MC lookup.
+  if (m) return { type: 'dot', n: Number(m[2]), explicit: !!m[1] };
+  return { type: 'name', q };
+}
+
+/** Resolve a DOT/MC query to a carrier record (bare numbers try DOT first, then MC). */
+export async function resolveNumber(p) {
+  if (p.type === 'dot') {
+    const c = await getCarrier(p.n);
+    if (c || p.explicit) return c;
+    const viaMc = await dotFromMC(p.n);
+    return viaMc ? getCarrier(viaMc) : null;
+  }
+  if (p.type === 'mc') {
+    const dot = await dotFromMC(p.n);
+    return dot ? getCarrier(dot) : null;
+  }
+  return null;
+}
+
+const norm = (s) => (s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * Name search. Returns rows [dot, name, dba, city, powerUnits, st] (st is undefined on the old
+ * one-state layout). Which files to read comes from datalayout.js, so this works on both layouts.
+ */
+export async function searchNames(q, limit = 60) {
+  const nq = norm(q);
+  if (!nq) return [];
+  const [meta, { searchPlan, searchRow, searchIndexPath }] = await Promise.all([getMeta(), loadDataLayout()]);
+  const indexPath = searchIndexPath(meta);
+  const tokens = nq.split(' ');
+  if (!indexPath) {
+    // Old layout: one file per first letter, sorted by fleet size.
+    const rows = await orEmpty(getJSON(searchPlan(q, null).files[0]));
+    if (!Array.isArray(rows)) return [];
+    const scored = [];
+    for (const r of rows) {
+      const n = norm(r[1]), d = norm(r[2]);
+      const hay = `${n} ${d}`;
+      if (!tokens.every((t) => hay.includes(t))) continue;
+      scored.push([n === nq || d === nq ? 0 : n.startsWith(nq) || d.startsWith(nq) ? 1 : 2, r]);
+      if (scored.length > 5000) break;
+    }
+    scored.sort((a, b) => a[0] - b[0]); // stable: keeps fleet-size order within a score
+    return scored.slice(0, limit).map((x) => x[1]);
+  }
+  // New layout: names sorted alphabetically and cut into equal-size files; read one or two of them.
+  const plan = searchPlan(q, await getJSON(indexPath));
+  const files = await Promise.all(plan.files.map((f) => getJSON(f).catch((e) => { if (e.status === 404) return []; throw e; })));
+  const seen = new Set(), scored = [];
+  for (const raw of files.flat()) {
+    const r = searchRow(raw);
+    if (seen.has(r.dot)) continue;
+    const n = norm(r.name), d = norm(r.dba);
+    if (!plan.partial && plan.prefix && !n.startsWith(plan.prefix) && !d.startsWith(plan.prefix)) continue;
+    const words = `${n} ${d}`.split(' ');
+    if (!tokens.every((t) => words.some((w) => w.startsWith(t)))) continue;
+    seen.add(r.dot);
+    scored.push([n === nq || d === nq ? 0 : n.startsWith(nq) || d.startsWith(nq) ? 1 : 2, r.pu == null ? -1 : r.pu, [r.dot, r.name, r.dba, r.city, r.pu, r.st]]);
+  }
+  scored.sort((a, b) => a[0] - b[0] || b[1] - a[1]); // best match first, then bigger fleets; unclear sizes last
+  return scored.slice(0, limit).map((x) => x[2]);
+}
+
+// ---------------------------------------------------------------- formatting
+
+export function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+const nf = new Intl.NumberFormat('en-US');
+const cf = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+export const int = (n) => (n == null ? '–' : nf.format(n));
+export const compact = (n) => (n == null ? '–' : n < 10000 ? nf.format(n) : cf.format(n));
+export const pct = (r, digits = 1) => (r == null ? '–' : `${(r * 100).toFixed(digits)}%`);
+export const plural = (n, one, many = `${one}s`) => `${int(n)} ${n === 1 ? one : many}`;
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "20261006" or "2026-10-06" -> "Oct 6, 2026" */
+export function date(d) {
+  if (!d) return '–';
+  const s = String(d).replace(/-/g, '');
+  const y = s.slice(0, 4), m = Number(s.slice(4, 6)), day = Number(s.slice(6, 8));
+  if (!y || !m) return '–';
+  return day ? `${MONTHS[m - 1]} ${day}, ${y}` : `${MONTHS[m - 1]} ${y}`;
+}
+/** "2026-10" -> "Oct 2026" or "Oct" */
+export const month = (ym, withYear = true) => `${MONTHS[Number(ym.slice(5, 7)) - 1]}${withYear ? ` ${ym.slice(0, 4)}` : ''}`;
+export const monthsSince = (d) => {
+  if (!d) return null;
+  const s = String(d).replace(/-/g, ''), now = new Date();
+  return (now.getFullYear() - Number(s.slice(0, 4))) * 12 + (now.getMonth() + 1 - Number(s.slice(4, 6)));
+};
+
+const KEEP_UPPER = new Set(['LLC', 'LLP', 'LP', 'PC', 'PLLC', 'USA', 'US', 'II', 'III', 'IV', 'DBA', 'JR', 'SR', 'UPS', 'FedEx']);
+/** "B&H HEAVY HAUL LLC" -> "B&H Heavy Haul LLC" */
+export function nice(s) {
+  if (!s) return '';
+  return s.split(/(\s+|-|\/)/).map((w) => {
+    if (!/[A-Za-z]/.test(w)) return w;
+    const u = w.toUpperCase();
+    if (KEEP_UPPER.has(u.replace(/[.,]/g, '')) || /&/.test(w) || !/[AEIOUY]/.test(u)) return u;
+    return u[0] + u.slice(1).toLowerCase();
+  }).join('');
+}
+export const carrierName = (c) => nice(c.dba || c.name);
+
+// ---------------------------------------------------------------- layout
+
+export function layout(active) {
+  document.body.insertAdjacentHTML('afterbegin', `
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="ticker" aria-label="Data status"><div class="wrap" id="ticker" tabindex="-1"><span><i class="pulse"></i>FMCSA public data</span><span>Loading</span></div></div>
+    <header class="site-header"><div class="wrap">
+      <a class="logo" href="./" aria-label="DOTDecoded home">DOT<span>Decoded</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="search.html" ${active === 'search' ? 'aria-current="page"' : ''}>Search</a>
+        <a href="states.html" ${active === 'state' ? 'aria-current="page"' : ''}>States</a>
+        <a href="ranking.html" ${active === 'ranking' ? 'aria-current="page"' : ''}>Rankings</a>
+        <a href="compare.html" ${active === 'compare' ? 'aria-current="page"' : ''}>Compare</a>
+        <a href="tools.html" ${active === 'tools' || active === 'check' ? 'aria-current="page"' : ''}>Driver tools</a>
+        <a href="learn.html" ${active === 'learn' || active === 'about' ? 'aria-current="page"' : ''}>Learn</a>
+      </nav>
+      ${document.getElementById('q') || document.getElementById('hero-q') ? '' : `<form class="cmd" role="search" action="search.html">
+        <label class="sr-only" for="cmd-q">Search by company name, USDOT or MC number</label>
+        <span class="prompt" aria-hidden="true">&gt;</span>
+        <input id="cmd-q" name="q" autocomplete="off" placeholder="Name, USDOT or MC">
+        <kbd aria-hidden="true" title="Press / to search">/</kbd>
+      </form>`}
+      <button class="theme-toggle" type="button"><i aria-hidden="true"></i><span></span></button>
+    </div></header>`);
+  setupThemeToggle();
+  const cmd = document.getElementById('cmd-q');
+  if (cmd) document.addEventListener('keydown', (e) => {
+    if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
+    e.preventDefault(); cmd.focus();
+  });
+  document.body.insertAdjacentHTML('beforeend', `
+    <footer class="site-footer"><div class="wrap">
+      <nav aria-label="Footer"><a href="./">Home</a><a href="search.html">Search</a><a href="ranking.html">Rankings</a><a href="compare.html">Compare</a><a href="check.html">Check a job offer</a><a href="tools.html">Driver tools</a><a href="saved.html">Saved companies</a><a href="learn.html">Learn</a><a href="about.html">How it works</a><a href="about.html#sources">Data sources</a></nav>
+      <p>Built from public FMCSA data on data.transportation.gov. Not affiliated with the U.S. Department of Transportation. Always confirm a company's live record on <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a>.</p>
+      <p id="built-at"></p>
+    </div></footer>
+    <button class="btn lookup lookup-fab${['check', 'compare', 'search', 'tools', 'home'].includes(active) ? ' own-lookup' : ''}" type="button" aria-haspopup="dialog">Quick DOT lookup</button>`);
+  getMeta().then((m) => {
+    $('#ticker').innerHTML = [
+      ['<i class="pulse"></i>FMCSA public data', ''],
+      ['Built', date(m.builtAt.slice(0, 10))],
+      ['Window', `${date(m.window.start)} – ${date(m.window.end)}`],
+      ['Natl vehicle OOS', pct(m.national.vehicleOosRate)],
+      ['Natl driver OOS', pct(m.national.driverOosRate)],
+      ['Inspections', int(m.national.totalInsp)],
+      ...m.states.map((s) => [`${s.st} carriers`, int(s.carriers)]),
+    ].map(([k, v]) => `<span>${k}${v ? `<b>${esc(v)}</b>` : ''}</span>`).join('');
+    $('#built-at').textContent = `Data built ${date(m.builtAt.slice(0, 10))}, covering inspections and crashes from ${date(m.window.start)} to ${date(m.window.end)}.`; }).catch(() => {});
+  setupLookup();
+  // Suggestions as you type, on the header and home search boxes. The module is fetched only when a
+  // search box is first focused or touched, so pages that never search don't pay for it.
+  for (const id of ['cmd-q', 'hero-q']) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    const load = () => {
+      el.removeEventListener('focus', load); el.removeEventListener('pointerdown', load);
+      import('./autocomplete.js').then(({ attachAutocomplete }) => attachAutocomplete(el)).catch(() => {});
+    };
+    el.addEventListener('focus', load); el.addEventListener('pointerdown', load);
+    if (document.activeElement === el) load();
+  }
+}
+
+/** Header light/dark switch. Overrides the system setting and is remembered in localStorage ('dd-theme'). */
+function setupThemeToggle() {
+  const root = document.documentElement, btn = $('.theme-toggle');
+  const mq = window.matchMedia('(prefers-color-scheme: dark)');
+  const current = () => root.dataset.theme || (mq.matches ? 'dark' : 'light');
+  const paint = () => {
+    const next = current() === 'dark' ? 'light' : 'dark';
+    $('span', btn).textContent = next;
+    btn.setAttribute('aria-label', `Switch to ${next} theme`);
+    if (root.dataset.theme) $$('meta[name="theme-color"]').forEach((m) => { m.content = root.dataset.theme === 'dark' ? '#08090b' : '#f1ede4'; });
+  };
+  btn.addEventListener('click', () => {
+    root.dataset.theme = current() === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem('dd-theme', root.dataset.theme); } catch { /* private mode: lasts for this page only */ }
+    paint();
+  });
+  mq.addEventListener('change', paint);
+  paint();
+}
+
+/**
+ * The lookup dialog lives in lookup.js and is fetched when the button is first used (click, Enter or
+ * Space all fire click). Hover, touch or keyboard focus starts the download a moment early.
+ */
+function setupLookup() {
+  const fab = $('.lookup-fab');
+  let mod = null;
+  const load = () => (mod ||= import('./lookup.js').catch((e) => { mod = null; throw e; }));
+  for (const ev of ['pointerenter', 'pointerdown', 'focus']) fab.addEventListener(ev, () => { load().catch(() => {}); }, { once: true });
+  fab.addEventListener('click', () => { load().then((m) => m.openLookup()).catch((e) => console.error(e)); });
+}
+
+export function fail(err) {
+  console.error(err);
+  $('#main').innerHTML = `<div class="alert bad"><strong>Something went wrong</strong>${esc(err.message)}</div>`;
+}

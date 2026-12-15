@@ -1,0 +1,13 @@
+# Generated data is never committed (plan rule: "Don't commit the generated pages or JSON to your repo").
+data/
+history/
+
+# Old weekly workflow commits data/ and history/ into the repo; kept out until it is replaced
+# by a build-and-deploy workflow that publishes data straight to the host.
+.github/workflows/build-data.yml
+
+# Screenshots and local leftovers
+/*.png
+node_modules/
+.DS_Store
+*.log
