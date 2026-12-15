@@ -43,12 +43,17 @@ jobs:
           tar -xzf /tmp/data.tar.gz -C _site
           test -f _site/data/meta.json
 
-      - name: Assemble the site (pages, assets, CNAME only)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Assemble the site (pages, assets, CNAME, sitemaps)
         run: |
           cp *.html _site/
           cp -R assets _site/
           [ -f CNAME ] && cp CNAME _site/ || true
           touch _site/.nojekyll
+          node scripts/build-sitemaps.mjs _site https://dotdecoded.com
           echo "files: $(find _site -type f | wc -l)  size: $(du -sh _site | cut -f1)"
 
       - uses: actions/configure-pages@v5
