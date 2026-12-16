@@ -7,7 +7,8 @@
  * Exit 1 with one line per problem; exit 0 prints a short summary.
  *
  * Structural checks (always): meta.json and build.json parse, all 56 places present with carriers > 0, every
- * state has its three state files, each folder the build owns is non-empty, no empty or unparsable JSON file,
+ * state has its three state files (and, when the release has them, all 56 -revoked.json files and the national
+ * US-revoked-week.json), each folder the build owns is non-empty, no empty or unparsable JSON file,
  * national rankings exist, the violations view (viol/meta.json, viol/US.json, one file per place, carrier
  * shards) exists, total size under the 1 GB Pages limit.
  * Against the previous release (--prev): data date newer, US carriers within -MAX_US_DROP / +MAX_US_RISE,
@@ -60,6 +61,11 @@ if (meta) {
     for (const f of [`${st}.json`, `${st}-cities.json`, `${st}-new.json`]) if (!fs.existsSync(path.join(DIR, 'states', f))) bad(`states/${f} missing`);
   }
   for (const st of got.keys()) if (!CODES.includes(st)) bad(`${st}: unexpected place in meta.states`);
+  // Authority inactive this week (#21): optional (a staged cycle whose global part predates it has none),
+  // but all or nothing: every place's file and the national head, or none of them.
+  const rev = CODES.filter((st) => fs.existsSync(path.join(DIR, 'states', `${st}-revoked.json`)));
+  if (rev.length && rev.length < CODES.length) bad(`states/<ST>-revoked.json exists for ${rev.length} of ${CODES.length} places (missing: ${CODES.filter((st) => !rev.includes(st)).join(', ')})`);
+  if (rev.length && !fs.existsSync(path.join(DIR, 'states', 'US-revoked-week.json'))) bad('states/US-revoked-week.json missing (the places have -revoked.json)');
   if (!(meta.national?.totalInsp > 0)) bad('meta.national.totalInsp is empty');
 }
 try { readJSON(path.join(DIR, 'build.json')); } catch (e) { bad(`build.json missing or unreadable: ${e.message}`); }

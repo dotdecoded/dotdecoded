@@ -33,6 +33,8 @@ const NEED = {
   city: ['Article', 'BreadcrumbList', 'FAQPage'],
   newWeek: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
   newUs: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
+  revokedWeek: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
+  revokedUs: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
   hub: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
   schools: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
   schoolsCity: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],

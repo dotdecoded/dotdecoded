@@ -1,8 +1,9 @@
 // Tests for scripts/authority.mjs and the Motus 'M' entry in assets/js/datalayout.js. No network.
 // Run: node scripts/tests/authority.test.mjs
 import assert from 'node:assert/strict';
-import { buildAuthority, normDocket, fetchSuspensions } from '../authority.mjs';
-import { encodeCarrier, decodeCarrier } from '../../assets/js/datalayout.js';
+import { buildAuthority, normDocket, fetchSuspensions, cleanReason, inactiveThisWeek, fetchAuthChanges, revokedForPlace } from '../authority.mjs';
+import { encodeCarrier, decodeCarrier, MOTUS_TYPES, usRevokedWeekPath } from '../../assets/js/datalayout.js';
+import { reasonShort, reasonKind, typeShort, revokedRow, revokedHead } from '../../assets/js/revoked-week.js';
 
 const row = (dot, docket, type, status, extra = {}) => ({
   usdot_number: String(dot), docket_number: docket, op_auth_type: type, op_auth_status: status,
@@ -63,5 +64,76 @@ const fake = async () => [
   { docket_number: 'MC-0003', usdot_number: '3', op_auth_type: PROP, order1_serve_date: '20261215', order1_effective_date: '20270114' },
 ];
 assert.deepEqual((await fetchSuspensions(fake, '20261216')).map((r) => r[0]), ['MC2', 'MC3']);
+
+// --- authority that went inactive this week (#21)
+assert.equal(cleanReason('Involuntary Suspension - insurance cancellation effective; no active insurance meeting minimum coverage on file'),
+  'Involuntary Suspension: insurance cancellation effective; no active insurance meeting minimum coverage on file');
+assert.equal(cleanReason('Inactivated - insurance coverage cancelled, 35-day compliance period elapsed (RP-06)'), 'Inactivated: insurance coverage cancelled, 35-day compliance period elapsed');
+assert.equal(cleanReason('Reinstatement application withdrawn by someone.x@gmail.com; authority restored to its prior status'), 'Reinstatement application withdrawn; authority restored to its prior status');
+assert.equal(cleanReason('Withdrawn by a+b@x.org'), 'Withdrawn');
+assert.equal(cleanReason('note a@b.co here'), 'Note here');
+assert.equal(cleanReason('Reinstated - legacy consolidation corrected (MOTUS Issue #220); active BIPD on file'), 'Reinstated: legacy consolidation corrected; active BIPD on file');
+assert.equal(cleanReason(''), 'No reason given');
+assert.ok(!/@/.test(cleanReason('x by y@z.com and w@v.io')));
+{
+  const h = (dot, docket, type, status, reason, date) => ({ usdot_number: String(dot), docket_number: docket, op_auth_type: type, op_auth_status: status, reason, status_change_date: date });
+  const rows = [
+    h(1, 'MC-01', PROP, 'Inactive', 'Voluntary Suspension', '20261212'),
+    h(1, 'MC-01', BROKER, 'Inactive', 'Involuntary Suspension - x', '20261210'),
+    h(2, 'MC2', PROP, 'Inactive', 'Revoked', '20261210'),
+    h(2, 'MC2', PROP, 'Active', 'Reinstated', '20261213'),          // reinstated later in the week: out
+    h(3, 'MC3', PROP, 'Inactive', 'Revoked', '20261214'),
+    h(3, 'MC3', PROP, 'Active', 'Granted', '20261214'),             // same day, order unknown: out
+    h(4, 'MC4', 'Some New Type', 'Inactive', 'Out of Service', '20261216'),
+    h(5, 'MC5', PROP, 'Inactive', 'Revoked', '20261209'),           // before the window
+    h(6, 'MC6', PROP, 'Inactive', 'Revoked', '20261217'),           // after the data date
+    h(7, 'MC7', PROP, 'Pending', 'Initial Status', '20261215'),
+  ];
+  const a = inactiveThisWeek(rows, '20261209', '20261216');
+  const b = inactiveThisWeek([...rows].reverse(), '20261209', '20261216');
+  assert.deepEqual(a, b, 'row order does not matter');
+  assert.deepEqual(a.reasons, ['Involuntary Suspension: x', 'Out of Service', 'Voluntary Suspension']);
+  assert.deepEqual(a.rows, [[1, 'MC1', 3, '20261210', 0], [1, 'MC1', 0, '20261212', 2], [4, 'MC4', 'Some New Type', '20261216', 1]]);
+  assert.equal(a.stats.sameDay, 1);
+  let q = null;
+  await fetchAuthChanges(async (id, params) => { q = { id, params }; return rows; }, '20261209', '20261216');
+  assert.equal(q.id, 'p9yb-q9bt');
+  assert.equal(q.params.$where, "status_change_date > '20261209' AND status_change_date <= '20261216'");
+  const byDot = new Map([[1, { name: 'ONE', city: 'A', pu: 3 }], [4, { name: 'FOUR', city: 'B', pu: null }]]);
+  assert.deepEqual(revokedForPlace(a, byDot), [
+    [4, 'FOUR', 'B', '20261216', null, [['MC4', 'Some New Type', '20261216', 1]]],
+    [1, 'ONE', 'A', '20261212', 3, [['MC1', 3, '20261210', 0], ['MC1', 0, '20261212', 2]]],
+  ]);
+}
+
+// Labels and the shared row markup (assets/js/revoked-week.js)
+assert.equal(usRevokedWeekPath(), 'data/states/US-revoked-week.json');
+assert.equal(usRevokedWeekPath(3), 'data/states/US-revoked-week-3.json');
+for (let i = 0; i < MOTUS_TYPES.length; i++) assert.ok(typeShort(i) && typeShort(i) !== 'Other authority', `short name for type ${i}`);
+assert.equal(typeShort(3), 'Property broker');
+assert.equal(typeShort('Some New Type'), 'Some New Type');
+assert.equal(reasonShort('Involuntary Suspension: insurance cancellation effective; no active insurance meeting minimum coverage on file'), 'Involuntary suspension: insurance');
+assert.equal(reasonShort('Involuntary Suspension: BOC-3 cancellation effective; no active process agent (BOC-3) filing on file'), 'Involuntary suspension: process agent');
+assert.equal(reasonShort('Involuntary Suspension: filing cancellation effective; no active BOC-3 and no active insurance meeting minimum coverage on file'), 'Involuntary suspension: insurance and process agent');
+assert.equal(reasonShort('Inactivated: insurance coverage cancelled, 35-day compliance period elapsed'), 'Inactivated: insurance');
+assert.equal(reasonShort('Voluntary Suspension'), 'Voluntary suspension');
+assert.equal(reasonShort('Revoked'), 'Revoked');
+assert.equal(reasonShort('Something FMCSA adds later'), 'Something FMCSA adds later');
+assert.equal(reasonKind('Voluntary Suspension'), 'voluntary');
+assert.equal(reasonKind('Revoked'), 'involuntary');
+assert.equal(reasonKind('Administrative Correction'), 'other');
+{
+  const h = { esc: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), nice: (s) => s, int: String };
+  const ix = { st: 0, dot: 1, name: 2, city: 3, date: 4, powerUnits: 5, auth: 6 };
+  const tr = revokedRow(['TX', 7, 'A & B <X>', 'WACO', '20261212', null, [['MC7', 0, '20261212', 0], ['MC7', 3, '20261212', 0]]], ix, 'TX', ['Voluntary Suspension'], h, true);
+  assert.ok(tr.includes('rel="nofollow" href="/carrier/?dot=7"'));
+  assert.ok(tr.includes('A &amp; B &lt;X>'));
+  assert.ok(tr.includes('data-sort-value="20261212">Dec 12<'));
+  assert.ok(tr.includes('Property carrier<br>Property broker'));
+  assert.equal((tr.match(/Voluntary suspension/g) || []).length, 1, 'one label per distinct reason');
+  assert.ok(tr.includes('>Unclear</td></tr>'));
+  assert.equal((revokedHead(true).match(/<th/g) || []).length, (tr.match(/<td/g) || []).length);
+  assert.equal((revokedHead(false).match(/<th/g) || []).length, (revokedRow(['TX', 7, 'X', '', '20261212', 2, []], ix, 'TX', [], h, false).match(/<td/g) || []).length);
+}
 
 console.log('authority tests ok');

@@ -62,6 +62,9 @@ commit, and new work gets an item here before it starts. Updated 2026-12-16.
 - [x] (2026-12-16) Towing company lists (owner request, branch `towing`): companies picked by name (towing, wrecker, recovery with a vehicle word, roadside service; `scripts/towing-match.mjs` + test), `/us/towing-companies/`, 52 state posts, 8 city posts (`scripts/towing.mjs`), by-name note on every post, `/about/#towing`, links from hubs, home, `/states/`, blog Fleets
 - [ ] Towing posts go live: after deploying, run `build-pages.mjs <site> --record` and commit `scripts/published.json` for the 61 new paths
 - [ ] Towing follow-up (owner): 8 city posts at the tighter `CITY_CARGO_MIN` bar; a looser towing-only bar (50 companies, 10 inspected, 100 inspections, 5 rated) would give 24
+- [x] (2026-12-16) #21 Authority revoked or inactive this week (branch `revoked-week`): the global part reads FMCSA's Motus Complete AuthHist `p9yb-q9bt` (status changes of the week, one request), each place joins them to its census by USDOT (`states/<ST>-revoked.json`), the assembly writes `states/US-revoked-week*.json`; posts `/us/revoked-this-week/` (every place ranked, FMCSA's reasons, newest 100 companies plus "Show all", small places in sections) and `/state/<st>/revoked-this-week/` (10+ companies), hub line on every state hub, links from home and `/states/`, method on `/about/#revoked`. Reasons in FMCSA's words with filers' emails cut (`cleanReason`). Staged and one-shot output byte-identical (VT, RI, DE, GA); old releases build no post and no link.
+  - [ ] Follow-up: about a third of the week's companies are in no active census (2026-12-16: 532 of 1,598 against the release census), so they are counted, not listed. If the owner wants them: one census lookup by USDOT for those numbers in the global part (any status), linked to SAFER instead of a company view (they have none).
+  - [ ] Follow-up: watch the first real weekly release with the files (timing of the extra global request, counts, TX post size; 2026-12-16 estimate TX 165 companies, 12.4 KB gz HTML).
 - [ ] Analytics events for list pages (city, ranking, state, new)
 - [ ] City x cargo posts go live: after deploying, run `build-pages.mjs <site> --record` and commit `scripts/published.json` for the 1,551 new paths (else `datePublished` shows the data date)
 - [ ] Lighter city and ranking first view (first 25 rows under 20 KB; parked code "parked-firstview")
@@ -81,7 +84,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-16.
 
 ## Features still to build (see ROADMAP for status and warnings)
 - Tier 1: [x] (2026-12-16) #13 CDL school finder · [ ] #9 Lease-on lists · [x] (2026-12-16) #6 city x cargo posts (branch `city-cargo`: 1,551 posts above `CITY_CARGO_MIN`, `scripts/city-cargo.mjs`)
-- Tier 2: [ ] #14 crash pages by state and county · [ ] #15 mover pages · [x] (2026-12-16) #16 broker check · [ ] #17 self-check tips · [ ] #18 insurance history · [ ] #21 revoked this week · [ ] #22 rookie-friendly · [ ] #24 Spanish
+- Tier 2: [ ] #14 crash pages by state and county · [ ] #15 mover pages · [x] (2026-12-16) #16 broker check · [ ] #17 self-check tips · [ ] #18 insurance history · [x] (2026-12-16) #21 revoked this week · [ ] #22 rookie-friendly · [ ] #24 Spanish
 - Tier 3: [ ] #25 best and worst states post · [ ] #26 toughest inspection states · [ ] #29 monthly state report · [ ] #30 hotspot map · [ ] #31 crash conditions · [ ] #32 blitz calendar · [ ] #33 fleet age · [ ] #34 ELD checker · [ ] #35 cross-border
 - Tier 4 (history saved weekly since 2026-W51; needs weeks to months of it): [ ] #36 growth · [ ] #37 drops · [ ] #38 survival · [ ] #39 chameleon (needs addresses, not in the snapshot) · [ ] #40 DOT physical finder
 
