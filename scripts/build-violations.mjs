@@ -33,6 +33,12 @@
  * (no RESUME: refetches every part), then the ~15 s command above for the live states.
  * Until then a partial build stops with "national part is for another window" rather than
  * publish a benchmark mixed from two windows; a stale published state alone is refetched.
+ *          BUILD_ANCHOR=<ISO time>  the moment the window and meta.builtAt come from (default: now; the
+ *                           window of data/meta.json wins when there is one and must agree). A staged
+ *                           build (scripts/stage-data.mjs) passes its cycle anchor to every part.
+ *          VIOL_PARTS_ONLY=1  fetch the parts of STATES into VIOL_PARTS_DIR and stop (no combine, no
+ *                           swap): one resumable part per place for the staged build. The combine runs
+ *                           later with every part present (RESUME=1 NATIONAL_STATES=all), no refetch.
  *          SODA_APP_TOKEN=... from the environment only; works without it, but strongly recommended on CI
  *                           (shared runner IPs get throttled). SODA_DELAY_MS and friends: scripts/soda-fetch.mjs
  *
@@ -221,8 +227,11 @@ async function* readLines(file) {
 async function loadSiteMeta() {
   try { return await readJSON(path.join(DATA, 'meta.json')); } catch { return null; }
 }
+const ANCHOR = process.env.BUILD_ANCHOR ? new Date(process.env.BUILD_ANCHOR) : null;
+if (ANCHOR && !Number.isFinite(+ANCHOR)) throw new Error(`BUILD_ANCHOR is not a date: ${process.env.BUILD_ANCHOR}`);
+const PARTS_ONLY = process.env.VIOL_PARTS_ONLY === '1';
 function computeWindow() {
-  const now = new Date();
+  const now = ANCHOR || new Date();
   const cur = now.getUTCFullYear() * 12 + now.getUTCMonth();
   const start = cur - 24;
   const ms = (idx) => new Date(Date.UTC(Math.floor(idx / 12), idx % 12, 1));
@@ -482,7 +491,7 @@ async function combine(states, W, updated, national = states) {
   });
 
   await writeJSON(TMP, 'meta.json', {
-    builtAt: new Date().toISOString(),
+    builtAt: (ANCHOR || new Date()).toISOString(),
     window: W,
     minInspForRate: MIN_INSP_FOR_RATE,
     minInspForShard: MIN_INSP_FOR_SHARD,
@@ -498,7 +507,7 @@ async function combine(states, W, updated, national = states) {
     sources: Object.fromEntries(Object.entries(DATASETS).map(([k, d]) => [k, { ...d, url: `${PORTAL}/d/${d.id}`, updated: updated[k] }])),
   });
   // Build stats live in their own file: meta.json is fetched by every company page, this one by none.
-  await writeJSON(TMP, 'build.json', { builtAt: new Date().toISOString(), shards: SHARDS, states: builds });
+  await writeJSON(TMP, 'build.json', { builtAt: (ANCHOR || new Date()).toISOString(), shards: SHARDS, states: builds });
   return { kept, carriers: total, nationalHos };
 }
 
@@ -512,6 +521,7 @@ async function main() {
   const t0 = Date.now();
   const siteMeta = await loadSiteMeta();
   const W = siteMeta?.window || computeWindow();
+  if (ANCHOR && JSON.stringify(W) !== JSON.stringify(computeWindow())) throw new Error('BUILD_ANCHOR gives another window than data/meta.json');
   const STATES = process.env.STATES
     ? process.env.STATES.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean)
     : siteMeta?.states?.map((s) => s.st) || ['GA'];
@@ -523,7 +533,8 @@ async function main() {
   if (!RESUME && !OWN_PARTS) for (const st of STATES) await rm(path.join(PARTS, `${st}.json`), { force: true });
   await mkdir(PARTS, { recursive: true });
 
-  const updated = Object.fromEntries(await Promise.all(Object.entries(DATASETS).map(async ([k, d]) => [k, await datasetUpdated(d.id)])));
+  if (PARTS_ONLY && !process.env.VIOL_PARTS_DIR) throw new Error('VIOL_PARTS_ONLY=1 needs VIOL_PARTS_DIR');
+  const updated = PARTS_ONLY ? {} : Object.fromEntries(await Promise.all(Object.entries(DATASETS).map(async ([k, d]) => [k, await datasetUpdated(d.id)])));
   for (const st of STATES) {
     const pf = path.join(PARTS, `${st}.json`);
     if (RESUME && await exists(pf)) {
@@ -531,6 +542,10 @@ async function main() {
       log(`${st}: part is for another window, rebuilding`);
     }
     await buildState(st, W);
+  }
+  if (PARTS_ONLY) {
+    log(`Parts only (VIOL_PARTS_ONLY=1): ${STATES.join(', ')} in ${PARTS} (${Math.round((Date.now() - t0) / 1000)}s, ${STATS.requests} requests, ${STATS.retries} retries)`);
+    return;
   }
   const natSpec = (process.env.NATIONAL_STATES || '').trim().toUpperCase();
   const NATIONAL = !natSpec ? STATES : natSpec === 'ALL' ? await partsIn(PARTS) : natSpec.split(',').map((x) => x.trim()).filter(Boolean);

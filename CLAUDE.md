@@ -114,7 +114,7 @@ Every data table sorts by clicking a column header (asc/desc toggle, ▲/▼ aft
 
 ## Data
 - Sources: data.transportation.gov (Socrata): census `az4n-8mr2`, inspections `fx4q-ay7w`, crashes `aayw-vxb3`, licensing `6eyk-hxee`, OOS orders `p2mt-9ige`, Motus `b7hi-urve`, violations `876r-jsdb`. 24-month window. CDL schools: FMCSA's Training Provider Registry download (not on Socrata; see "CDL schools").
-- `scripts/build-data.mjs` (env: `STATES`, `DATA_LAYOUT=2`, `CACHE_DIR`, `BUILD_OUT_DIR`, caps) and `scripts/build-violations.mjs` (env: `STATES`, `VIOL_PARTS_DIR`, `NATIONAL_STATES=all`, `RESUME=1`; run with `node --max-old-space-size=256`).
+- `scripts/build-data.mjs` (env: `STATES`, `DATA_LAYOUT=2`, `CACHE_DIR`, `BUILD_OUT_DIR`, caps; `BUILD_ANCHOR`, `BUILD_PHASE`, `BUILD_PARTS_DIR` for staged parts) and `scripts/build-violations.mjs` (env: `STATES`, `VIOL_PARTS_DIR`, `NATIONAL_STATES=all`, `RESUME=1`; run with `node --max-old-space-size=256`).
 - Raw downloads and backups live OUTSIDE the site folder in `/Users/gradikayamba/dotdecoded-cache/`; never deploy it.
 - Coverage: 56 places (50 states, DC, PR, GU, VI, AS, MP).
 
@@ -135,21 +135,24 @@ Every data table sorts by clicking a column header (asc/desc toggle, ▲/▼ aft
   serves an older release (or the reverse for long): pages and data would disagree.
 
 ## Build pipeline and deploy
-0. **Automatic, every week** (since 2026-12-16): `.github/workflows/weekly-data.yml`, Mondays 08:00 UTC, plus January 1
-   06:00 UTC (and a January 2 retry that runs only if no release of the new year exists). One job: `STATES=ALL build-data.mjs`
-   and `build-violations.mjs` on the runner (`SODA_APP_TOKEN` when set), then the guard `scripts/check-data-release.mjs`
-   (all 56 places with carriers, every state file, no empty or unparsable file, viol view complete, under 1 GB; vs the
-   previous release: data date newer, US carriers no more than 5% down or 10% up, any place with 500+ carriers no more
-   than 15% down, national inspections no more than 10% down), the datalayout test and a full page build + `check-pages.mjs`
-   on the new data. Only if all pass: `tar -czf data.tar.gz data` (top folder `data/`, as every release), uploaded to a
-   **draft** release, size checked, then published as `data-YYYYMMDD-all56` (data date; `-2`, `-3` on a same-day rerun)
-   and marked Latest. Then it dispatches `weekly-history.yml -f tag=<tag> -f deploy=false`, deploys the data site (step 2,
-   by `repository_dispatch`, needs `DATA_DISPATCH_TOKEN`; without it the run fails at that step with the manual commands,
-   after the release and history are saved), waits for its `release.txt`, runs `deploy.yml`, and finally deletes all but
-   the newest 4 `data-*` releases (never `snap-*`, never the one the data site serves). Manual run: `gh workflow run
-   weekly-data.yml` (`-f force=true` skips the comparison with the previous release for a deliberate big change,
-   `-f publish=false` is a dry run, `-f deploy=false` publishes only). A guard failure publishes nothing: read the
-   `::error::` lines, and if FMCSA really changed that much, rerun with `force=true`.
+0. **Automatic, every week**: `.github/workflows/weekly-data.yml`. Since 2026-12-16 (owner) it is **staged**: no
+   Socrata token needed. The build is cut into 114 parts fetched a few per run over the weekend and kept in a draft
+   release `stage-<cycle>`; the run that completes the set assembles and publishes (details: "Staged weekly data"
+   below). With the `SODA_APP_TOKEN` secret set, the scheduled run does a **one-shot** build instead (one job, as before).
+   Either way the same `publish` job runs the guard `scripts/check-data-release.mjs` (all 56 places with carriers,
+   every state file, no empty or unparsable file, viol view complete, under 1 GB; vs the previous release: data date
+   newer, US carriers no more than 5% down or 10% up, any place with 500+ carriers no more than 15% down, national
+   inspections no more than 10% down), the datalayout test and a full page build + `check-pages.mjs` on the new data.
+   Only if all pass: `data.tar.gz` (top folder `data/`, as every release) to a **draft** release, size checked, then
+   published as `data-YYYYMMDD-all56` (data date; `-2`, `-3` on a same-day rerun) and marked Latest. Then it
+   dispatches `weekly-history.yml -f tag=<tag> -f deploy=false`, deploys the data site (step 2, by
+   `repository_dispatch`, needs `DATA_DISPATCH_TOKEN`; without it the run fails at that step with the manual commands,
+   after the release and history are saved), waits for its `release.txt`, runs `deploy.yml`, and finally deletes all
+   but the newest 4 `data-*` releases (never `snap-*`, never `stage-*`, never the one the data site serves). Manual
+   run: `gh workflow run weekly-data.yml` (`-f mode=oneshot|staged`, `-f force=true` skips the comparison with the
+   previous release for a deliberate big change, `-f publish=false` is a dry run, `-f deploy=false` publishes only,
+   `-f restart=true` starts the staged cycle again). A guard failure publishes nothing: read the `::error::` lines,
+   and if FMCSA really changed that much, rerun with `force=true` (staged: `-f mode=staged -f force=true`).
 1. New data by hand (only if the workflow cannot run): build locally, `tar -czf data.tar.gz data`, publish a release `data-YYYYMMDD-...`.
 2. Deploy the data site: `gh workflow run deploy.yml -R dotdecoded/dotdecoded-data` (optional `-f tag=data-...`;
    default newest `data-*` release), wait for it to finish. It fails if over 1 GB.
@@ -159,6 +162,63 @@ Every data table sorts by clicking a column header (asc/desc toggle, ▲/▼ aft
    without the token it fails with the manual command (step 2), and you re-run it after.
 4. Sitemap `/sitemap.xml`: indexable fixed pages (routes.mjs) and the generated posts only; never query-string views, company pages or stubs.
 - Size (2026-12-16): main site 125 MB by the deploy check's byte count (~124 MB of posts, ~3,900 posts; it was 920 MB with data/), data site 795 MB. GitHub Pages: 1 GB per site, ~100 GB/month bandwidth (soft) per site.
+
+## Staged weekly data (since 2026-12-16, owner decision)
+Why: anonymous Socrata calls from GitHub's shared runner IPs get throttled for long spells (dry run 49874850802 died at
+CA; 49878427939 sat on 429/503 at AZ for 15 minutes and gave up). Short runs on fresh runners spread that out.
+- **Parts** (`scripts/stage-lib.mjs` `partIds`, 114): `global` (national averages, OOS orders, dataset dates, licensing
+  reach, Motus pull: `build-data.mjs BUILD_PHASE=global`), `data-<ST>` x 56 (`BUILD_PHASE=state`, needs global),
+  `viol-<ST>` x 56 (`build-violations.mjs VIOL_PARTS_ONLY=1`), `schools` (optional, as in the one-shot build). The
+  assembly (`BUILD_PHASE=assemble`, then the violations combine with every part present, then schools) does
+  everything that spans places: national lists and the carrier ranks they patch, carrier shards, MC files, search,
+  `meta.json`, `build.json`, `viol/US.json` and the national HOS benchmark. A one-shot build runs the very same
+  three phases in one process, so the files are the same (checked 2026-12-16 on VT, RI, DE with cached responses:
+  staged vs the old one-shot code, every data file byte-identical, only `builtAt`/timings differ).
+- **Storage**: a draft release `stage-<cycle>` (never `data-*`, so no reader of data releases sees it; drafts are
+  visible only to people and tokens with write access). One `part-<id>.tar.gz` per part, then `part-<id>.json`
+  (sha256, bytes, fetch start and end): a part is done when both exist. The cycle's anchor and deadline are in the
+  release notes (`<!-- stage-config {...} -->`), written once. A failed part leaves `attempt-<id>.json`. Markers:
+  `published.json`, `guard-failed.json`. Parts are a few MB to tens of MB (global 2.2 MB, VT 0.4 MB); GitHub allows
+  2 GB per asset and 1,000 assets per release. Drafts are deleted a week after their deadline (`stage-data.mjs prune`).
+  Not actions cache (7-day eviction, not visible) or artifacts (per run; cross-run download needs run ids).
+- **Schedule** (UTC): weekly window Saturday 00:00 to Tuesday 06:00, hourly at :17; New Year window January 1 00:00
+  to January 3 00:00, every 20 minutes (:03, :23, :43) with 4 parallel fetch jobs. A run: `plan` (starts the cycle,
+  fetches `global`, hands out parts), `fetch` (matrix; each job takes its fixed list, stops starting parts after
+  `STAGE_BUDGET_MIN` and after the first failure), `assemble` when every required part is in, `publish`. Settings
+  are the `STAGE_*` env lines at the top of `weekly-data.yml`. The `weekly-data` concurrency group runs one at a time.
+- **Skips**: a weekly window whose ISO week already has a `data-*` release does nothing (history keeps one file per ISO
+  week and never rewrites a saved one). So the first window after the switch, Saturday 2026-12-19, is skipped
+  (2026-W51 has `data-20261215-all56`); the first staged cycle is `wk-20261226`. New Year skips only once a release
+  dated January 1 or later exists.
+- **Deadline**: Tuesday 06:00 (New Year: January 3 00:00). The 06:17 Tuesday run (January 3 00:17) fails with an
+  `::error::` naming the missing parts if the cycle was not published: nothing is published that week and the
+  previous release stays live. A complete cycle whose guard failed is not re-assembled every hour.
+- **Data date** (`meta.builtAt`): the cycle's anchor, the moment its first run started, before any part was fetched.
+  Every date in the build comes from it (24-month window, mileage cutoff year, "new companies" windows), so parts
+  fetched two days apart share one window, and the data never claims a date later than its first fetch. The real
+  span is `meta.fetched` (`from`, `to`) and per part in `build.json` `fetch`. `viol/meta.json` `builtAt` is the anchor
+  too. New Year: the anchor of the January 1 cycle is on or after 00:00 January 1, so "(YEAR)" flips with data
+  fetched in the new year only.
+- **Progress**: `gh release view stage-wk-YYYYMMDD -R dotdecoded/dotdecoded` (drafts show for the owner) lists the
+  assets; the run summary of each `weekly-data.yml` run says how many parts are done, which failed before, and the
+  expected finish at the pace so far. `gh run list -w weekly-data.yml -R dotdecoded/dotdecoded`.
+- **Stuck week**: if one part keeps failing (look at `attempt-<id>.json` and that run's log), wait (later runs retry
+  it), or run `gh workflow run weekly-data.yml -f mode=staged` to add a run now, or `-f mode=oneshot` (best with
+  the token). `-f restart=true` drops the cycle's parts and starts again with a new anchor. To refetch one bad part,
+  delete its two assets (`gh release delete-asset stage-<cycle> part-<id>.tar.gz` and `.json`). Never edit the notes.
+- **Expected timing without a token**: unknown until real runs; the 2026-12-16 dry runs saw throttle spells of 5 to
+  15+ minutes on one IP. Weekly: 78 hourly runs for 113 required parts; it works if runs average about 1.5 parts.
+  New Year: about 12 fetch jobs an hour; if each gets 2 parts, about 5 hours (published around 06:00 to 08:00 UTC
+  January 1), worse with heavy throttling (still within January 1 to 2). The biggest places (CA, TX, FL) are the
+  risk: a part fails when one request stays throttled for 6 minutes. With `SODA_APP_TOKEN` none of this applies.
+- **Limits**: public repo, so Actions minutes are free; scheduled runs can start late or be dropped at busy times
+  (hence :17 and many runs); GitHub disables schedules after 60 days without repository activity (the weekly
+  history bot commit counts; a long run of failed weeks would stop it); the runner disk (about 14 GB free) holds
+  the parts (~1.5 GB unpacked) and data (~0.8 GB).
+- **Tests**: `node scripts/tests/stage-lib.test.mjs` (windows, deadlines, skips, hand-out, failed-part order,
+  estimate). End to end without GitHub: `STAGE_LOCAL_DIR=<scratch> STAGE_WORK=<scratch> STAGE_PLACES=VT,RI,DE
+  CACHE_DIR=<cache> EVENT=workflow_dispatch MODE=staged node scripts/stage-data.mjs plan`, then `fetch <tag> <ids>`,
+  `status <tag>`, `assemble <tag> <outDir>` (`TEST_FORCE_NATIONAL=1` also builds national lists from those places).
 
 ## Local preview and checks before reporting done
 - Build like deploy into a scratch folder with `data` symlinked:
@@ -198,7 +258,7 @@ Query keys (append to `https://data.transportation.gov/resource/<id>.json?`):
 - Privacy is enforced in the build: every pull `$select`s an allow-list of columns and the build fails if a private column (phone, email, officer names, street address, plate, VIN) appears. Keep it that way when adding a pull.
 
 ## Refreshing data (what each step does)
-`weekly-data.yml` does all of this every Monday (Pipeline step 0). By hand:
+`weekly-data.yml` does all of this every weekend (Pipeline step 0, "Staged weekly data"). By hand:
 1. `STATES=ALL node scripts/build-data.mjs` (add `CACHE_DIR=/Users/gradikayamba/dotdecoded-cache/...` while developing, `SNAPSHOT=1` to also write a gitignored `snapshots/<st>/<date>.json.gz`, `SODA_APP_TOKEN` if set). Pulls census, inspections, crashes, authority and OOS orders for the 24-month window, computes national averages, writes `data/` (carriers, mc, search, cities, rankings, states, meta.json) in a temp folder and swaps it in only if the whole build succeeds. Fails on any file over its size cap or more than `MAX_FILES`.
 2. `node --max-old-space-size=256 scripts/build-violations.mjs` with the env in the Data section. Writes `data/viol/`. When the 24-month window moves, the national parts need one full refetch (see the script header).
    Then `node scripts/build-schools.mjs data` (add `CACHE_DIR=/Users/gradikayamba/dotdecoded-cache/tpr` to keep the downloaded list). Writes `data/schools/`. Without it the release has no CDL school posts (the build skips them quietly). `weekly-data.yml` runs it after `build-violations.mjs`, not fatal: a failed registry download ships the release without `data/schools` and a warning in the run summary.
@@ -223,7 +283,7 @@ FMCSA only shows today's numbers, so the site saves a small summary every week; 
 - **What is saved, in git**: `history/<YYYY>-W<NN>.json`, one minified file per ISO week of the **data date** (`meta.builtAt`, never the day the script ran), about 146 KB (64 KB gzipped). Fields: `week`, `dataDate`, `release` (the `data-*` tag), `sources` (each dataset's updated date), `window`, `newSince`, `cols` and rows for `us`, `states` (56 places) and `cities` (every city that passes `cityHasPage`, keyed by state and slug, `cityCols`): active carriers, power units (trucks), drivers, inspected carriers, inspections, driver and vehicle inspections and OOS counts (rolling 24-month window), crashes, killed, injured, new registrations in the 7 and 30 days before the data date (cities: 7 days). National inspections come from `meta.national`, as the pages show them. With two snapshots, `census.left` / `census.joined` count USDOT numbers that left or joined the active census per state (revocations are not in the data otherwise; a move between states counts in neither). Aggregates only: no per-company rows, no names, no personal data.
 - **What is saved, outside git**: the per-carrier snapshot `snapshot-<YYYY>-W<NN>.json.gz` (`scripts/build-snapshot.mjs`): per active carrier only USDOT number, power units, drivers, status (`A`, or `O` with an out-of-service order), date added, safety rating, grouped by state. No names, DBA, city, address or contact. About 10.5 MB, attached to the GitHub Release `snap-<YYYY>-W<NN>`, never committed.
 - **Regenerate**: `node scripts/build-history.mjs <dataDir> --tag <data-tag> [--snap cur.json.gz --prev-snap prev.json.gz]` and `node scripts/build-snapshot.mjs <dataDir> <out.json.gz> --tag <data-tag>`. Both only read `data/`. The same data writes the same bytes, so re-runs commit nothing. The generator refuses to overwrite a week file that holds newer data.
-- **Workflow** `.github/workflows/weekly-history.yml` (Tuesdays 11:00 UTC and by hand): newest `data-*` release unpacked in the runner temp folder, snapshot, history file, bot commit of `history/<week>.json` only (fails if anything else is staged), upload to `snap-<week>`, then `gh workflow run deploy.yml` when a new week was saved (deploy.yml keeps the data-site-first order). `weekly-data.yml` dispatches it right after publishing each Monday's release (with `deploy=false`, since it deploys the site itself); the Tuesday schedule is the safety net and commits nothing when that week is already saved. A January 1 release saves its own week (for 2027: `2026-W53`).
+- **Workflow** `.github/workflows/weekly-history.yml` (Tuesdays 11:00 UTC and by hand): newest `data-*` release unpacked in the runner temp folder, snapshot, history file, bot commit of `history/<week>.json` only (fails if anything else is staged), upload to `snap-<week>`, then `gh workflow run deploy.yml` when a new week was saved (deploy.yml keeps the data-site-first order). `weekly-data.yml` dispatches it right after publishing each week's release (with `deploy=false`, since it deploys the site itself); the Tuesday 11:00 schedule (after the staged deadline) is the safety net and commits nothing when that week is already saved. Staged releases are dated by their Saturday anchor, so each lands in that Saturday's ISO week, and a weekly window whose ISO week already has a release is skipped. A January 1 release saves its own week (for 2027: `2026-W53`; the weekly window of Saturday January 2 is then skipped). Only when January 1 is a Sunday (next: 2034) does it share an ISO week with the Saturday release before it and replace that week's file with newer data; decide then.
 - **On the site** (`build-pages.mjs`, `HISTORY_DIR` overrides the folder for local tests): only files with an older data date than the build count. Week over week = the newest earlier file within 35 days, year over year = the file closest to 364 days back (within 10). Shown with both dates: the ticker (US carriers and US trucks), the home and state hub tiles (carriers in %, neutral colour; vehicle and driver OOS in points, red up, green down) and a dated note under the tiles. A state hub gets a "week to week" table once 4+ weeks within 9 exist. With one week saved nothing is shown: never a fake 0%.
 - **Privacy rule for anything added here**: aggregates in git, per-carrier facts only in the release snapshot and only the six columns above. Never add names, cities of single carriers, addresses, phones, emails or officers to either.
 
@@ -257,8 +317,8 @@ FMCSA only shows today's numbers, so the site saves a small summary every week; 
 - **History cannot be rebuilt.** FMCSA publishes only today's figures. A week the workflow does not save is lost for good, so never delete or rewrite a committed `history/` file (fix the generator for later weeks instead), and never commit a fake or test week (use `HISTORY_DIR` with a scratch copy).
 - **`<base href="/">` on fixed pages** makes `#x` resolve to `/#x`: write `/about/#sources`, and `location.pathname + '?...'` in `history.replaceState`.
 - **"Newest data release" means newest `publishedAt`, not `createdAt`.** GitHub sets a release's `createdAt` to the date of the commit it points at, so two releases on the same `main` commit tie and an older commit sorts first. `deploy.yml`, `weekly-history.yml` and `weekly-data.yml` sort by `publishedAt`; the data site's own deploy (dotdecoded-data) still sorts by `createdAt` when run without a tag (TODO), so pass `-f tag=` when running it by hand.
-- **New Year titles.** Every "(YEAR)" in post titles, h1s, descriptions, Article headlines, og:title and the sitemap lastmod comes from one place: `YEAR = BUILT.slice(0, 4)` in `build-pages.mjs`, where `BUILT` is the data date (`meta.builtAt`). There is no other year in titles (fixed pages and browser `document.title` carry none; the generated footer year uses the same `YEAR`). So titles flip only when data dated in the new year is deployed: `weekly-data.yml` runs on January 1 for that (verified 2026-12-16 with a faked `builtAt` of 2027-01-01: 3,869 pages say "(2027)", none "(2026)", check-pages passes). If the January 1 and 2 runs both fail, titles keep the old year until the next good release: never stamp the year from the clock, the figures are that data's.
-- **Socrata throttling on runners (2026-12-16).** GitHub runners share IPs, so anonymous Socrata calls get 429 and 503 in long runs. The first `weekly-data.yml` dry run (49874850802) aborted at CA after 5 quick retries (4 to 60 s). Since then `scripts/soda-fetch.mjs` (used by `build-data.mjs` and `build-violations.mjs`): retries 429/503, other 5xx, 408, timeouts, network errors and broken JSON up to `SODA_TRIES` (10) with jittered doubling backoff (no token: from about 5 s, each wait capped at `SODA_MAX_WAIT_MS` 300 s; token: from 2 s, 60 s cap), never sooner than `Retry-After` (seconds or date), pauses every concurrent request of the process on a throttle and widens the gap between requests (shrinks back on success), starts requests `SODA_DELAY_MS` apart (500 ms without a token, 0 with), and gives up a request once its waits would pass `SODA_RETRY_BUDGET_MS` (30 min). Any other 4xx fails at once (a bad query never gets retried). Tests: `node scripts/tests/soda-fetch.test.mjs` (local fake server, about 1 s). **The app token is strongly recommended**: anonymous runs are slower and can hit the step limits in `weekly-data.yml` (build-data 180 min, violations 100 min, job 355 of the hard 360) on a bad day; with the token the happy path has no delay. If a run fails on throttling anyway, re-run it later or add the token; do not raise `SODA_TRIES` blindly (the step limits are what keep the publish tail safe).
+- **New Year titles.** Every "(YEAR)" in post titles, h1s, descriptions, Article headlines, og:title and the sitemap lastmod comes from one place: `YEAR = BUILT.slice(0, 4)` in `build-pages.mjs`, where `BUILT` is the data date (`meta.builtAt`). There is no other year in titles (fixed pages and browser `document.title` carry none; the generated footer year uses the same `YEAR`). So titles flip only when data dated in the new year is deployed: `weekly-data.yml` has a New Year window (January 1 00:00 to January 3 00:00 UTC, runs every 20 minutes, 4 parallel fetch jobs; the cycle's anchor and so the data date are on or after 00:00 January 1) for that (verified 2026-12-16 with a faked `builtAt` of 2027-01-01: 3,869 pages say "(2027)", none "(2026)", check-pages passes). If the New Year cycle misses its deadline, the weekly window takes over and titles keep the old year until the next good release: never stamp the year from the clock, the figures are that data's.
+- **Socrata throttling on runners (2026-12-16).** GitHub runners share IPs, so anonymous Socrata calls get 429 and 503 in long runs. The first `weekly-data.yml` dry run (49874850802) aborted at CA after 5 quick retries (4 to 60 s). Since then `scripts/soda-fetch.mjs` (used by `build-data.mjs` and `build-violations.mjs`): retries 429/503, other 5xx, 408, timeouts, network errors and broken JSON up to `SODA_TRIES` (10) with jittered doubling backoff (no token: from about 5 s, each wait capped at `SODA_MAX_WAIT_MS` 300 s; token: from 2 s, 60 s cap), never sooner than `Retry-After` (seconds or date), pauses every concurrent request of the process on a throttle and widens the gap between requests (shrinks back on success), starts requests `SODA_DELAY_MS` apart (500 ms without a token, 0 with), and gives up a request once its waits would pass `SODA_RETRY_BUDGET_MS` (30 min). Any other 4xx fails at once (a bad query never gets retried). Tests: `node scripts/tests/soda-fetch.test.mjs` (local fake server, about 1 s). **The app token is strongly recommended**: anonymous runs are slower and can hit the step limits in `weekly-data.yml` (build-data 180 min, violations 100 min, job 355 of the hard 360) on a bad day; with the token the happy path has no delay. If a run fails on throttling anyway, re-run it later or add the token; do not raise `SODA_TRIES` blindly (the step limits are what keep the publish tail safe). The second dry run (49878427939, with these retries) still gave up at AZ after about 15 minutes of continuous 429/503: that is why the scheduled build became staged ("Staged weekly data"), where a part gives up after 6 minutes of throttling and a later run on a fresh runner retries it.
 - **Socrata paging** without `$order` silently duplicates or drops rows; text-typed numbers need `::number`.
 - **The registry's file name changes on every refresh** (`Location-List-<date>_<time>.xlsx`): never hard-code it; `build-schools.mjs` reads the link from `/Search`. A layout change makes the script fail on purpose.
 - **Dashes in browser-built text** slip past `noDash()` (example: the season labels in `violations-page.js`, fixed 2026-12-16). Grep the JS too. A missing figure reads "n/a" (`core.js` formatters), never a lone dash; `sortable.js` already sorts "n/a" last.

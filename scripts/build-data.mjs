@@ -19,6 +19,24 @@
  *          BUILD_TEST_FAIL_SWAP=n  test only: fail after n folders were swapped (checks the rollback)
  *          CACHE_DIR=/some/dir  keep raw API responses there and reuse them on the
  *                               next run (for development; never point it inside the site)
+ *          BUILD_ANCHOR=<ISO time>  the moment every date of the build comes from (24-month window,
+ *                               mileage cutoff year, "new companies" windows, meta.builtAt). Default: now.
+ *          BUILD_PHASE=global|state|assemble  a staged build (scripts/stage-data.mjs), in resumable parts:
+ *                               global   national averages, OOS orders, dataset dates, licensing reach and
+ *                                        the Motus pull, into <BUILD_PARTS_DIR>/global/
+ *                               state    one part per place in STATES, into <BUILD_PARTS_DIR>/data-<ST>/
+ *                                        (needs the global part there)
+ *                               assemble everything across places (national lists, carrier shards, MC files,
+ *                                        search, meta.json, build.json) from the global part and the
+ *                                        data-<ST> parts of every place in STATES, then the usual swap into data/
+ *                               Unset (default): all three in one process, which is exactly the same code
+ *                               path, so a staged build and a one-shot build of the same responses write the
+ *                               same files. Every part must have the same BUILD_ANCHOR.
+ *          BUILD_FETCH_LOG=file  assemble only: JSON { partId: { start, end } } of the other parts' fetch
+ *                               times (violations, schools), recorded with these in build.json
+ *          TEST_FORCE_NATIONAL=1  test only: national lists from a partial set of places (to compare a
+ *                               staged and a one-shot build of a few places; never for a release: the
+ *                               guard requires all 56 places)
  *
  * Safe rebuilds: everything is written to a temporary folder next to data/. Only when
  * the whole build succeeds are the folders this script owns (OWNED below) and meta.json
@@ -29,7 +47,7 @@
  * any private column (phones, emails, officer names, street addresses, plates,
  * VINs) ever shows up in a response.
  */
-import { mkdir, writeFile, readFile, readdir, rename, rm, appendFile } from 'node:fs/promises';
+import { mkdir, writeFile, readFile, readdir, rename, rm, appendFile, cp, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import path from 'node:path';
@@ -40,7 +58,15 @@ import { createSodaFetch } from './soda-fetch.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.join(ROOT, 'data');
 const OUT_ONLY = process.env.BUILD_OUT_DIR ? path.resolve(process.env.BUILD_OUT_DIR) : '';
-const OUT = OUT_ONLY || path.join(ROOT, `.data-build-${process.pid}`); // swapped into DATA on success
+const FINAL_OUT = OUT_ONLY || path.join(ROOT, `.data-build-${process.pid}`); // swapped into DATA on success
+// Where writeJSON() and the cross-state sink write right now: FINAL_OUT, or a part folder while a
+// place is being built as a part (useOut).
+let OUT = FINAL_OUT;
+const PHASE = (process.env.BUILD_PHASE || '').trim();
+if (!['', 'global', 'state', 'assemble'].includes(PHASE)) throw new Error('BUILD_PHASE must be global, state or assemble');
+// Staged parts live here (stage-data.mjs); a one-shot build keeps its parts in a temp folder beside OUT.
+const PARTS_DIR = PHASE ? path.resolve(process.env.BUILD_PARTS_DIR || '') : `${FINAL_OUT}.parts`;
+if (PHASE && !process.env.BUILD_PARTS_DIR) throw new Error('BUILD_PHASE needs BUILD_PARTS_DIR');
 const OWNED = ['carriers', 'cities', 'rankings', 'states', 'search', 'mc']; // + meta.json
 const CACHE_DIR = process.env.CACHE_DIR || '';
 const MAX_FILES = Number(process.env.MAX_FILES || 18000); // the host allows 20,000 files for the whole site
@@ -383,7 +409,9 @@ function packFirstFit(items, wrap) {
 
 // Cross-state outputs (carrier shards, MC lookups, search) are appended to temporary NDJSON
 // files state by state and turned into their final JSON once at the end (finalize()).
-const TMP = path.join(OUT, '.tmp');
+let TMP = path.join(OUT, '.tmp');
+/** Point writeJSON() and the sink at another folder (a part being built, or the final output). */
+function useOut(dir) { OUT = dir; TMP = path.join(dir, '.tmp'); }
 const sink = {
   buf: new Map(),
   add(rel, value) { let b = this.buf.get(rel); if (!b) this.buf.set(rel, (b = [])); b.push(JSON.stringify(value)); },
@@ -617,7 +645,11 @@ async function swapIn() {
 // ---------------------------------------------------------------- time window
 
 // 24 full calendar months ending last month. Recent = last 12, prior = the 12 before.
-const now = new Date();
+// `now` is the build's anchor: process start, or BUILD_ANCHOR for a staged build whose parts are fetched
+// hours apart (they must share one window). Every date the build writes comes from it, meta.builtAt
+// included, so the data date is never later than the moment the first part started fetching.
+const now = process.env.BUILD_ANCHOR ? new Date(process.env.BUILD_ANCHOR) : new Date();
+if (!Number.isFinite(+now)) throw new Error(`BUILD_ANCHOR is not a date: ${process.env.BUILD_ANCHOR}`);
 const curMonthIdx = now.getUTCFullYear() * 12 + now.getUTCMonth();
 const startIdx = curMonthIdx - 24;
 const monthStart = (idx) => new Date(Date.UTC(Math.floor(idx / 12), idx % 12, 1));
@@ -1292,10 +1324,41 @@ async function finalize(layoutMeta, patches) {
   return { ...carriers, mc, search };
 }
 
-async function main() {
-  const t0 = Date.now();
-  log(`Building ${STATES.join(', ')} | layout ${LAYOUT} | window ${WINDOW.start}–${WINDOW.end}${APP_TOKEN ? '' : ' | no app token'}`);
+// ---------------------------------------------------------------- parts (one-shot and staged builds)
+// A build is three steps: the global part (fetched once for every place), one part per place, and the
+// assembly of everything that spans places. A one-shot build runs them in one process through the same
+// part folders, so a staged build (parts fetched in separate runs, scripts/stage-data.mjs) and a one-shot
+// build of the same responses write the same files.
 
+const partDir = (id) => path.join(PARTS_DIR, id);
+const ZERO_SCRUB = () => ({ n: 0, handles: 0, digits: 0, short: 0, samples: [] });
+const newLayoutMeta = () => {
+  const cargo = CARGO.map(({ slug, label, fields, hazmat }) => ({ slug, label, fields, hazmat: !!hazmat }));
+  return LAYOUT === 2 ? { layout: 2, carrierShards: CARRIER_SHARDS, cargo } : { cargo };
+};
+let partTmp = ''; // the part folder being written, removed if the build fails
+
+/** Write a part into <dir>.tmp-<pid>, then rename it: a part folder that exists is complete. */
+async function writePart(id, fill) {
+  const dir = partDir(id);
+  partTmp = `${dir}.tmp-${process.pid}`;
+  await rm(partTmp, { recursive: true, force: true });
+  await mkdir(partTmp, { recursive: true });
+  await fill(partTmp);
+  await rm(dir, { recursive: true, force: true });
+  await rename(partTmp, dir);
+  partTmp = '';
+}
+
+/** Every part must come from the same anchor (and so the same window), or the assembly refuses it. */
+function checkAnchor(id, part) {
+  if (part.anchor !== now.toISOString()) throw new Error(`${id}: part was built for BUILD_ANCHOR ${part.anchor}, this build is ${now.toISOString()}; rebuild it or use its anchor`);
+  if (JSON.stringify(part.window) !== JSON.stringify(WINDOW)) throw new Error(`${id}: part is for another 24-month window`);
+}
+
+/** Global part: national averages, OOS orders, dataset dates, licensing reach and the Motus pull. */
+async function fetchGlobal() {
+  const start = new Date().toISOString();
   const [national, oosRows, updated, lic] = await Promise.all([
     nationalAverages(),
     soda(DATASETS.oosOrders.id, { $select: 'dot_number,oos_date,oos_reason', $where: 'rescind_date IS NULL' }, 'OOS orders'),
@@ -1311,39 +1374,138 @@ async function main() {
     if (!prev || date > prev.date) oos.set(dot, { date, reason: clean(r.oos_reason) });
   }
   log(`Licensing file: highest USDOT ${lic.maxDot ?? 'unknown'}${lic.outliers ? ` (${lic.outliers} isolated outlier(s) skipped)` : ''}`);
-
   // Motus rows for every USDOT number past the licensing file, in one bulk pull.
+  const motus = lic.maxDot
+    ? await soda(DATASETS.motus.id, { $select: MOTUS_SELECT.join(','), $where: `usdot_number::number > ${lic.maxDot}` }, 'Motus (past the licensing file)')
+    : [];
+  const fetch = { start, end: new Date().toISOString() };
+  await writePart('global', (dir) => writeFile(path.join(dir, 'global.json'),
+    JSON.stringify({ v: 1, anchor: now.toISOString(), window: WINDOW, fetch, national, updated, lic, oos: [...oos], motus })));
+  log(`Global part: ${oos.size.toLocaleString()} OOS orders, ${motus.length.toLocaleString()} Motus rows`);
+}
+
+async function loadGlobal() {
+  const g = JSON.parse(await readFile(path.join(partDir('global'), 'global.json'), 'utf8'));
+  checkAnchor('global', g);
   const motusByDot = new Map();
-  if (lic.maxDot) {
-    const rows = await soda(DATASETS.motus.id, { $select: MOTUS_SELECT.join(','), $where: `usdot_number::number > ${lic.maxDot}` }, 'Motus (past the licensing file)');
-    for (const r of rows) { const d = num(r.usdot_number); if (!motusByDot.has(d)) motusByDot.set(d, []); motusByDot.get(d).push(r); }
+  for (const r of g.motus) { const d = num(r.usdot_number); if (!motusByDot.has(d)) motusByDot.set(d, []); motusByDot.get(d).push(r); }
+  return { ...g, oos: new Map(g.oos), motusByDot };
+}
+
+/**
+ * One place as a part: its own files (cities/<ST>/, rankings/<ST>/, states/<ST>*.json), its lines of the
+ * cross-state spool (.tmp/), its national-list candidates (pool.ndjson, after its state ranks are set)
+ * and part.json (summary, search head, scrub counts, fetch times).
+ */
+async function buildStatePart(st, g) {
+  const start = new Date().toISOString();
+  await writePart(`data-${st}`, async (dir) => {
+    useOut(dir);
+    try {
+      Object.assign(scrubbed, ZERO_SCRUB());
+      writers.search.top = [];
+      const ctx = { layoutMeta: newLayoutMeta(), maxDot: g.lic.maxDot, motusByDot: g.motusByDot, nationalPool: [], nationalStats: { sized: 0 } };
+      const result = await buildState(st, g.national, g.oos, ctx);
+      const top = writers.search.top;
+      top.sort((a, b) => b[5] - a[5] || a[0] - b[0]);
+      top.length = Math.min(top.length, SEARCH_TOP);
+      await writeFile(path.join(dir, 'pool.ndjson'), ctx.nationalPool.map((c) => `${JSON.stringify(c)}\n`).join(''));
+      await writeFile(path.join(dir, 'part.json'), JSON.stringify({
+        v: 1, st, anchor: now.toISOString(), window: WINDOW, fetch: { start, end: new Date().toISOString() },
+        result, sized: ctx.nationalStats.sized, scrubbed: { ...scrubbed }, searchTop: top,
+      }));
+    } finally {
+      useOut(FINAL_OUT);
+    }
+  });
+}
+
+/** Move (one-shot) or copy (staged: the downloaded parts stay usable) a part's files into OUT. */
+async function mergePart(dir, move) {
+  for (const top of await readdir(dir, { withFileTypes: true })) {
+    if (!top.isDirectory() || top.name === '.tmp') continue;
+    await mkdir(path.join(OUT, top.name), { recursive: true });
+    for (const e of await readdir(path.join(dir, top.name))) {
+      const from = path.join(dir, top.name, e), to = path.join(OUT, top.name, e);
+      if (await stat(to).then(() => true, () => false)) throw new Error(`Two parts write ${top.name}/${e}`);
+      if (move) await rename(from, to); else await cp(from, to, { recursive: true });
+    }
   }
+  // Spool lines are appended place by place, in STATES order, exactly as a one-shot build appends them.
+  for (const folder of await readdir(path.join(dir, '.tmp')).catch(() => [])) {
+    await mkdir(path.join(TMP, folder), { recursive: true });
+    for (const f of await readdir(path.join(dir, '.tmp', folder))) {
+      await appendFile(path.join(TMP, folder, f), await readFile(path.join(dir, '.tmp', folder, f)));
+    }
+  }
+}
+
+async function main() {
+  const t0 = Date.now();
+  log(`Building ${STATES.join(', ')} | layout ${LAYOUT} | window ${WINDOW.start}–${WINDOW.end} | anchor ${now.toISOString()}${PHASE ? ` | phase ${PHASE}, parts in ${PARTS_DIR}` : ''}${APP_TOKEN ? '' : ' | no app token'}`);
+
+  if (PHASE === 'global') { await fetchGlobal(); return; }
+  if (PHASE === 'state') {
+    const g = await loadGlobal();
+    for (const st of STATES) await buildStatePart(st, g);
+    return;
+  }
+  if (!PHASE) {
+    await rm(PARTS_DIR, { recursive: true, force: true });
+    await fetchGlobal();
+    const g = await loadGlobal();
+    for (const st of STATES) await buildStatePart(st, g);
+  }
+  const g = await loadGlobal();
+  const { national, lic } = g;
+  const updated = g.updated;
 
   // Build into a fresh temporary directory; data/ is only touched by swapIn() at the end.
+  useOut(FINAL_OUT);
   await rm(OUT, { recursive: true, force: true });
   await mkdir(OUT, { recursive: true });
 
-  const cargoMeta = CARGO.map(({ slug, label, fields, hazmat }) => ({ slug, label, fields, hazmat: !!hazmat }));
-  const layoutMeta = LAYOUT === 2 ? { layout: 2, carrierShards: CARRIER_SHARDS, cargo: cargoMeta } : { cargo: cargoMeta };
+  const layoutMeta = newLayoutMeta();
+  const cargoMeta = layoutMeta.cargo;
   // National lists only when every state is in the build: a partial set must not be called "the US".
-  const nationalLists = LAYOUT === 2 && US_CODES.every((c) => STATES.includes(c));
-  const ctx = {
-    layoutMeta, maxDot: lic.maxDot, motusByDot,
-    nationalPool: nationalLists ? [] : null, nationalStats: { sized: 0 },
-  };
+  const nationalLists = LAYOUT === 2 && (process.env.TEST_FORCE_NATIONAL === '1' || US_CODES.every((c) => STATES.includes(c)));
 
-  const states = [];
-  for (const st of STATES) states.push(await buildState(st, national, oos, ctx));
+  const states = [], pool = [], fetchTimes = { global: g.fetch };
+  let sized = 0;
+  Object.assign(scrubbed, ZERO_SCRUB());
+  writers.search.top = [];
+  for (const st of STATES) {
+    const dir = partDir(`data-${st}`);
+    const part = JSON.parse(await readFile(path.join(dir, 'part.json'), 'utf8').catch(() => { throw new Error(`data-${st}: part missing in ${PARTS_DIR}`); }));
+    checkAnchor(`data-${st}`, part);
+    if (part.st !== st) throw new Error(`data-${st}: part is for ${part.st}`);
+    if (nationalLists) {
+      for (const line of (await readFile(path.join(dir, 'pool.ndjson'), 'utf8')).split('\n')) if (line) pool.push(JSON.parse(line));
+    }
+    await mergePart(dir, !PHASE);
+    states.push(part.result);
+    sized += part.sized;
+    for (const k of ['n', 'handles', 'digits', 'short']) scrubbed[k] += part.scrubbed[k];
+    for (const x of part.scrubbed.samples) if (scrubbed.samples.length < 400) scrubbed.samples.push(x);
+    for (const r of part.searchTop) writers.search.top.push(r);
+    fetchTimes[`data-${st}`] = part.fetch;
+  }
+  if (process.env.BUILD_FETCH_LOG) Object.assign(fetchTimes, JSON.parse(await readFile(process.env.BUILD_FETCH_LOG, 'utf8')));
+  const times = Object.values(fetchTimes);
+  // When the data was actually fetched (first part started, last part finished). builtAt stays the anchor,
+  // which is never later than the first fetch.
+  const fetched = { from: times.map((x) => x.start).sort()[0], to: times.map((x) => x.end).sort().pop() };
+  if (fetched.from < now.toISOString()) throw new Error(`A part started fetching (${fetched.from}) before the anchor ${now.toISOString()}`);
 
   // National lists (same rules and minimums as the states).
   const patches = new Map();
   let nationalIndex = null;
   if (nationalLists) {
-    log(`National lists from ${ctx.nationalPool.length.toLocaleString()} candidates`);
-    const before = new Map(ctx.nationalPool.map((c) => [c, (c.rank || []).length]));
-    const { index, files } = buildRankings('US', ctx.nationalPool, { national: true, biggestPool: ctx.nationalPool, biggestCount: ctx.nationalStats.sized });
+    log(`National lists from ${pool.length.toLocaleString()} candidates`);
+    const before = new Map(pool.map((c) => [c, (c.rank || []).length]));
+    const { index, files } = buildRankings('US', pool, { national: true, biggestPool: pool, biggestCount: sized });
     await Promise.all((LAYOUT === 2 ? packRankings('US', index, files) : files).map(([rel, json]) => writeJSON(rel, json)));
-    for (const c of ctx.nationalPool) if ((c.rank || []).length > before.get(c)) patches.set(c.dot, c);
+    for (const c of pool) if ((c.rank || []).length > before.get(c)) patches.set(c.dot, c);
     nationalIndex = index;
     await writeJSON('states/US.json', { st: 'US', name: 'United States', national: true, states: STATES, rankings: index });
   }
@@ -1358,7 +1520,8 @@ async function main() {
   const cov = states.map((x) => x.authCoverage).filter(Boolean);
   const through = cov.map((x) => x.throughAdded).filter(Boolean).sort().pop() || null;
   await writeJSON('meta.json', {
-    builtAt: new Date().toISOString(),
+    builtAt: now.toISOString(),
+    fetched,
     window: WINDOW,
     national,
     states: statesMeta,
@@ -1386,7 +1549,7 @@ async function main() {
   // build.json: what the build and the tests need but no page loads on first view. It grows with
   // every state (Motus rows, authUnknown counts), so it stays out of meta.json, which every page loads.
   await writeJSON('build.json', {
-    builtAt: new Date().toISOString(),
+    builtAt: now.toISOString(),
     ...(LAYOUT === 2 ? {
       maxFileGzKb: MAX_FILE_GZ / 1024,
       maxFileGzKbByFolder: Object.fromEntries(Object.entries(FOLDER_CAP_GZ).map(([k, v]) => [k, v / 1024])),
@@ -1406,18 +1569,27 @@ async function main() {
       },
     },
     build: { seconds: Math.round((Date.now() - t0) / 1000), perState: Object.fromEntries(states.map((x) => [x.st, x.seconds])) },
+    // When each part was fetched (a staged build spreads them over hours; meta.json has the overall span).
+    fetch: fetchTimes,
   });
   const files = await countFiles(OUT);
   if (files > MAX_FILES) throw new Error(`Build wrote ${files} files, over the ${MAX_FILES} budget. Nothing was published.`);
-  if (OUT_ONLY) { log(`BUILD_OUT_DIR: ${files.toLocaleString()} files left in ${OUT_ONLY}; data/ not touched (${Math.round((Date.now() - t0) / 1000)}s)`); return; }
+  if (OUT_ONLY) {
+    if (!PHASE) await rm(PARTS_DIR, { recursive: true, force: true });
+    log(`BUILD_OUT_DIR: ${files.toLocaleString()} files left in ${OUT_ONLY}; data/ not touched (${Math.round((Date.now() - t0) / 1000)}s)`);
+    return;
+  }
   await swapIn();
   await rm(OUT, { recursive: true, force: true });
+  if (!PHASE) await rm(PARTS_DIR, { recursive: true, force: true });
   log(`Done in ${Math.round((Date.now() - t0) / 1000)}s: ${files.toLocaleString()} files swapped into data/ (${OWNED.join(', ')}, meta.json, build.json)`);
 }
 
 main().catch(async (err) => {
   console.error(err);
-  await rm(OUT, { recursive: true, force: true }).catch(() => {});
+  if (partTmp) await rm(partTmp, { recursive: true, force: true }).catch(() => {});
+  if (PHASE !== 'global' && PHASE !== 'state') await rm(FINAL_OUT, { recursive: true, force: true }).catch(() => {});
+  if (!PHASE) await rm(PARTS_DIR, { recursive: true, force: true }).catch(() => {});
   console.error('Build failed: data/ was left as it was.');
   process.exit(1);
 });
