@@ -19,6 +19,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 - [x] (2026-12-15) `check-pages.mjs` in the deploy (titles, canonicals, schema, FAQ, dashes, links, sitemap)
 - [x] (2026-12-15) Acceptance budgets +2 KB for the footer (d2727d0)
 - [x] (2026-12-15) Tag Manager container sends page views to GA4 `G-47HTMM9Q9L`
+- [x] (2026-12-16) #13 CDL school finder (branch `cdl-schools`): `scripts/build-schools.mjs` reads FMCSA's Training Provider Registry download into `data/schools/`; `/us/cdl-schools/`, 49 state posts and 22 city posts (10+ public locations; 7 places and 2,663 small cities cut or folded), sortable tables, advice, FAQ, Article / ItemList / FAQPage schema, links from state and city hubs, home and `/states/`, `/about/#schools`
 
 ## In progress (branches; coordinator merges)
 - [x] (2026-12-15) Data site `dotdecoded-data` at `data.dotdecoded.com`: data served cross-origin (ACAO *), main site artifact 127 MB without `data/`.
@@ -36,13 +37,15 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 - [ ] January 2027 year lists ("Safest trucking fleets in <state> 2027"). Next: title variant in build-pages for January.
 - [ ] Analytics events for list pages (city, ranking, state, new)
 - [ ] Lighter city and ranking first view (first 25 rows under 20 KB; parked code "parked-firstview")
+- [ ] CDL schools go live: run `node scripts/build-schools.mjs data` before packing the next data release (and in the weekly data workflow once it exists), then `build-pages.mjs <site> --record` and commit `scripts/published.json` for the 72 new paths
+- [ ] CDL schools follow-ups: re-check the ELDT facts on the pages yearly; consider a link to each school's own website (in the registry file, left out for now); "schools near me" in the Near me pop-up
 - [ ] Prune old backups in `dotdecoded-cache/backups`
 - [ ] Not tested yet: Safari, Firefox, real phones, real printers, screen readers
 - [ ] Not verified: plain-English violation lines vs rule text; deadline, UCR, IFTA and IRS source text
 - [x] (2026-12-16) `violations-page.js` wrote the season labels "Dec to Feb" and "Jun to Aug" with an en dash (U+2013) in visible text: now "to". Same sweep: the "n/a" placeholder replaces the lone en dash for missing figures (`core.js` `int`/`pct`/`compact`/`date`, company view, check, compare, lookup), date ranges in `new.js`/`lists.js`/deadlines, fleet-size band labels (`build-data.mjs`, and `state.js` cleans old data), glossary "0-9"
 
 ## Features still to build (see ROADMAP for status and warnings)
-- Tier 1: [ ] #13 CDL school finder · [ ] #9 Lease-on lists · [ ] #6 city x cargo posts
+- Tier 1: [x] (2026-12-16) #13 CDL school finder · [ ] #9 Lease-on lists · [ ] #6 city x cargo posts
 - Tier 2: [ ] #14 crash pages by state and county · [ ] #15 mover pages · [ ] #16 broker check · [ ] #17 self-check tips · [ ] #18 insurance history · [ ] #21 revoked this week · [ ] #22 rookie-friendly · [ ] #24 Spanish
 - Tier 3: [ ] #25 best and worst states post · [ ] #26 toughest inspection states · [ ] #29 monthly state report · [ ] #30 hotspot map · [ ] #31 crash conditions · [ ] #32 blitz calendar · [ ] #33 fleet age · [ ] #34 ELD checker · [ ] #35 cross-border
 - Tier 4 (history saved weekly since 2026-W51; needs weeks to months of it): [ ] #36 growth · [ ] #37 drops · [ ] #38 survival · [ ] #39 chameleon (needs addresses, not in the snapshot) · [ ] #40 DOT physical finder
@@ -51,7 +54,8 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 - [ ] **Hosting before any money**: GitHub Pages terms do not allow running an online business; the book recommends Cloudflare Pages before ads, job listings, featured spots or lawyer ads.
 - [ ] Single-company pages: stay on hold (current rule) or reopen for big fleets
 - [ ] Badge rule (10+ trucks, 20+ driver and vehicle inspections, both OOS rates at or below national, no OOS order, not Unsatisfactory)
-- [ ] Sole proprietors' legal names are personal names: keep as FMCSA publishes them?
+- [ ] Sole proprietors' legal names are personal names: keep as FMCSA publishes them? (Also CDL school names: a one-person school can be a person's name; "X DBA Y" already keeps only Y.)
+- [ ] CDL schools: link each school's own website (the registry lists it), or keep sending readers to the registry search only (current)
 - [ ] Google tag weight (186 KB gz first visit) vs a lighter option
 - [ ] Company view about 70 to 73 KB vs 65 KB budget: smaller carrier files (15 KB cap, about 2,400 more files) or accept
 - [ ] Search range files 35 KB vs 16 KB (about 2,000 more files, lighter typing)

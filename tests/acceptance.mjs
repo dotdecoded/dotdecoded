@@ -485,6 +485,11 @@ async function pageList(samples, browser) {
     add('ranking', `rankings/?st=${st}&r=no-such-list`, { notFound: true, label: 'not found' });
     add('check', `check/?q=USDOT%20${NO_DOT}`, { notFound: true, label: 'not in data' });
   }
+  // CDL school posts (pre-rendered, only when the build had data/schools/): the national hub and each tested state's post.
+  for (const url of ['us/cdl-schools/', ...Object.keys(samples.states).map((st) => `state/${st.toLowerCase()}/cdl-schools/`)]) {
+    const ok = await fetch(BASE + url, { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
+    if (ok) add('schools', url, { data: true, label: url.split('/')[1] });
+  }
   add('state', 'state/?st=ZZ', { notFound: true, label: 'unknown state' });
   add('compare', 'compare/', { label: 'empty' });
   add('check', 'check/', { label: 'empty' });
