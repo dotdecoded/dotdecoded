@@ -40,8 +40,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(gh release list --limit 50 --json tagName,isDraft,createdAt \
-                --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("data-"))] | sort_by(.createdAt) | last | .tagName')
+          tag=$(gh release list --limit 50 --json tagName,isDraft,publishedAt \
+                --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("data-"))] | sort_by(.publishedAt) | last | .tagName')
           if [ -z "$tag" ]; then echo "No data-* release found"; exit 1; fi
           echo "Using data release $tag"
           gh release download "$tag" --pattern 'data.tar.gz' --dir /tmp

@@ -9,8 +9,9 @@
 #   3. When a new week was saved: runs deploy.yml, which checks the data site serves the same release first
 #      (data site first, then this site; see deploy.yml and CLAUDE.md "Build pipeline and deploy").
 #
-# GAP (TODO.md): this workflow does NOT pull fresh FMCSA data yet. Until a weekly data rebuild publishes a new
-# data-* release every week, a scheduled run with no new release changes nothing and saves no new week.
+# Fresh data comes from weekly-data.yml (Mondays and January 1), which publishes the data-* release and then
+# dispatches this workflow with that tag and deploy=false (it deploys the sites itself). The Tuesday schedule is
+# the safety net: when the week is already saved it commits nothing and deploys nothing.
 name: Weekly history
 
 on:
@@ -55,8 +56,8 @@ jobs:
         run: |
           tag="$WANT"
           if [ -z "$tag" ]; then
-            tag=$(gh release list --limit 50 --json tagName,isDraft,createdAt \
-                  --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("data-"))] | sort_by(.createdAt) | last | .tagName')
+            tag=$(gh release list --limit 50 --json tagName,isDraft,publishedAt \
+                  --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("data-"))] | sort_by(.publishedAt) | last | .tagName')
           fi
           case "$tag" in data-*) ;; *) echo "::error::No data-* release ('$tag')"; exit 1;; esac
           mkdir -p "$RUNNER_TEMP/rel"

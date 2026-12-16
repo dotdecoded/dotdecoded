@@ -7,8 +7,8 @@ history/*
 snapshots/
 *.json.gz
 
-# Old weekly workflow commits data/ and history/ into the repo; kept out until it is replaced
-# by a build-and-deploy workflow that publishes data straight to the host.
+# Retired 2026-12-16: the old weekly workflow committed data/ and history/ into the repo. Replaced by
+# weekly-data.yml (data as a GitHub Release). Still ignored so a leftover local copy is never committed.
 .github/workflows/build-data.yml
 
 # Screenshots and local leftovers

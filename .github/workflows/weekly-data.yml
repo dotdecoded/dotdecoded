@@ -1,0 +1,220 @@
+# Weekly data: rebuilds the FMCSA data for all 56 places, publishes it as a new data-YYYYMMDD-all56 release,
+# then deploys the data site and this site, and saves the week's history. Replaces the old build-data.yml
+# (which committed data into git: never again). See CLAUDE.md "Build pipeline and deploy".
+#
+# When:
+#   - Mondays 08:00 UTC (FMCSA refreshes its files over the weekend; Tuesday's weekly-history.yml is the safety net).
+#   - January 1, 06:00 UTC: fresh data dated in the new year, so every "(YEAR)" title, h1, description,
+#     JSON-LD headline, og:title and sitemap lastmod flips to the new year that day (build-pages.mjs takes YEAR
+#     from the data date, meta.builtAt). January 2 is a retry that runs only if no release of the new year exists.
+#   - By hand: Actions -> Weekly data -> Run workflow (inputs below).
+#
+# Steps (one job; data/ lives only on the runner, never committed):
+#   1. build-data.mjs (STATES=ALL) and build-violations.mjs, with SODA_APP_TOKEN when set (slower without).
+#   2. Guard, before anything is published: check-data-release.mjs (all 56 places, no empty or broken file,
+#      carrier and inspection counts vs the previous release, under 1 GB), datalayout test, and a full page
+#      build + check-pages.mjs on the new data exactly like deploy.yml. Any failure: nothing is published.
+#   3. tar -czf data.tar.gz data (same layout as the earlier releases: one top folder data/), uploaded to a DRAFT
+#      release, size checked, then published and marked Latest. Drafts are invisible to every reader.
+#   4. weekly-history.yml is dispatched with the new tag (deploy=false): history/<week>.json + snap-<week>.
+#   5. Data site first: repository_dispatch "data-release" to dotdecoded/dotdecoded-data (needs the secret
+#      DATA_DISPATCH_TOKEN), wait until its release.txt names the new tag. Then deploy.yml for this site.
+#   6. Prune: keep the newest KEEP_DATA_RELEASES data-* releases (never snap-*, never the one the data site serves).
+name: Weekly data
+
+on:
+  schedule:
+    - cron: '0 8 * * 1' # Mondays 08:00 UTC
+    - cron: '0 6 1 1 *' # January 1: titles say the new year from New Year's Day
+    - cron: '0 6 2 1 *' # January 2: retry, skipped when a release of the new year already exists
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Skip the comparison with the previous release (structural checks still run)'
+        type: boolean
+        default: false
+      publish:
+        description: 'Publish the release (off = build and check only)'
+        type: boolean
+        default: true
+      deploy:
+        description: 'Deploy the data site and this site, and save history, after publishing'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write   # create the data-* release, delete old ones
+  actions: write    # start weekly-history.yml and deploy.yml (GITHUB_TOKEN events do not start workflows otherwise)
+
+concurrency:
+  group: weekly-data
+  cancel-in-progress: false
+
+env:
+  KEEP_DATA_RELEASES: 4
+  DATA_REPO: dotdecoded/dotdecoded-data
+
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340   # the hard runner limit is 360; a full build without a token is the slow case
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Plan (skip a scheduled run whose data already exists)
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          newest() { gh release list --limit 100 --json tagName,isDraft,publishedAt \
+            --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("data-"))] | sort_by(.publishedAt) | last | .tagName // ""'; }
+          prev=$(newest)
+          echo "Newest data release: ${prev:-none}"
+          echo "prev=$prev" >> "$GITHUB_OUTPUT"
+          skip=false
+          if [ "${{ github.event_name }}" = schedule ]; then
+            today=$(date -u +%Y%m%d)
+            # Same-day duplicate (January 1 on a Monday), or the January 2 retry after a good January 1.
+            case "$prev" in "data-$today-"*) skip=true;; esac
+            if [ "$(date -u +%m%d)" = 0102 ]; then case "$prev" in "data-$(date -u +%Y)"*) skip=true;; esac; fi
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+          echo "Skip: $skip"; df -h . | tail -1
+
+      - name: Build data (all 56 places)
+        if: steps.plan.outputs.skip != 'true'
+        env:
+          STATES: ALL
+          NODE_OPTIONS: --max-old-space-size=6144   # the runner has 16 GB; all 56 places in one process
+          SODA_APP_TOKEN: ${{ secrets.SODA_APP_TOKEN }}
+        run: |
+          [ -n "$SODA_APP_TOKEN" ] || echo "::warning::No SODA_APP_TOKEN secret: Socrata throttles anonymous calls, the build is slower (it still works)."
+          node scripts/build-data.mjs
+
+      - name: Build violations (all 56 places, full refetch)
+        if: steps.plan.outputs.skip != 'true'
+        env:
+          SODA_APP_TOKEN: ${{ secrets.SODA_APP_TOKEN }}
+        # STATES defaults to the places in data/meta.json (all 56); parts live in the temp folder and are dropped.
+        run: node --max-old-space-size=1024 scripts/build-violations.mjs
+
+      - name: Previous release's meta.json (for the guard)
+        if: steps.plan.outputs.skip != 'true' && steps.plan.outputs.prev != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREV: ${{ steps.plan.outputs.prev }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/prev"
+          gh release download "$PREV" --pattern 'data.tar.gz' --dir "$RUNNER_TEMP/prev"
+          tar -xzf "$RUNNER_TEMP/prev/data.tar.gz" -C "$RUNNER_TEMP/prev" data/meta.json
+          rm "$RUNNER_TEMP/prev/data.tar.gz"
+          echo "PREV_META=$RUNNER_TEMP/prev/data/meta.json" >> "$GITHUB_ENV"
+
+      - name: Guard (nothing is published if this fails)
+        if: steps.plan.outputs.skip != 'true'
+        env:
+          FORCE: ${{ inputs.force }}
+        run: |
+          extra=()
+          if [ -n "${PREV_META:-}" ] && [ "$FORCE" != true ]; then extra=(--prev "$PREV_META"); else echo "::warning::No comparison with the previous release"; fi
+          node scripts/check-data-release.mjs data "${extra[@]}" --report "$RUNNER_TEMP/check.json"
+          node scripts/tests/datalayout.test.mjs data
+          # The pages must build and pass check-pages on this data, exactly as deploy.yml will build them.
+          site="$RUNNER_TEMP/site"; mkdir -p "$site"; ln -s "$PWD/data" "$site/data"
+          node scripts/build-fixed.mjs "$site"
+          node scripts/build-pages.mjs "$site" https://dotdecoded.com
+          node scripts/build-sitemaps.mjs "$site" https://dotdecoded.com
+          node scripts/check-pages.mjs "$site" https://dotdecoded.com
+          rm -rf "$site"
+
+      - name: Pack data.tar.gz and name the release
+        if: steps.plan.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          day=$(node -p "require('./data/meta.json').builtAt.slice(0, 10)")
+          base="data-${day//-/}-all56"; tag="$base"; n=1
+          # A second run on the same data date gets -2, -3 (an existing release is never overwritten).
+          while gh release view "$tag" >/dev/null 2>&1 || git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; do n=$((n + 1)); tag="$base-$n"; done
+          tar -czf "$RUNNER_TEMP/data.tar.gz" data
+          # Same layout as every earlier release: one top folder data/ with meta.json in it.
+          [ "$(tar -tzf "$RUNNER_TEMP/data.tar.gz" | cut -d/ -f1 | sort -u)" = data ] || { echo "::error::Unexpected top folder in data.tar.gz"; exit 1; }
+          tar -tzf "$RUNNER_TEMP/data.tar.gz" | grep -qx 'data/meta.json'
+          rm -rf data   # free the runner disk; everything below reads the tar or the release
+          ls -l "$RUNNER_TEMP/data.tar.gz"
+          { echo "TAG=$tag"; echo "DAY=$day"; } >> "$GITHUB_ENV"
+          echo "Release tag: $tag"
+
+      - name: Publish the release (draft first, then Latest)
+        if: steps.plan.outputs.skip != 'true' && (github.event_name == 'schedule' || inputs.publish)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # "Dec 2024 to Nov 2026", as in the notes of the earlier releases.
+          win=$(node -p "const [a,b]=require('$RUNNER_TEMP/check.json').summary.window.split('-'); const f=(s)=>new Date(Date.UTC(+s.slice(0,4),+s.slice(4,6)-1,1)).toLocaleString('en-US',{month:'short',year:'numeric',timeZone:'UTC'}); f(a)+' to '+f(b)")
+          us=$(node -p "require('$RUNNER_TEMP/check.json').summary.usCarriers")
+          gh release create "$TAG" "$RUNNER_TEMP/data.tar.gz" --draft --target "$GITHUB_SHA" \
+            --title "Data $DAY (all 56 places)" \
+            --notes "All 50 states, DC and 5 U.S. territories; national rankings and US violations view. Window ${win}. ${us} carriers in meta.states. Built by weekly-data.yml run ${{ github.run_id }}."
+          want=$(stat -c %s "$RUNNER_TEMP/data.tar.gz")
+          got=$(gh release view "$TAG" --json assets --jq '.assets[] | select(.name == "data.tar.gz") | .size')
+          if [ "$got" != "$want" ]; then
+            echo "::error::Uploaded data.tar.gz is $got bytes, expected $want: deleting the draft"
+            gh release delete "$TAG" --yes --cleanup-tag; exit 1
+          fi
+          gh release edit "$TAG" --draft=false --latest
+          echo "PUBLISHED=true" >> "$GITHUB_ENV"
+          echo "Published $TAG ($want bytes) as Latest"
+
+      - name: Save this week's history (weekly-history.yml)
+        if: env.PUBLISHED == 'true' && (github.event_name == 'schedule' || inputs.deploy)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # deploy=false: the site deploy below runs once, after the data site; history never changes the
+        # pages built from this release (build-pages only reads weeks older than the data date).
+        run: gh workflow run weekly-history.yml --ref main -f tag="$TAG" -f deploy=false
+
+      - name: Deploy the data site (dotdecoded-data) and wait for it
+        if: env.PUBLISHED == 'true' && (github.event_name == 'schedule' || inputs.deploy)
+        env:
+          DISPATCH_TOKEN: ${{ secrets.DATA_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$DISPATCH_TOKEN" ]; then
+            echo "::error::Release $TAG is published, but the data site was NOT deployed: the secret DATA_DISPATCH_TOKEN is not set. Owner: add it (fine-grained PAT, repo $DATA_REPO, Contents read and write) in Settings -> Secrets -> Actions. Until then run: gh workflow run deploy.yml -R $DATA_REPO -f tag=$TAG, wait for it, then gh workflow run deploy.yml -R ${{ github.repository }}"
+            exit 1
+          fi
+          base=$(sed -n "s/^export const DATA_BASE = '\([^']*\)'.*/\1/p" assets/js/core.js)
+          [ -n "$base" ] || { echo "::error::DATA_BASE not found in assets/js/core.js"; exit 1; }
+          live() { curl -fsS --max-time 20 "${base}release.txt?t=$(date +%s)" 2>/dev/null | tr -d '[:space:]'; }
+          curl -fsS -X POST -H "Authorization: Bearer $DISPATCH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$DATA_REPO/dispatches" \
+            -d "{\"event_type\":\"data-release\",\"client_payload\":{\"tag\":\"$TAG\"}}"
+          for i in $(seq 1 60); do sleep 30; now=$(live || true); echo "data site: '$now'"; [ "$now" = "$TAG" ] && exit 0; done
+          echo "::error::The data site did not reach $TAG within 30 minutes; this site was not deployed"; exit 1
+
+      - name: Deploy this site (deploy.yml)
+        if: env.PUBLISHED == 'true' && (github.event_name == 'schedule' || inputs.deploy)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy.yml --ref main
+
+      - name: Prune old data releases (keep the newest few; never snap-*)
+        if: env.PUBLISHED == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=$(sed -n "s/^export const DATA_BASE = '\([^']*\)'.*/\1/p" assets/js/core.js)
+          serving=$(curl -fsS --max-time 20 "${base}release.txt?t=$(date +%s)" 2>/dev/null | tr -d '[:space:]' || true)
+          old=$(gh release list --limit 100 --json tagName,isDraft,publishedAt \
+                --jq "[.[] | select(.isDraft | not) | select(.tagName | startswith(\"data-\"))] | sort_by(.publishedAt) | reverse | .[$KEEP_DATA_RELEASES:] | .[].tagName")
+          for t in $old; do
+            case "$t" in data-*) ;; *) continue;; esac
+            if [ "$t" = "$TAG" ] || [ "$t" = "$serving" ]; then echo "keep $t (new or served by the data site)"; continue; fi
+            echo "delete $t"; gh release delete "$t" --yes --cleanup-tag
+          done
