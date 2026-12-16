@@ -18,6 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { pathToFileURL } from 'node:url';
+import { brokerFacts } from '../assets/js/broker.js'; // broker check samples: the page's own rule
 
 // ------------------------------------------------------------------ options
 
@@ -49,10 +50,10 @@ async function findDataBase() {
 }
 
 // Budgets, gzip level 6. Raised 2 KB on 2026-12-15 for the shared static footer (owner decision). (ii) Total first-visit bytes per page (HTML + CSS + JS + data), by page type:
-const BUDGET = { company: 67, check: 47, compare: 77, city: 62, cargo: 77, ranking: 57, rankings: 48, state: 42.5, home: 37, search: 72, autocomplete: 77, new: 57, violations: 52 };
+const BUDGET = { company: 67, check: 47, brokerCheck: 47, compare: 77, city: 62, cargo: 77, ranking: 57, rankings: 48, state: 42.5, home: 37, search: 72, autocomplete: 77, new: 57, violations: 52 };
 const BUDGET_OTHER = 47;
 // The new layout (meta.layout 2) carries bigger carrier shards (cap 20 KB gz); check gets 55 there until that cap drops.
-const BUDGET_V2 = { check: 57.5, company: 72 }; // company 70 on layout 2 (coordinator's decision); carrier files stay at the 20 KB cap
+const BUDGET_V2 = { check: 57.5, brokerCheck: 57.5, company: 72 }; // company 70 on layout 2 (coordinator's decision); carrier files stay at the 20 KB cap
 // (i) Data files: each file against its folder's cap + 10%. Caps come from meta.json when it states them
 // (fileCap.folders.<folder>.capGzKb, then maxFileGzKb for the rest); otherwise 20 KB for carriers/mc and 35 KB for the rest.
 const CAP_DEFAULT = { carriers: 20, mc: 20, other: 35 };
@@ -177,6 +178,8 @@ async function pickSamples(states) {
     authUnknown: (c) => !!c.authUnknown,
     motus: (c) => (c.auth || []).some((a) => a.src === 'motus'),
     suspension: (c) => (c.auth || []).some((a) => a.susp), // Motus suspension notice (since 2026-12-16)
+    broker: (c) => brokerFacts(c).broker === 'Active' && !brokerFacts(c).carrier, // broker check (2026-12-16)
+    brokerCarrier: (c) => brokerFacts(c).broker === 'Active' && brokerFacts(c).carrier === 'Active',
     typoSize: (c) => suspectSize(c.pu, c.drv, c.insp ? c.insp.di + c.insp.vi : 0),
     noInspections: (c) => !c.insp && c.pu >= 1,
   };
@@ -480,12 +483,14 @@ async function pageList(samples, browser) {
     if (chk) add('check', `check/?dot=${chk.dot}`, { data: true, label: `${st} ${s.companies.oos ? 'oos' : 'company'}` });
     if (s.companies.motus) add('check', `check/?dot=${s.companies.motus.dot}`, { data: true, label: `${st} motus` });
     if (s.companies.suspension) add('check', `check/?dot=${s.companies.suspension.dot}`, { data: true, label: `${st} suspension notice` });
+    for (const k of ['broker', 'brokerCarrier', 'small']) if (s.companies[k]) add('brokerCheck', `broker-check/?dot=${s.companies[k].dot}`, { data: true, label: `${st} ${k}` });
     if (s.companies.authUnknown) add('check', `check/?dot=${s.companies.authUnknown.dot}`, { data: true, label: `${st} authUnknown` });
     // not-found cases
     add('company', `carrier/?dot=${NO_DOT}`, { notFound: true, label: 'not found' });
     add('city', `city/?st=${st}&city=no-such-city-zz`, { notFound: true, label: 'not found' });
     add('ranking', `rankings/?st=${st}&r=no-such-list`, { notFound: true, label: 'not found' });
     add('check', `check/?q=USDOT%20${NO_DOT}`, { notFound: true, label: 'not in data' });
+    add('brokerCheck', `broker-check/?q=MC%20${NO_DOT}`, { notFound: true, label: 'not in data' });
   }
   // CDL school posts (pre-rendered, only when the build had data/schools/): the national hub and each tested state's post.
   for (const url of ['us/cdl-schools/', ...Object.keys(samples.states).map((st) => `state/${st.toLowerCase()}/cdl-schools/`)]) {
@@ -500,6 +505,7 @@ async function pageList(samples, browser) {
   add('state', 'state/?st=ZZ', { notFound: true, label: 'unknown state' });
   add('compare', 'compare/', { label: 'empty' });
   add('check', 'check/', { label: 'empty' });
+  add('brokerCheck', 'broker-check/', { label: 'empty' });
   add('saved', 'saved/', {});
   add('tools', 'tools/', {});
   add('learn', 'learn/', {});

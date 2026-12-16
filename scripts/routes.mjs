@@ -6,12 +6,14 @@
 // A null source means the clean URL is a generated page (/states/ is written by build-pages.mjs).
 export const FIXED = [
   ['/about/', 'about.html', 'about/index.html', true],
+  ['/broker-check/', 'broker-check/index.html', 'broker-check/index.html', true],
   ['/carrier/', 'carrier.html', 'carrier/index.html', false],
   ['/check/', 'check.html', 'check/index.html', true],
   ['/city/', 'city.html', 'city/index.html', false],
   ['/compare/', 'compare.html', 'compare/index.html', false],
   ['/glossary/', 'glossary.html', 'glossary/index.html', true],
   ['/', 'index.html', 'index.html', true],
+  ['/learn/broker-authority/', 'learn/broker-authority/index.html', 'learn/broker-authority/index.html', true],
   ['/learn/check-a-company/', 'learn-check-a-company.html', 'learn/check-a-company/index.html', true],
   ['/learn/company-page/', 'learn-company-page.html', 'learn/company-page/index.html', true],
   ['/learn/inspection-levels/', 'learn-inspection-levels.html', 'learn/inspection-levels/index.html', true],
