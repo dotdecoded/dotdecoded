@@ -13,6 +13,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STATE_NAMES } from '../assets/js/states.js';
+import { footerHtml } from '../assets/js/footer.js';
+import { FIXED } from './routes.mjs';
 import { cityHasPage, cityPagePath, statePagePath, rankingPagePath, CITY_PAGE_MIN, STATES_HUB } from '../assets/js/paths.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -165,6 +167,16 @@ const plain = (h) => String(h).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').re
  * and source, short sections under question H2s, advice, a visible FAQ. faq: [[question, answerHtml]]
  * is rendered at the end and becomes the FAQPage JSON-LD, so the schema always matches the visible text.
  */
+// The footer (assets/js/footer.js), built once on first use: by then the build knows which states have
+// a post and which national lists exist, so every link resolves.
+const US_LIST_LABELS = { safest: 'Safest U.S. fleets', biggest: 'Biggest U.S. fleets', 'most-improved': 'Most improved U.S. fleets', 'hazmat-safest': 'Safest hazmat fleets' };
+let footerCache = null;
+const footer = () => (footerCache ||= footerHtml({
+  stateHref: (st) => (statePagesBuilt.has(st) ? statePagePath(st) : `/state/?st=${st}`),
+  lists: [...Object.entries(US_LIST_LABELS).filter(([slug]) => natSlugs.has(slug)).map(([slug, label]) => [label, rankingPagePath('US', slug)]), ['New companies this week', '/#new']],
+  asOf: longDate(BUILT), year: YEAR,
+}));
+
 function page({ path: p, title, description, h1, answer, intro = '', crumbs, body, jsonld = [], faq = [], noindex = false, nav = 'state', hero = '' }) {
   const url = `${ORIGIN}${p}`;
   const crumbLd = crumbs && {
@@ -209,6 +221,7 @@ ${ld}
 <a class="logo" href="/" aria-label="DOTDecoded home">DOT<span>Decoded</span></a>
 <nav class="site-nav" aria-label="Main"><a href="/search/">Search</a><a href="${STATES_HUB}"${cur('state')}>States</a><a href="/rankings/"${cur('ranking')}>Rankings</a><a href="/compare/">Compare</a><a href="/tools/">Tools</a><a href="/learn/">Learn</a></nav>
 <form class="cmd" role="search" action="/search/"><label class="sr-only" for="cmd-q">Search by company name, USDOT or MC number</label><span class="prompt" aria-hidden="true">&gt;</span><input id="cmd-q" name="q" autocomplete="off" placeholder="Name, USDOT or MC"><kbd aria-hidden="true" title="Press / to search">/</kbd></form>
+<button class="hdr-lookup" type="button" aria-haspopup="dialog" aria-label="Quick DOT lookup"><i aria-hidden="true"></i>Lookup</button>
 <button class="theme-toggle" type="button"><i aria-hidden="true"></i><span>dark</span></button>
 </div></header>
 <main id="main" class="wrap post">
@@ -220,11 +233,7 @@ ${body}
 ${faqHtml}
 ${noindex ? '' : sources}
 </main>
-<footer class="site-footer"><div class="wrap">
-<nav aria-label="Footer"><a href="/">Home</a><a href="/search/">Search</a><a href="${STATES_HUB}">Trucking companies by state</a><a href="/rankings/">Rankings</a><a href="/compare/">Compare</a><a href="/check/">Check a job offer</a><a href="/tools/">Driver tools</a><a href="/saved/">Saved companies</a><a href="/learn/">Learn</a><a href="/about/">How it works</a><a href="/about/#sources">Data sources</a><a href="/about/#privacy">Privacy</a><button class="linkish" type="button" id="cookie-settings">Cookie settings</button></nav>
-<p>Built from public FMCSA data on data.transportation.gov. Not affiliated with the U.S. Department of Transportation. Always confirm a company's live record on <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a>.</p>
-<p id="built-at">Data built ${esc(longDate(BUILT))}, covering inspections and crashes from ${esc(longDate(meta.window.start))} to ${esc(longDate(meta.window.end))}.</p>
-</div></footer>
+${footer()}
 <button class="btn lookup lookup-fab" type="button" aria-haspopup="dialog">Quick DOT lookup</button>
 </body>
 </html>
@@ -920,6 +929,18 @@ ${natLists.length ? section('National lists', `<ul class="linklist lists-one-col
 emit('/404.html', page({ path: '/404.html', title: 'Page not found | DOTDecoded', description: 'This page does not exist on DOTDecoded.', h1: 'Page not found', noindex: true, nav: '',
   body: `<div class="prose"><p>There is no page at this address. It may have moved when we gave every page a clean address.</p>
 <p>Try <a href="${STATES_HUB}">trucking companies by state</a>, a <a href="/search/">company search</a> by name, USDOT or MC number, or the <a href="/">home page</a>.</p></div>` }));
+
+// The same footer, static, in the fixed pages build-fixed.mjs copied in (core.js then leaves it alone).
+// Never in the repo itself: those files are the tracked sources.
+let fixedFooters = 0;
+if (SITE !== ROOT) for (const [, , src] of FIXED) {
+  const file = src && src !== 'index.html' && path.join(SITE, src);
+  if (!file || !fs.existsSync(file)) continue;
+  const html = fs.readFileSync(file, 'utf8');
+  const next = /<footer class="site-footer">[\s\S]*?<\/footer>/.test(html) ? html.replace(/<footer class="site-footer">[\s\S]*?<\/footer>/, footer()) : html.replace('</body>', `${footer()}\n</body>`);
+  if (next !== html) { fs.writeFileSync(file, next); fixedFooters++; }
+}
+console.log(`footer: ${Buffer.byteLength(footer())} bytes on every page, written into ${fixedFooters} fixed pages`);
 
 fs.writeFileSync(path.join(SITE, 'pages.json'), JSON.stringify({ builtAt: meta.builtAt, pages: out.map(([p, l]) => [p, l]), kinds: Object.fromEntries(out.map(([p, , k]) => [p, k])) }));
 // First-publish dates: --record writes this build's new paths into scripts/published.json (commit it).

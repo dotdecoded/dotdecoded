@@ -65,9 +65,16 @@ The look is a Bloomberg-terminal / Wall Street data desk (not a copy: no logos o
 - Post prose, answers, H2 questions, advice and FAQ are readable sans-serif in sentence case; uppercase mono only for small labels.
 - Phones: one-row nav under the logo, 2 x 2 stat tiles, secondary table columns (`class="x"`) hidden under 600 px, never sideways scroll.
 - One stylesheet `assets/css/site.css` (+ small per-area files); no decorative additions.
+- Quick DOT lookup: on screens 860 px and under (where the header search box is hidden) it is the amber `Lookup` button in the header's first row (`.hdr-lookup`); the floating `.lookup-fab` shows only on wider screens. Nothing may float over text on a phone.
+
+## Footer (one markup, every page)
+- Source: `footerHtml()` in `assets/js/footer.js` (pure module). `build-pages.mjs` writes it into every generated post and, after the build, into every fixed page copied into the site folder (not when building into the repo itself). `core.js` imports it only as a fallback when a page has no footer (repo-root preview). Never hand-write a footer in a page.
+- Contents, in order: brand line with the tagline "U.S. trucking safety data by state and city, in plain English."; a nav with four columns: States (all 56 codes as a board, sorted by code; a place without a post links to its interactive view `/state/?st=XX`; plus All states), Top lists (National facts, the national lists that exist, New companies this week `/#new`, All rankings), Tools and learn, About (How it works, Ranking method, Data sources, Privacy, Cookie settings button `#cookie-settings`); then the data line "Data: FMCSA public records via data.transportation.gov, as of <build date>. Not affiliated with FMCSA or USDOT." (`#built-at`), the "averages, not a verdict" disclaimer with the SAFER link, and the copyright year (data build year).
+- Layout: amber top rule, small uppercase mono column labels, sans links; 4 columns, 2 under 860 px (states across the top), 1 under 360 px; links at least 24 px tall (about 40 px on phones). No email or contact address as text.
+- It repeats on ~3,900 pages: 3,153 bytes now (~0.9 KB gz), each 1 KB added costs ~4 MB of site. Every link must resolve (`check-pages.mjs` checks them); add only links to pages that exist.
 
 ## How it is built
-- Static site, no framework, no bundler. ES modules in `assets/js/`. `core.js`: shared layout (header, ticker, footer), `getMeta`, `getCarrier`, `searchNames`, `track()`. Page-only code loads lazily. `datalayout.js` is the single source of data file paths.
+- Static site, no framework, no bundler. ES modules in `assets/js/`. `core.js`: shared layout (header, ticker, footer fallback via `footer.js`), `getMeta`, `getCarrier`, `searchNames`, `track()`. Page-only code loads lazily. `datalayout.js` is the single source of data file paths.
 - Theme: `data-theme` on `<html>`, localStorage `dd-theme`; every page has the same head snippet (Google tag + consent defaults, color-scheme metas, inline theme script before the stylesheet).
 - Analytics: GTM `GTM-K33VF7V5` to GA4, Consent Mode v2 (denied by default in EEA/UK/CH), banner in `consent.js`, choice in localStorage `dd-consent`. Events via `track()`; `page_type` keeps the old names (`learn-mc-number`, `tool-hos`, `ranking`) so reports stay comparable.
 
@@ -81,7 +88,7 @@ The look is a Bloomberg-terminal / Wall Street data desk (not a copy: no logos o
 1. New data: build locally, `tar -czf data.tar.gz data`, publish a release `data-YYYYMMDD-...`.
 2. `.github/workflows/deploy.yml` (push to main, or `gh workflow run deploy.yml` after a data release): downloads the newest `data-*` release into `_site`, then `build-fixed.mjs _site` (fixed pages, assets, CNAME, old-name stubs), `build-pages.mjs _site`, `build-sitemaps.mjs _site`, `check-pages.mjs _site`, then fails the deploy if the site is over 1 GB.
 3. Sitemap `/sitemap.xml`: indexable fixed pages (routes.mjs) and the generated posts only; never query-string views, company pages or stubs.
-- Size (2026-12-15): ~115 MB of posts, ~3,900 posts, ~902 MB site in all. GitHub Pages: 1 GB site, ~100 GB/month bandwidth.
+- Size (2026-12-15, after the footer): ~124 MB of posts, ~3,900 posts, 920 MB site in all by the deploy check's byte count (910 MB by `du -sh`). GitHub Pages: 1 GB site, ~100 GB/month bandwidth.
 
 ## Local preview and checks before reporting done
 - Build like deploy into a scratch folder with `data` symlinked:

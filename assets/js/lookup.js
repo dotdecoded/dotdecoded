@@ -1,4 +1,4 @@
-// Quick DOT lookup dialog. Loaded by core.js only when the floating "Quick DOT lookup" button is first
+// Quick DOT lookup dialog. Loaded by core.js only when a "Quick DOT lookup" button (header on phones, floating on wide screens) is first
 // used, so pages where nobody opens it don't download it. Markup and behaviour are unchanged from core.js.
 import { $, esc, parseQuery, resolveNumber, getMeta, date, carrierName, nice, plural, pct, int, track } from './core.js';
 import { oosVerdict } from './safety.js';

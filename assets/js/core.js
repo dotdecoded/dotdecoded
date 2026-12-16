@@ -189,6 +189,7 @@ export function layout(active) {
         <input id="cmd-q" name="q" autocomplete="off" placeholder="Name, USDOT or MC">
         <kbd aria-hidden="true" title="Press / to search">/</kbd>
       </form>`}
+      <button class="hdr-lookup" type="button" aria-haspopup="dialog" aria-label="Quick DOT lookup"><i aria-hidden="true"></i>Lookup</button>
       <button class="theme-toggle" type="button"><i aria-hidden="true"></i><span></span></button>
     </div></header>`);
   // Pre-rendered pages ship one copy of the ticker figures; add the aria-hidden copy the scroll loops on.
@@ -200,13 +201,7 @@ export function layout(active) {
     if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
     e.preventDefault(); cmd.focus();
   });
-  if (!pre) document.body.insertAdjacentHTML('beforeend', `
-    <footer class="site-footer"><div class="wrap">
-      <nav aria-label="Footer"><a href="/">Home</a><a href="/search/">Search</a><a href="/rankings/">Rankings</a><a href="/compare/">Compare</a><a href="/check/">Check a job offer</a><a href="/tools/">Driver tools</a><a href="/saved/">Saved companies</a><a href="/learn/">Learn</a><a href="/about/">How it works</a><a href="/about/#sources">Data sources</a><a href="/about/#privacy">Privacy</a><button class="linkish" type="button" id="cookie-settings">Cookie settings</button></nav>
-      <p>Built from public FMCSA data on data.transportation.gov. Not affiliated with the U.S. Department of Transportation. Always confirm a company's live record on <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a>.</p>
-      <p id="built-at"></p>
-    </div></footer>
-    <button class="btn lookup lookup-fab${['check', 'compare', 'search', 'tools', 'home'].includes(active) ? ' own-lookup' : ''}" type="button" aria-haspopup="dialog">Quick DOT lookup</button>`);
+  if (!pre) document.body.insertAdjacentHTML('beforeend', `<button class="btn lookup lookup-fab" type="button" aria-haspopup="dialog">Quick DOT lookup</button>`);
   if (!pre) getMeta().then((m) => {
     $('#ticker').innerHTML = tickerHtml([
       ['Built', date(m.builtAt.slice(0, 10))],
@@ -215,8 +210,13 @@ export function layout(active) {
       ['Natl driver OOS', pct(m.national.driverOosRate)],
       ['Inspections', int(m.national.totalInsp)],
       ...m.states.map((s) => [`${s.st} carriers`, int(s.carriers)]),
-    ].map(([k, v]) => `<span>${esc(k)}<b>${esc(v)}</b></span>`));
-    $('#built-at').textContent = `Data built ${date(m.builtAt.slice(0, 10))}, covering inspections and crashes from ${date(m.window.start)} to ${date(m.window.end)}.`; }).catch(() => {});
+    ].map(([k, v]) => `<span>${esc(k)}<b>${esc(v)}</b></span>`)); }).catch(() => {});
+  // The built site has the footer in every page (scripts/build-pages.mjs). Served without it (the repo
+  // root in a local preview), add the same markup, with the data date once meta.json is in.
+  if (!$('.site-footer')) import('./footer.js').then(({ footerHtml, dataLine }) => {
+    $('.lookup-fab').insertAdjacentHTML('beforebegin', footerHtml());
+    getMeta().then((m) => { $('#built-at').textContent = dataLine(date(m.builtAt.slice(0, 10))); }).catch(() => {});
+  }).catch(() => {});
   setupLookup();
   setupTracking(active);
   // Suggestions as you type, on the header and home search boxes. The module is fetched only when a
@@ -258,11 +258,12 @@ function setupThemeToggle() {
  * Space all fire click). Hover, touch or keyboard focus starts the download a moment early.
  */
 function setupLookup() {
-  const fab = $('.lookup-fab');
   let mod = null;
   const load = () => (mod ||= import('./lookup.js').catch((e) => { mod = null; throw e; }));
-  for (const ev of ['pointerenter', 'pointerdown', 'focus']) fab.addEventListener(ev, () => { load().catch(() => {}); }, { once: true });
-  fab.addEventListener('click', () => { load().then((m) => m.openLookup()).catch((e) => console.error(e)); });
+  for (const btn of $$('.lookup-fab, .hdr-lookup')) {
+    for (const ev of ['pointerenter', 'pointerdown', 'focus']) btn.addEventListener(ev, () => { load().catch(() => {}); }, { once: true });
+    btn.addEventListener('click', () => { load().then((m) => m.openLookup()).catch((e) => console.error(e)); });
+  }
 }
 
 export function fail(err) {
@@ -315,7 +316,7 @@ function setupTracking(active) {
   addEventListener('error', (e) => track('dd_error', { error_message: clip(e.message, 150), error_source: clip(e.filename, 120) }));
 
   const open = () => import('./consent.js').then((m) => m.showConsentBanner()).catch(() => {});
-  document.getElementById('cookie-settings')?.addEventListener('click', open);
+  document.addEventListener('click', (e) => { if (e.target.closest?.('#cookie-settings')) open(); });
   let saved = null; try { saved = localStorage.getItem('dd-consent'); } catch { /* blocked storage: ask each visit */ }
   if (!saved) open();
 }
