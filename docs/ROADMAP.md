@@ -131,7 +131,7 @@ Tier 4: 0 done, 0 partly, 5 not started (36 to 38 unblocked by the weekly histor
 | Port of Savannah drayage (part 8) | Census intermodal box | **partly**: `cargo-intermodal` list; no Savannah post | "Says it hauls containers" |
 | Car haulers (part 8) | Census motor vehicles box | **partly**: `cargo-car-haulers` list | Brokers vs carriers; never "safe to use" |
 | Livestock and farm haulers (part 8) | Census livestock, grain boxes | **partly**: state lists; no county posts | "Not enough data" for tiny fleets |
-| Tow and wrecker companies (part 8) | Census name match | **not started** | Say "companies with towing in their name"; no FMCSA phones |
+| Tow and wrecker companies (part 8) | Census name match | **done** (2026-12-16, owner request): `/us/towing-companies/`, 52 state posts, 8 city posts; companies picked by name (`scripts/towing-match.mjs`, `scripts/towing.mjs`) from the release's carrier shards | Say "companies with towing in their name"; no FMCSA phones |
 | Dump, log, tanker, garbage (part 9) | Census cargo boxes | **partly**: state lists exist; no city or county posts | Tanker box does not say fuel vs food-grade |
 | Mobile home movers (part 9) | Census mobile homes box | **not started** (no cargo list) | Link to the live record |
 | National average on every number (part 10) | One averages file | **done** (`meta.national`, ticker, up/down vs national) | Date each average |
