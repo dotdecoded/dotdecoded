@@ -284,10 +284,14 @@ function setupDriver() {
     const t = e.target.closest?.('[data-drv]');
     if (t) import('./driver.js').then((m) => m[t.dataset.drv](t)).catch((x) => console.error(x));
   });
-  // Tables: sortable.js on the first header click of a table[data-sort]; sticky-head.js on the first scroll with a table.
+  // Tables: a click anywhere in a header cell acts on its sort button (the label is narrower than the
+  // cell); sortable.js on the first header click of a table[data-sort]; sticky-head.js on the first
+  // scroll with a table (its floating copy passes clicks on itself).
   document.addEventListener('click', (e) => {
-    const t = e.target.closest?.('table[data-sort] th button');
-    if (t) import('./sortable.js').then((m) => m.sortBy(t)).catch((x) => console.error(x));
+    const th = e.target.closest?.('th'), b = th?.querySelector('button');
+    if (!b || th.closest('.thead-float')) return;
+    if (!b.contains(e.target)) { b.click(); return; }
+    if (th.closest('table[data-sort]')) import('./sortable.js').then((m) => m.sortBy(b)).catch((x) => console.error(x));
   });
   const sh = () => { if ($('.table-wrap thead')) { removeEventListener('scroll', sh); import('./sticky-head.js').catch(() => {}); } };
   addEventListener('scroll', sh, { passive: true });
