@@ -8,8 +8,9 @@
 // reorders the rows, a second click reverses them, and a click beside the label (in the header cell)
 // sorts too. On the tallest table: once its top is scrolled under the site header the floating header
 // copy is on screen just below the site header (and on top: elementFromPoint hits it), a click on the
-// copy sorts the real table without moving the page, and once the table is scrolled past the copy is
-// gone. Any page error or console error fails. Google tag hosts are blocked. Exit code 1 on any failure.
+// copy sorts the real table without moving the page, and once the table is scrolled past its copy is
+// gone (the next table's copy may show). Every table, top to bottom: one copy at most, each only while its own
+// table is under the site header. Any page error or console error fails. Google tag hosts are blocked. Exit code 1 on any failure.
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -103,6 +104,37 @@ for (const w of WIDTHS) for (const p of pages) {
     }
   }
 
+  // Sticky header, every table, the whole page top to bottom: at most one copy at a time, a copy only while its
+  // own table's top is under the site header and some of its body is below the copy, and a copy for every table
+  // whose header is scrolled away with plenty of body left (so each copy hides after its own table, not later).
+  const sweep = await page.evaluate(async () => {
+    const frame = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+    const hdr = document.querySelector('.site-header');
+    const top = () => (hdr && getComputedStyle(hdr).position === 'sticky' ? Math.max(0, hdr.getBoundingClientRect().bottom) : 0);
+    const ts = [...document.querySelectorAll('.table-wrap:not(.thead-float) > table')].filter((t) => t.tHead?.rows[0]);
+    if (!ts.length) return [];
+    window.scrollTo(0, 1); await new Promise((res) => setTimeout(res, 400)); // loads sticky-head.js
+    const bad = [];
+    for (let y = 0; y < document.documentElement.scrollHeight && bad.length < 3; y += 60) {
+      window.scrollTo(0, y); await frame();
+      const T = top();
+      const shown = [...document.querySelectorAll('.thead-float')].filter((f) => !f.hidden);
+      const name = (t) => t.caption?.textContent || 'table';
+      if (shown.length > 1) bad.push(`${shown.length} copies shown at scroll ${y}`);
+      for (const f of shown) {
+        const t = f.previousElementSibling?.querySelector(':scope > table'), r = t?.getBoundingClientRect();
+        if (!r || !(r.top < T && r.bottom > T + f.offsetHeight)) bad.push(`copy of ${t ? name(t) : '?'} shown at scroll ${y} (table ${r?.top | 0} to ${r?.bottom | 0}, header ${T | 0})`);
+      }
+      for (const t of ts) {
+        const r = t.getBoundingClientRect();
+        if (t.offsetParent && r.top < T - 2 && r.bottom > T + 3 * t.tHead.offsetHeight && !shown.some((f) => f.previousElementSibling === t.parentElement)) bad.push(`no copy for ${name(t)} at scroll ${y}`);
+      }
+    }
+    window.scrollTo(0, 0); await frame();
+    return bad;
+  });
+  for (const b of sweep) fails.push(`${at}: sticky header: ${b}`);
+
   // Sticky header, on the tallest table.
   const s = await page.evaluate(async () => {
     const t = [...document.querySelectorAll('.table-wrap:not(.thead-float) > table')].filter((x) => x.tHead).sort((a, b) => b.offsetHeight - a.offsetHeight)[0];
@@ -133,7 +165,8 @@ for (const w of WIDTHS) for (const p of pages) {
     if (after === before || !after) fails.push(`${at}: a click on the floating header does not sort`);
     if (Math.abs((await page.evaluate(() => scrollY)) - y0) > 2) fails.push(`${at}: a click on the floating header moves the page`);
     await page.evaluate((y) => window.scrollTo(0, y), s.end); await page.waitForTimeout(300);
-    if (await page.$$eval('.thead-float', (fs) => fs.some((f) => !f.hidden))) fails.push(`${at}: floating header still shown after the table`);
+    // That table's own copy (inserted right after its box) must be gone; the next table's may show if it starts right below.
+    if (await page.evaluate(() => { const t = [...document.querySelectorAll('.table-wrap:not(.thead-float) > table')].sort((a, b) => b.offsetHeight - a.offsetHeight)[0]; const f = t.parentElement.nextElementSibling; return !!f && f.classList.contains('thead-float') && !f.hidden; })) fails.push(`${at}: floating header still shown after the table`);
   }
   if (errs.length) fails.push(`${at}: errors: ${errs.join(' ; ')}`);
   await ctx.close();

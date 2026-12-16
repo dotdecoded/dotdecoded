@@ -33,6 +33,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-16.
 - [x] (2026-12-15) Tag Manager container sends page views to GA4 `G-47HTMM9Q9L`
 - [x] (2026-12-16) #13 CDL school finder (branch `cdl-schools`): `scripts/build-schools.mjs` reads FMCSA's Training Provider Registry download into `data/schools/`; `/us/cdl-schools/`, 49 state posts and 22 city posts (10+ public locations; 7 places and 2,663 small cities cut or folded), sortable tables, advice, FAQ, Article / ItemList / FAQPage schema, links from state and city hubs, home and `/states/`, `/about/#schools`
 
+- [x] (2026-12-16) Small fixes (branch `small-fixes`): partial data builds (VT+GA) no longer crash `build-pages.mjs` in `blog.mjs` (question posts need all 56 places) or fail check-pages on a home link to an unbuilt `/us/safest/`; `tests/tables.mjs` no longer fails CDL school pages on the next table's legitimate floating header and sweeps every table on every page. Full 56-place build byte-identical.
 ## Merged branches (2026-12-15 and 2026-12-16)
 - [x] (2026-12-15) Data site `dotdecoded-data` at `data.dotdecoded.com`: data served cross-origin (ACAO *), main site artifact 127 MB without `data/`.
 - [x] (2026-12-15) Driver tools: left drawer with official state size and weight limits (never fleet card figures), G.O.A.L. card, axle-fix helper, Near me (city list preloaded, 10 s timeout). Rankings acceptance budget 47.5 KB.

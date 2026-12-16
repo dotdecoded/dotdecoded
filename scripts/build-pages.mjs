@@ -381,7 +381,7 @@ function placeAdvice(x) {
     `Nationally, ${pct(nv)} of vehicle inspections and ${pct(nd)} of driver inspections end with the truck or driver taken off the road. Every state, city and list on this site is measured against those two yardsticks.`,
     'They are averages from public records. To judge one company, look it up by name or USDOT number in the search above.',
   ], [
-    `A company well under ${pct(nv)} on its vehicle inspections, with plenty of them behind the rate, does better than most. The <a href="${x.safeHref}">safest fleets in the US</a> are a short list to start from.`,
+    `A company well under ${pct(nv)} on its vehicle inspections, with plenty of them behind the rate, does better than most.${x.safeHref ? ` The <a href="${x.safeHref}">safest fleets in the US</a> are a short list to start from.` : ''}`,
     `Before you accept an offer, run the USDOT number through our ${LINK.offer} and read ${LINK.check}.`,
   ], [
     `Book on a carrier's own record: its out-of-service rates against ${pct(nv)} and ${pct(nd)}, with at least 5 inspections behind each rate (see ${LINK.oos}).`,
@@ -1298,7 +1298,7 @@ const HOME_STATE_MIN = 1000; // carriers, for "per carrier" comparisons (tiny te
   const body = `${tiles(usSum, { national: true, chg: placeChanges('US', usSum) })}${censusLine('US')}
 ${prose([`Inspectors ran ${int(NAT.totalInsp)} roadside inspections between ${WIN_FROM} and ${WIN_TO}. ${pct(NAT.vehicleOosRate)} of vehicle inspections and ${pct(NAT.driverOosRate)} of driver inspections ended with the truck or driver taken off the road. Pick a state for its safest and biggest fleets, its cities and its new companies.`])}
 <div class="facts-grid">${facts.join('\n')}</div>
-${placeAdvice({ national: true, where: 'US', sum: usSum, nSafe: natLists.find((l) => l.slug === 'safest')?.count ?? -1, safeHref: rankingPagePath('US', 'safest'), bigHref: null })}
+${placeAdvice({ national: true, where: 'US', sum: usSum, nSafe: natLists.find((l) => l.slug === 'safest')?.count ?? -1, safeHref: natSlugs.has('safest') ? rankingPagePath('US', 'safest') : null, bigHref: null })}
 ${section('How do all the states compare?', OOS_NOTE_ARROWS + allStatesTable('All states and territories'), 'states')}
 ${natLists.length || schoolsLi || newUsLi ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}${newUsLi}${schoolsLi}</ul>`) : ''}`;
   const desc = noDash(`${int(US_CARRIERS)} active US trucking companies from FMCSA data: the state with the most (${placeName(top)}), safest and riskiest states, new companies this week and the biggest trucking cities (${YEAR}).`);

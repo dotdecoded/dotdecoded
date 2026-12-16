@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { statePagePath, cityPagePath, rankingPagePath } from '../assets/js/paths.js';
 import { slugify } from '../assets/js/datalayout.js';
+import { STATE_NAMES } from '../assets/js/states.js';
 
 export const BLOG = '/blog/';
 export const FEED = '/feed.xml';
@@ -59,10 +60,14 @@ export function buildBlog(x) {
     emit(p, html, 'question');
     questions.push({ p, topic });
   }
+  // The question posts answer national questions ("which state has the most ..."), so they need every place:
+  // a partial data build (say STATES=VT,GA) writes no question posts instead of ranking two states as the U.S.
+  const national = Object.keys(STATE_NAMES).every((st) => states.includes(st));
+  if (!national) console.log(`blog: ${states.length} of ${Object.keys(STATE_NAMES).length} places in the data, national question posts skipped`);
   const placeLd = (name, sts) => [name, sts, (st) => `${ORIGIN}${statePagesBuilt.has(st) ? statePagePath(st) : `/state/?st=${st}`}`, (st) => placeName(st)];
 
   // ---------------------------------------------------------------- Which state has the most trucking companies?
-  {
+  if (national) {
     const by = [...placed].sort((a, b) => sumOf(b).carriers - sumOf(a).carriers);
     const [a, b, c] = by;
     const one = (st) => (heads[st].sizes || []).find((z) => z.label === '1')?.carriers || 0;
@@ -93,7 +98,7 @@ ${advice([`A state with many carriers is not riskier or safer for it: compare <a
   }
 
   // ---------------------------------------------------------------- How many trucking companies are in the U.S.?
-  {
+  if (national) {
     const bands = new Map();
     for (const st of placed) for (const z of heads[st].sizes || []) bands.set(z.label, (bands.get(z.label) || 0) + z.carriers);
     const sized = [...bands.values()].reduce((s, n) => s + n, 0);
@@ -132,7 +137,7 @@ ${advice([`Counts include every active registration, from one-truck owner-operat
 
   // ---------------------------------------------------------------- Which states have the safest trucking companies?
   const ranked = placed.filter((st) => statePagesBuilt.has(st) && vr(st) != null).sort((a, b) => vr(a) - vr(b));
-  {
+  if (national) {
     const [a, b, c] = ranked;
     const dBy = [...ranked].sort((m, n) => dr(m) - dr(n));
     const hi = ranked.slice(-3).reverse();
@@ -163,7 +168,7 @@ ${advice([`A low state rate means the carriers based there pass inspections more
   }
 
   // ---------------------------------------------------------------- Which states have the most trucks put out of service?
-  {
+  if (national) {
     const by = placed.filter((st) => sumOf(st).vi >= 5).sort((a, b) => sumOf(b).vo - sumOf(a).vo);
     const [a, b, c] = by;
     const big = by.filter((st) => sumOf(st).carriers >= HOME_STATE_MIN);
@@ -192,7 +197,7 @@ ${advice([`A big count mostly means many trucks on the road. The rate, out-of-se
   }
 
   // ---------------------------------------------------------------- Which states have the most truck crashes?
-  {
+  if (national) {
     const by = placed.filter((st) => sumOf(st).crashes > 0).sort((a, b) => sumOf(b).crashes - sumOf(a).crashes);
     const [a, b, c] = by;
     const big = by.filter((st) => sumOf(st).carriers >= HOME_STATE_MIN);
@@ -228,7 +233,7 @@ ${advice([`Crash counts are not a fault measure: a carrier is listed for every r
     if (fs.existsSync(f)) { const n = JSON.parse(fs.readFileSync(f, 'utf8')); NEW[st] = { n, ix: Object.fromEntries(n.cols.map((c, i) => [c, i])) }; }
   }
   const newSts = states.filter((st) => NEW[st]);
-  if (newSts.length === states.length && new Set(newSts.map((st) => `${NEW[st].n.asOf} ${NEW[st].n.from.month}`)).size === 1) {
+  if (national && newSts.length === states.length && new Set(newSts.map((st) => `${NEW[st].n.asOf} ${NEW[st].n.from.month}`)).size === 1) {
     const n0 = NEW[states[0]].n;
     const month = (st) => NEW[st].n.rows.length;
     const week = (st) => NEW[st].n.rows.filter((r) => r[NEW[st].ix.added] > NEW[st].n.from.week).length;
@@ -274,7 +279,7 @@ ${advice([`A new USDOT number is a registration, not proof a company is running.
   }
 
   // ---------------------------------------------------------------- Which cities have the most trucking companies?
-  {
+  if (national) {
     const all = placed.flatMap((st) => (heads[st].cities || []).map((cc) => ({ st, cc })));
     const posts = new Map(states.flatMap((st) => (statePages[st]?.cities || []).map((cc) => [`${st}|${cc.slug}`, cc])));
     const top = all.sort((m, n) => n.cc.carriers - m.cc.carriers || m.cc.slug.localeCompare(n.cc.slug)).slice(0, 100);
