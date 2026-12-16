@@ -942,7 +942,35 @@ if (SITE !== ROOT) for (const [, , src] of FIXED) {
 }
 console.log(`footer: ${Buffer.byteLength(footer())} bytes on every page, written into ${fixedFooters} fixed pages`);
 
-fs.writeFileSync(path.join(SITE, 'pages.json'), JSON.stringify({ builtAt: meta.builtAt, pages: out.map(([p, l]) => [p, l]), kinds: Object.fromEntries(out.map(([p, , k]) => [p, k])) }));
+// "Near me" (assets/js/driver-near.js): every city page with its coordinates (scripts/city-coords.json,
+// from the Census Gazetteer) and, per state, whether its safest list and new-this-week posts exist, so the
+// pop-up links only to pages that were built. Read in the browser only when someone taps "Near me".
+// { st: [name, hasSafest, hasNewWeek, [[slug, lat*100, lon*100, name if not the title-cased slug], ...]] }
+if (SITE !== ROOT) {
+  const CC = path.join(ROOT, 'scripts', 'city-coords.json');
+  const coords = fs.existsSync(CC) ? read(CC).cities : {};
+  const built = new Set(out.map(([p]) => p));
+  const title = (slug) => slug.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
+  const near = {};
+  let placed = 0, unplaced = 0;
+  for (const st of states) {
+    if (!statePagesBuilt.has(st)) continue;
+    const rows = [];
+    for (const c of statePages[st]?.cities || []) {
+      const ll = coords[st]?.[c.slug];
+      if (!ll) { unplaced++; continue; }
+      const name = nice(c.name);
+      rows.push([c.slug, Math.round(ll[0] * 100), Math.round(ll[1] * 100), ...(name === title(c.slug) ? [] : [name])]);
+      placed++;
+    }
+    near[st] = [placeName(st), built.has(rankingPagePath(st, 'safest')) ? 1 : 0, built.has(`${statePagePath(st)}new-this-week/`) ? 1 : 0, rows];
+  }
+  fs.mkdirSync(path.join(SITE, 'assets', 'driver'), { recursive: true });
+  fs.writeFileSync(path.join(SITE, 'assets', 'driver', 'near.json'), JSON.stringify(near));
+  console.log(`near me: ${placed} city pages with coordinates, ${unplaced} without (run scripts/build-city-coords.mjs after a data release)`);
+}
+
+fs.writeFileSync(path.join(SITE, 'pages.json'),JSON.stringify({ builtAt: meta.builtAt, pages: out.map(([p, l]) => [p, l]), kinds: Object.fromEntries(out.map(([p, , k]) => [p, k])) }));
 // First-publish dates: --record writes this build's new paths into scripts/published.json (commit it).
 if (newlyPublished.length) {
   if (process.argv.includes('--record')) {

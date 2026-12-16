@@ -27,3 +27,6 @@ node_modules/
 /pages.json
 /sitemap*.xml
 /robots.txt
+
+# Written at build by scripts/build-pages.mjs (Near me city list)
+/assets/driver/near.json

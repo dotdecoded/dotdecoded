@@ -226,6 +226,7 @@ export function layout(active) {
     getMeta().then((m) => { $('#built-at').textContent = dataLine(date(m.builtAt.slice(0, 10))); }).catch(() => {});
   }).catch(() => {});
   setupLookup();
+  setupDriver();
   setupTracking(active);
   // Suggestions as you type, on the header and home search boxes. The module is fetched only when a
   // search box is first focused or touched, so pages that never search don't pay for it.
@@ -272,6 +273,19 @@ function setupLookup() {
     for (const ev of ['pointerenter', 'pointerdown', 'focus']) btn.addEventListener(ev, () => { load().catch(() => {}); }, { once: true });
     btn.addEventListener('click', () => { load().then((m) => m.openLookup()).catch((e) => console.error(e)); });
   }
+}
+
+// Driver tools: "Near me" in the header, Driver and Axle fix in a dock that hides at the footer (driver.js).
+function setupDriver() {
+  const b = (f, c, t, i = '<i aria-hidden="true"></i>') => `<button class="${c}" type="button" data-drv="${f}" aria-haspopup="dialog" aria-expanded="false">${i}${t}</button>`;
+  $('.theme-toggle').insertAdjacentHTML('beforebegin', b('openNear', 'hdr-near', '<span>Near me</span>').replace('>', ' aria-label="Trucking companies near me">'));
+  document.body.insertAdjacentHTML('beforeend', `<div class="drv-dock">${b('openDrawer', 'btn drv-tab', 'Driver', '')}${b('openAxle', 'btn drv-axle', 'Axle fix')}</div>`);
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest?.('[data-drv]');
+    if (t) import('./driver.js').then((m) => m[t.dataset.drv](t)).catch((x) => console.error(x));
+  });
+  const ft = $('.site-footer');
+  if (ft && window.IntersectionObserver) new IntersectionObserver(([e]) => document.body.classList.toggle('ft-in', e.isIntersecting)).observe(ft);
 }
 
 export function fail(err) {
