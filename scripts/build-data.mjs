@@ -55,6 +55,7 @@ import { fileURLToPath } from 'node:url';
 import { encodeCarrier, carrierShardPath, mcShardPath, CARRIER_FIELDS, normKey, slugify as layoutSlug, cityHash, NEW_WEEK_PART_ROWS, usNewWeekPath } from '../assets/js/datalayout.js';
 import { createSodaFetch } from './soda-fetch.mjs';
 import { AUTH_SOURCES, fetchSuspensions, fetchStateAuthority, buildAuthority } from './authority.mjs';
+import { CRASH_PLACE_COLS, crashPlaceWhere, aggregate as aggregateCrashPlace } from './crash-place.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.join(ROOT, 'data');
@@ -68,7 +69,7 @@ if (!['', 'global', 'state', 'assemble'].includes(PHASE)) throw new Error('BUILD
 // Staged parts live here (stage-data.mjs); a one-shot build keeps its parts in a temp folder beside OUT.
 const PARTS_DIR = PHASE ? path.resolve(process.env.BUILD_PARTS_DIR || '') : `${FINAL_OUT}.parts`;
 if (PHASE && !process.env.BUILD_PARTS_DIR) throw new Error('BUILD_PHASE needs BUILD_PARTS_DIR');
-const OWNED = ['carriers', 'cities', 'rankings', 'states', 'search', 'mc']; // + meta.json
+const OWNED = ['carriers', 'cities', 'rankings', 'states', 'search', 'mc', 'crashes']; // + meta.json
 const CACHE_DIR = process.env.CACHE_DIR || '';
 const MAX_FILES = Number(process.env.MAX_FILES || 18000); // the host allows 20,000 files for the whole site
 const HISTORY = path.join(ROOT, 'snapshots'); // gitignored; history/ in git holds only the weekly summaries (build-history.mjs)
@@ -107,6 +108,7 @@ const SEARCH_FILE_MAX = Math.round(capFor('search') * 3.4);       // raw size ro
 const SEARCH_TOP = envInt('SEARCH_TOP', 1500);                  // biggest fleets nationally, for short or very common queries
 const SEARCH_QUICK = envInt('SEARCH_QUICK', 300);                // rows in search/top-s.json
 const STATE_TOP_CITIES = 10;                                    // cities kept in the small state file
+const CRASH_COUNTIES = JSON.parse(await readFile(path.join(ROOT, 'scripts', 'crash-counties.json'), 'utf8')); // build-county-names.mjs
 const APP_TOKEN = process.env.SODA_APP_TOKEN || '';
 const PORTAL = 'https://data.transportation.gov';
 const PAGE = 50000;
@@ -880,6 +882,14 @@ async function buildState(st, national, sharedOos, ctx) {
     $where: `crash_carrier_state='${st}' AND report_date ${inWindow.replace('%s', 'report_date')}`,
   }, `${st} crashes`);
 
+  // Crashes that happened in this place, by any carrier (the pull above is by the carrier's home state):
+  // counties, months and conditions for the crash posts (scripts/crash-place.mjs).
+  log('Crashes in the state (24 months)');
+  const placeCrashRows = await soda(DATASETS.crashes.id, {
+    $select: CRASH_PLACE_COLS.join(','),
+    $where: crashPlaceWhere(st, WINDOW.start, WINDOW.endExclusive),
+  }, `${st} crashes in state`);
+
   log('Operating authority (Motus)');
   const authRows = await fetchStateAuthority(soda, st);
 
@@ -1148,6 +1158,9 @@ async function buildState(st, national, sharedOos, ctx) {
   await writeJSON(`states/${st}.json`, stateFile);
   if (citiesFile) await writeJSON(`states/${st}-cities.json`, citiesFile);
   await writeJSON(`states/${st}-new.json`, newFile);
+  const crashPlace = aggregateCrashPlace(st, placeCrashRows, { monthOf, counties: CRASH_COUNTIES[st] || {}, window: WINDOW, asOf: ymd(now) });
+  await writeJSON(`crashes/${st}.json`, crashPlace);
+  log(`${st}: ${crashPlace.total.n.toLocaleString()} crashes in the state (${crashPlace.records.toLocaleString()} vehicle records), ${crashPlace.counties.length} counties, county not given for ${crashPlace.unknownCounty.toLocaleString()}`);
 
   if (process.env.SNAPSHOT) {
     const snap = {

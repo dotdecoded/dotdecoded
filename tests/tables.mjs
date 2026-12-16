@@ -133,7 +133,8 @@ for (const w of WIDTHS) for (const p of pages) {
     if (after === before || !after) fails.push(`${at}: a click on the floating header does not sort`);
     if (Math.abs((await page.evaluate(() => scrollY)) - y0) > 2) fails.push(`${at}: a click on the floating header moves the page`);
     await page.evaluate((y) => window.scrollTo(0, y), s.end); await page.waitForTimeout(300);
-    if (await page.$$eval('.thead-float', (fs) => fs.some((f) => !f.hidden))) fails.push(`${at}: floating header still shown after the table`);
+    // That table's own copy (inserted right after its box) must be gone; the next table's may show if it starts right below.
+    if (await page.evaluate(() => { const t = [...document.querySelectorAll('.table-wrap:not(.thead-float) > table')].sort((a, b) => b.offsetHeight - a.offsetHeight)[0]; const f = t.parentElement.nextElementSibling; return !!f && f.classList.contains('thead-float') && !f.hidden; })) fails.push(`${at}: floating header still shown after the table`);
   }
   if (errs.length) fails.push(`${at}: errors: ${errs.join(' ; ')}`);
   await ctx.close();

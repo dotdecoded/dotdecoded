@@ -492,6 +492,15 @@ async function pageList(samples, browser) {
     const ok = await fetch(BASE + url, { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
     if (ok) add('schools', url, { data: true, label: url.split('/')[1] });
   }
+  // Truck crash posts (pre-rendered, only when the build had data/crashes/): the national post, each tested
+  // state's post and its biggest county post (the first link in its "Truck crashes by county" list).
+  for (const url of ['us/truck-crashes/', ...Object.keys(samples.states).map((st) => `state/${st.toLowerCase()}/truck-crashes/`)]) {
+    const res = await fetch(BASE + url).catch(() => null);
+    if (!res || !res.ok) continue;
+    add('crash', url, { data: true, label: url.split('/')[1] });
+    const county = url.startsWith('state/') && (await res.text()).match(new RegExp(`href="/(${url}[a-z0-9-]+/)"`));
+    if (county) add('crash', county[1], { data: true, label: 'county' });
+  }
   // New companies this week (pre-rendered, built only when there are enough): the national post and each tested state's post.
   for (const url of ['us/new-this-week/', ...Object.keys(samples.states).map((st) => `state/${st.toLowerCase()}/new-this-week/`)]) {
     const ok = await fetch(BASE + url, { method: 'HEAD' }).then((r) => r.ok).catch(() => false);

@@ -29,6 +29,9 @@ const NEED = {
   schools: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
   schoolsCity: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
   schoolsHub: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
+  crash: ['Article', 'BreadcrumbList', 'FAQPage', 'Dataset', 'ItemList'],
+  crashCounty: ['Article', 'BreadcrumbList', 'FAQPage', 'Dataset'],
+  crashUs: ['Article', 'BreadcrumbList', 'FAQPage', 'Dataset', 'ItemList'],
 };
 const fails = [];
 const fail = (p, msg) => { if (fails.length < 200) fails.push(`${p}: ${msg}`); else if (fails.length === 200) fails.push('... more'); };

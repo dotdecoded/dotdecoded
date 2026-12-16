@@ -296,6 +296,13 @@ export const stateCitiesPath = (st) => `data/states/${st}-cities.json`;
 export const NEW_WEEK_PART_ROWS = 500;
 export const usNewWeekPath = (part = 1) => (part === 1 ? 'data/states/US-new-week.json' : `data/states/US-new-week-${part}.json`);
 
+/**
+ * Crashes that happened in a place (any carrier), by county, month and condition, for the crash posts
+ * (scripts/crash-place.mjs writes it in the state phase; build-pages.mjs reads it). Releases before
+ * 2026-12-16 have none: the posts are then skipped.
+ */
+export const crashPlacePath = (st) => `data/crashes/${st}.json`;
+
 /** True when this state file is the small v2 head (full city list in stateCitiesPath). */
 export const stateIsHead = (stateJson) => !!stateJson && Number.isInteger(stateJson.cityCount);
 

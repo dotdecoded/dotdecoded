@@ -17,6 +17,9 @@ export const STATES_HUB = '/states/';
 /** CDL school posts (Training Provider Registry): /us/cdl-schools/, /state/<st>/cdl-schools/, /city/<st>/<city>/cdl-schools/. */
 export const schoolsPagePath = (st) => rankingPagePath(st, 'cdl-schools');
 export const schoolsCityPath = (st, slug) => `${cityPagePath(st, slug)}cdl-schools/`;
+/** Truck crash posts (crashes where they happened, ROADMAP #14): /us/truck-crashes/, /state/<st>/truck-crashes/, /state/<st>/truck-crashes/<county>/. */
+export const crashPagePath = (st) => rankingPagePath(st, 'truck-crashes');
+export const crashCountyPath = (st, slug) => `${crashPagePath(st)}${slug}/`;
 
 /** True when the old page was opened with ?live=1 (the interactive view, linked from the article pages). */
 export const wantsLive = () => new URLSearchParams(location.search).get('live') === '1';

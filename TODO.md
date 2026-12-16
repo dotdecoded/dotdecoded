@@ -19,6 +19,9 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 - [x] (2026-12-15) `check-pages.mjs` in the deploy (titles, canonicals, schema, FAQ, dashes, links, sitemap)
 - [x] (2026-12-15) Acceptance budgets +2 KB for the footer (d2727d0)
 - [x] (2026-12-15) Tag Manager container sends page views to GA4 `G-47HTMM9Q9L`
+- [x] (2026-12-16) #14 crash posts and #31 crash conditions (branch `crash-posts`): build-data pulls the Crash File a second time per place by where the crash happened (`state='GA'`, 16 columns, no company or vehicle fields) and writes `data/crashes/<ST>.json` (`scripts/crash-place.mjs`, one count per crash, county names in `scripts/crash-counties.json` from `scripts/build-county-names.mjs`); `scripts/crash-pages.mjs` builds `/us/truck-crashes/`, 50 state posts and 216 county posts (300+ crashes) with month, county, light, surface, weather and time tables, reporting-lag and reporting-gap handling, the fault note under every figure, advice, FAQ, Article / BreadcrumbList / FAQPage / Dataset / ItemList; links from state hubs, home, `/states/`, the footer and `/about/#crashes`. Older releases have no `data/crashes/`: no crash posts, nothing else changes
+  - [ ] After the first release with `data/crashes/`: `build-pages.mjs <site> --record` and commit `scripts/published.json` (267 new paths)
+  - [ ] Crash follow-ups: maps; county deaths from NHTSA FARS (ROADMAP "Other ideas"); recheck `scripts/crash-counties.json` when FMCSA publishes a new Crash File dictionary (Rev 05, 2025-11-04 now)
 - [x] (2026-12-16) #13 CDL school finder (branch `cdl-schools`): `scripts/build-schools.mjs` reads FMCSA's Training Provider Registry download into `data/schools/`; `/us/cdl-schools/`, 49 state posts and 22 city posts (10+ public locations; 7 places and 2,663 small cities cut or folded), sortable tables, advice, FAQ, Article / ItemList / FAQPage schema, links from state and city hubs, home and `/states/`, `/about/#schools`
 
 ## In progress (branches; coordinator merges)
@@ -56,8 +59,8 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 
 ## Features still to build (see ROADMAP for status and warnings)
 - Tier 1: [x] (2026-12-16) #13 CDL school finder · [ ] #9 Lease-on lists · [ ] #6 city x cargo posts
-- Tier 2: [ ] #14 crash pages by state and county · [ ] #15 mover pages · [ ] #16 broker check · [ ] #17 self-check tips · [ ] #18 insurance history · [ ] #21 revoked this week · [ ] #22 rookie-friendly · [ ] #24 Spanish
-- Tier 3: [ ] #25 best and worst states post · [ ] #26 toughest inspection states · [ ] #29 monthly state report · [ ] #30 hotspot map · [ ] #31 crash conditions · [ ] #32 blitz calendar · [ ] #33 fleet age · [ ] #34 ELD checker · [ ] #35 cross-border
+- Tier 2: [x] (2026-12-16) #14 crash pages by state and county · [ ] #15 mover pages · [ ] #16 broker check · [ ] #17 self-check tips · [ ] #18 insurance history · [ ] #21 revoked this week · [ ] #22 rookie-friendly · [ ] #24 Spanish
+- Tier 3: [ ] #25 best and worst states post · [ ] #26 toughest inspection states · [ ] #29 monthly state report · [ ] #30 hotspot map · [x] (2026-12-16) #31 crash conditions · [ ] #32 blitz calendar · [ ] #33 fleet age · [ ] #34 ELD checker · [ ] #35 cross-border
 - Tier 4 (history saved weekly since 2026-W51; needs weeks to months of it): [ ] #36 growth · [ ] #37 drops · [ ] #38 survival · [ ] #39 chameleon (needs addresses, not in the snapshot) · [ ] #40 DOT physical finder
 
 ## Owner decisions
