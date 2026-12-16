@@ -1,0 +1,166 @@
+# DOTDecoded roadmap
+
+The owner's master plan is "Trucking Site: The Complete Book v4" (December 14, 2026, 41 pages: site plan,
+every feature ranked in tiers, ideas parts 1 to 14, how it is built, Cloudflare Pages guide, FMCSA data keys
+cheat sheet, FMCSA data catalog, competitor study). This file is that book distilled and checked against the
+code. It is a living file: when a change finishes or starts an item, update its status here in the same
+commit (see CLAUDE.md, "Way of working"). TODO.md is the short checklist of what to do next.
+
+Status was verified against the code on 2026-12-15 (branch `main` at d2727d0, plus the open branches
+`external-data` and `driver-tools`).
+
+- **done**: shipped on main and working.
+- **partly**: some of it is shipped; the "Status" column says what is missing.
+- **not started**: nothing in the code yet.
+- **on hold**: the owner has decided against it for now (see "Decisions since the book").
+
+Where the book and a later owner decision disagree, the decision wins. Read "Decisions since the book" first.
+
+## Decisions since the book (owner, 2026-12-15)
+
+| # | Decision | What it overrides in the book |
+|---|---|---|
+| a | **Audience is everybody**: families, researchers, journalists, shippers and brokers, then drivers. Write for the general reader first. | The book's "built for drivers" angle. Driver tools stay, but drivers are a sub-case, not the default reader. |
+| b | **The site is a data blog of state, city and list posts.** No single-company pages in the sitemap and no new single-company pages. Company views (`/carrier/?dot=`) stay as noindex, nofollow lookups. | The book's "real company pages for 50+ truck fleets" (How it is built) and indexed "Swift vs Werner" comparison pages are **on hold** unless the owner reopens them. |
+| c | **Look: Bloomberg terminal / Wall Street data desk** (amber on near-black, ticker band, mono figures, dense tables). | The book's plainer look; "night mode with big text" is folded into the terminal theme. |
+| d | **Data moves to a separate Pages site, `dotdecoded-data`, served at `data.dotdecoded.com`** (in progress on branch `external-data`). The main site keeps only pages; browsers fetch JSON from `DATA_BASE`. | The book keeps data and pages in one site. This also frees most of the 1 GB GitHub Pages limit. |
+| e | **Driver tools** (in progress on branch `driver-tools`): a left drawer with official state size and weight limits (never the fleet card figures), a G.O.A.L. (Get Out And Look) card, an axle-fix helper, and "Near me" (closest city page, computed in the browser from Census Gazetteer coordinates). | Adds tools the book does not list; extends the axle weight calculator (part 12). |
+| f | **Hosting: still GitHub Pages.** | The book says GitHub Pages terms do not allow running an online business there and recommends Cloudflare Pages once ads or money start. **Open owner decision: must be settled before adding ads, paid listings, featured spots or any income.** |
+
+## Open owner decisions
+
+1. **Hosting before money** (decision f): move to Cloudflare Pages (free: 20,000 files, 25 MB a file, unlimited bandwidth, business use allowed) or another host before any ad, job listing, featured CDL school spot or lawyer ad goes live. The book's setup guide: Direct Upload project, API token with "Cloudflare Pages: Edit", secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, deploy with `cloudflare/wrangler-action`. Note the 20,000-file cap per site on the free plan: on 2026-12-15 the data is about 13,000 files and the posts about 3,900, so each site fits on its own, but count again before moving (the build's `MAX_FILES` is 18,000).
+2. **Single-company pages** (decision b): stay on hold, or reopen for big fleets only.
+3. From TODO.md: badge rule, sole proprietors' legal names (personal names), Google tag weight, company page budget, search file size.
+4. **Code uses older authority datasets than the book recommends**: `6eyk-hxee` (legacy Carrier) and `b7hi-urve` (Motus Complete Carrier). The book says use the Motus files (`inys-ebih`, `c5y8-a4uz`, `3uet-3z4i`, `yu5v-wbh6`, `wb4f-neki`) for anything current. Check before building insurance history, revoked this week or broker pages.
+
+## Recommended next steps (the book's "start now" items not done yet)
+
+1. **Weekly history snapshots stored outside the repo.** The book: "history can't be rebuilt later; FMCSA only shows today's numbers. Every week you wait is a week of history lost." `build-data.mjs` already writes one with `SNAPSHOT=1` (DOT, trucks, drivers, status, add date, rating; gzip) into `history/`, but nothing runs it weekly or keeps the files. Add a weekly GitHub Action that runs it for all states and attaches the files to a GitHub Release (under 2 GB a file) or R2. Feeds every Tier 4 feature.
+2. **Weekly data workflow**: rebuild data in Actions, publish a `data-*` release, deploy the data site, then the main site. Replaces the old `build-data.yml` that commits data.
+3. **Free Socrata app token** as the GitHub secret `SODA_APP_TOKEN` before scheduled pulls.
+4. **January year list**: "Safest trucking fleets in <state> 2027" posts, published in January (launch tip, part 7).
+5. **Settle hosting** (decision f) before any income.
+
+## Tier 1: build first (the core)
+
+| # | Feature | What | Data | Status | Book's warnings |
+|---|---|---|---|---|---|
+| 1 | Company pages | Plain-English summary, OOS rates vs national, inspections by month chart, "what inspectors find", safety rating, age badge, OOS-order banner, authority and insurance, HOS score, driver-to-truck ratio, safety trend, miles per truck, SAFER link | `az4n-8mr2`, `fx4q-ay7w`, `aayw-vxb3`, `876r-jsdb`, `p2mt-9ige`, `6eyk-hxee`, `b7hi-urve` | **done** as the noindex lookup view `/carrier/?dot=` (`assets/js/carrier.js`), with save, print, compare and badge. Indexed real pages: **on hold** (decision b) | Link to live SAFER record; crash numbers say fault is not shown; "not enough data" under minimums; no personal data |
+| 2 | Name search + autocomplete (with DBA) | Type "Wer..." and get Werner with DOT and city | Census `legal_name`, `dba_name` | **done** (`autocomplete.js`, `search.js`, `data/search/` prefix files) | Keep search files small for phones |
+| 3 | Sticky DOT lookup pop-up | Type a DOT or MC number, see a summary in a dialog | Same as company view | **done** (`lookup.js`): `Lookup` button in the header on phones, floating button on wide screens only (owner: nothing floats over text on a phone) | Fetch only safe columns; DOT not covered links to SAFER |
+| 4 | City pages | Every company in a city, largest first, safety numbers beside each | Census, inspections, crashes | **done**: city hubs `/city/<st>/<city>/` and `/safest/` posts for cities over `CITY_PAGE_MIN` | Thin cities are skipped, never padded |
+| 5 | Rankings: safest fleets | Safest by size group and place, most improved | Census, inspections, crashes | **done**: state, city and `/us/` lists (safest, 10-49, 50-199, 200+, most improved, biggest, miles per truck) | Minimums (10 trucks, 20 driver and 20 vehicle inspections); lead with best lists; formula on `/about/` |
+| 6 | Cargo type pages | Reefer, flatbed, tanker, livestock... per state and city | Census `crgo_*` boxes | **partly**: 19 cargo lists per state as posts; city x cargo only in the interactive city view, not as posts | Carriers tick the boxes themselves: "says it hauls" |
+| 7 | Hazmat companies | Hazmat carriers by state, safety numbers | Census `hm_ind`, inspections | **done**: `hazmat-safest` and `cargo-hazmat` lists | City only, never addresses |
+| 8 | Stays-in-state (home time) | Intrastate carriers | Census `carrier_operation` | **done**: `intrastate` and `intrastate-safest` lists | Say "stays in Georgia", not "home every night" |
+| 9 | Lease-on companies | Fleets running many leased trucks | Census owned / term-leased / trip-leased counts | **not started** | Say "may lease on owner-operators"; a count is a hint, not proof of hiring |
+| 10 | Company A vs Company B | Two companies side by side | All of the above | **done** as the noindex tool `/compare/`. Indexed "X vs Y" pages: **on hold** (decision b) | Same as company pages |
+| 11 | Job scam checker | Is the company in a job offer active? | Census name, DBA, city, status | **done**: `/check/` | Say "matches an active company", never "this offer is safe"; tell drivers to call a number they find themselves |
+| 12 | Explainer pages (incl. safety ratings explained) | What is a DOT number, MC number, OOS, safety rating... | Written once | **done**: 9 `/learn/` pages and `/glossary/` | "Not rated" is not a bad mark |
+| 13 | CDL school finder | Registered schools by state and city | Training Provider Registry (tpr.fmcsa.dot.gov, monthly list) | **not started** | Featured spots are income: settle hosting first (decision f) |
+
+Tier 1: 10 done, 1 partly, 2 not started.
+
+## Tier 2: money and audience
+
+| # | Feature | What | Data | Status | Book's warnings |
+|---|---|---|---|---|---|
+| 14 | Crash pages by state and county (Georgia crash map) | Crashes by state and county, maps, trends | `aayw-vxb3` | **partly**: crash counts per carrier, state and city in posts and home ("crashes per 1,000 carriers"); no county field pulled, no maps, no crash post | Never name a company as a cause; "crash reports don't show fault" under every number; no "hire a lawyer" copy |
+| 15 | Moving companies ("is this mover legit?") | Authority, age, insurance, inspections, OOS orders | Census household goods, Motus | **partly**: `cargo-movers` lists and the company view; no mover-specific post or explainer | Check whether complaint counts can be downloaded before promising them |
+| 16 | Broker check | Authority age, bond and insurance, revocations | Motus Carrier, Insur, AuthHist, RevokeSuspend | **partly**: the company view shows broker authority status (`authority.js`); no broker pages, no bond or revocation history | State facts with dates |
+| 17 | Owner-operator self-check + printable report | Your record as brokers see it, one-page print | Census, inspections, crashes, insurance | **partly**: company view has a Print button and a print header with date and SAFER link; no "what to fix" tips | Site name on every copy |
+| 18 | Insurance on file | Active insurance, cancellation dates | `c5y8-a4uz`, `3uet-3z4i` | **partly**: required vs on-file liability and a below-minimum alert; no cancellation history | Show the data date and link to the live FMCSA record |
+| 19 | Free safety badge | Image + snippet companies put on their site | None | **done** (`carrier-badge.js`); the badge rule is an open owner decision | Offer only to fleets with good numbers |
+| 20 | New companies this week | Registrations in the last 7 days per state | Census add date | **done**: `/state/<st>/new-this-week/` and `/new/` | No verdicts on new companies |
+| 21 | Authority revoked this week | Revoked or suspended authorities per state | `e67p-xyd5` daily, `wb4f-neki` history | **not started** | State it as fact with the date, nothing more |
+| 22 | Safest companies to start your career | Safe fleets that hire new CDL grads | FMCSA + company job pages | **not started** | Hiring info is not FMCSA data: check and date it |
+| 23 | Bus and charter companies | Passenger carriers for schools, churches, teams | Census passenger carriers | **done**: `bus-safest` lists; passenger cargo | Write explainers for non-truckers |
+| 24 | Spanish version | Pages under `/es/` | Same data | **not started** | Run once a few hundred pages exist; company names stay as is |
+
+Tier 2: 3 done, 5 partly, 3 not started.
+
+## Tier 3: charts that get shared
+
+| # | Feature | What | Data | Status | Book's warnings |
+|---|---|---|---|---|---|
+| 25 | Best and worst states to drive in | Crash, inspection and OOS rates by state | All | **partly**: home has safest and riskiest states and an all-states table; `/states/` hub; no dedicated post or map | Lead with best |
+| 26 | Toughest inspection states | Share of Level 1 inspections, OOS by state | `fx4q-ay7w` `insp_level_id` | **partly**: OOS by state on the violations view; level mix by state not published | Few inspections: "not enough data" |
+| 27 | Violations by state, this month and by season | Top violations per state, by month, seasonal patterns | `876r-jsdb` | **done** as the interactive view `/violations/?st=` (most common, OOS, by category, by month, winter vs summer). Not an indexed post | Several years so one odd month does not skew it |
+| 28 | Driver-violation leaders | Most common driver write-ups per state | `876r-jsdb` driver categories | **done**: "Write-ups against the driver" on `/violations/` | Never name drivers |
+| 29 | Monthly state report | A few shareable charts per state each month | All | **not started** | Date and source on every chart |
+| 30 | Inspection hotspot map | Where trucks get inspected, by county | Inspection location fields | **not started** | |
+| 31 | Crash conditions (rain, night, ice) | Crashes by weather, light, surface | `aayw-vxb3` (confirm field names) | **not started** | No company names; no fault |
+| 32 | Inspection blitz calendar | Roadcheck, Safe Driver Week, Brake Safety Week dates, then results | CVSA + inspections | **not started** | Dates change every year |
+| 33 | Fleet age | Average truck age from VIN model year | `wt8s-2hbx` | **not started** | Averages only; never publish VINs or plates |
+| 34 | ELD checker | Registered or revoked device, deadline to switch | eld.fmcsa.dot.gov | **not started** | Confirm the replacement deadline per notice |
+| 35 | Cross-border carriers | Mexican and Canadian carriers, border cities | Census country fields | **not started** | Neutral on trade politics |
+
+Tier 3: 2 done, 2 partly, 7 not started.
+
+## Tier 4: needs history first
+
+All need the weekly snapshots (next step 1). Nothing can be built until months of history exist.
+
+| # | Feature | What | Data | Status | Book's warnings |
+|---|---|---|---|---|---|
+| 36 | Fleet growth tracker | Who added the most trucks | Census, saved weekly | **not started** (snapshot writer exists, not scheduled or stored) | Counts lag up to two years |
+| 37 | Fleet size changes (big drops) | Big truck-count drops between snapshots | Census `power_units` weekly | **not started** | Numbers only, never a reason; minimum size and big-drop threshold |
+| 38 | New-authority survival tracker | Share of new companies still running after 1, 2, 3 years | Census add dates + Motus revocations | **not started** | Closures can be voluntary or mergers; explain the method |
+| 39 | Reborn companies (chameleon carriers) | New companies sharing an address with one just revoked | Census address + RevokeSuspend | **not started**; build last | Exact matches only, skip shared addresses, never print the address or names |
+| 40 | DOT physical finder | Certified medical examiners by city | National Registry (search only) | **not started**; lowest priority | Scraping may break its terms |
+
+Tier 4: 0 done, 0 partly, 5 not started.
+
+## Other ideas from parts 1 to 14 (not in the ranked list)
+
+| Idea (part) | Data | Status | Book's warnings |
+|---|---|---|---|
+| Out-of-service gauge, inspection timeline, "what inspectors find" (plan) | `fx4q-ay7w`, `876r-jsdb` | **done** on the company view | Date and source under each chart |
+| Company age badge, OOS-order banner (plan) | Census, `p2mt-9ige` | **done** on the company view | Facts without accusing |
+| Insurance and authority timeline (plan) | `inys-ebih`, `yu5v-wbh6`, `3uet-3z4i` | **partly**: current status only, no timeline | |
+| Hours-of-service score (part 2) | `876r-jsdb` | **done** on the company view, vs state | Show the rate and average, not why |
+| Driver-to-truck ratio (part 2) | Census | **done** | Fact with a short note, not a verdict |
+| Company name history (DBA) (part 6) | Census + snapshots | **partly**: DBA search done; name changes need snapshots | A name change is not wrongdoing |
+| Miles per truck (part 7) | Census `mcs150_mileage` | **done**: company tile and `miles-per-truck` lists | Self-reported; skip tiny fleets and impossible numbers |
+| State stats pages (part 7) | All | **done**: state hub posts | Date every number |
+| Biggest fleets leaderboard (part 7) | Census | **done**: `biggest` lists | Self-reported, can lag |
+| Port of Savannah drayage (part 8) | Census intermodal box | **partly**: `cargo-intermodal` list; no Savannah post | "Says it hauls containers" |
+| Car haulers (part 8) | Census motor vehicles box | **partly**: `cargo-car-haulers` list | Brokers vs carriers; never "safe to use" |
+| Livestock and farm haulers (part 8) | Census livestock, grain boxes | **partly**: state lists; no county posts | "Not enough data" for tiny fleets |
+| Tow and wrecker companies (part 8) | Census name match | **not started** | Say "companies with towing in their name"; no FMCSA phones |
+| Dump, log, tanker, garbage (part 9) | Census cargo boxes | **partly**: state lists exist; no city or county posts | Tanker box does not say fuel vs food-grade |
+| Mobile home movers (part 9) | Census mobile homes box | **not started** (no cargo list) | Link to the live record |
+| National average on every number (part 10) | One averages file | **done** (`meta.national`, ticker, up/down vs national) | Date each average |
+| Night mode with big text (part 10) | CSS | **done** as the terminal theme (light and dark, toggle) | Check contrast in both |
+| Save this company, no account (part 10) | localStorage | **done**: `/saved/` | try/catch around storage |
+| Works offline (part 10) | Manifest + service worker | **not started** | Show the data date; limit cache size |
+| MCS-150 due date checker (part 11) | Pure math | **done**: `/tools/mcs150/` | Word "may be overdue" carefully |
+| Trucking deadlines calendar (part 11) | UCR, IFTA, 2290, MCS-150 | **done**: `/tools/deadlines/`; source text not re-verified (TODO) | Show "checked on [date]" |
+| Cost to start a trucking company (part 11) | EIA, ATRI | **done**: `/tools/cost/` | An estimate, not financial advice |
+| Rate per mile calculator (part 12) | EIA | **done**: `/tools/rate/` | Label as an estimate |
+| Hours-of-service calculator (part 12) | Federal rules | **done**: `/tools/hos/` | A planning tool, not a log; re-check rules yearly |
+| Axle weight and tandem slide (part 12) | Federal limits | **done**: `/tools/axle/`; axle-fix helper in the driver drawer **in progress** (decision e) | States differ; re-weigh after sliding |
+| Trucking glossary (part 13) | Written once | **partly**: one `/glossary/` page with anchors; the book wants one page per term | Write it yourself |
+| QuizBuffet link-up (part 13) | Both sites | **not started** (no links either way) | Original questions only |
+| First-year driver guide (part 13) | Own experience + FMCSA | **not started** | Mark it as experience; pay claims general or sourced |
+| CDL requirements by state (part 13) | State DMV, FMCSA ELDT | **not started** | "Checked on [date]", link the official page |
+| Truck driver pay by state and city (part 13) | BLS wage data | **not started** | Show the year; an average for all drivers |
+| Company safety trend (part 14) | `fx4q-ay7w` | **done**: company view and `most-improved` lists | 5+ inspections in each period |
+| Violation code pages (part 14) | `876r-jsdb` + eCFR | **partly**: plain-English lines on `/violations/`; no page per code; wording not verified against rule text (TODO) | Own words, link the rule; not legal advice |
+| Weekly diesel prices (part 14) | EIA weekly | **not started** | Regional averages, not a station |
+| Truck crash deaths by county (part 14) | NHTSA FARS + crash file | **not started** | Places and trends only; FARS runs a year behind |
+| Write for AI answers (part 7) | | **done**: one-sentence answer under every H1, `lead-fact` on company views | Short, plain, dated facts |
+| Blog layer (owner, 2026-12-15) | Posts | **not started**: `/blog/` index, topic hubs, national question posts, related posts, `/feed.xml`, `BlogPosting` schema (details in CLAUDE.md) | Same quality bar and size limit |
+| Driver tools drawer (owner, decision e) | Official state limits, Census Gazetteer | **in progress** on `driver-tools` | Official state figures only, never fleet card figures |
+| Data site `data.dotdecoded.com` (owner, decision d) | | **in progress** on `external-data` | CORS, deploy order |
+
+Dropped by the book: truck stops and rest areas. Not now: broker alert subscriptions, driver reviews (later, approve each).
+
+## Money (from the book; all wait for decision f)
+
+Light ads; trucking job listings; CDL schools paying for featured spots; truck accident lawyer ads on crash pages (keep the pages factual, never "hire a lawyer" or suggest fault); later maybe approved driver reviews. Outreach to companies on top lists uses the contact info on their own website, never FMCSA records.
+
+## Book rules that apply to every item
+
+No phone numbers, emails, owners' names, street addresses, plates or VINs. Crash records do not show fault. Minimum inspections before comparing or ranking. Best lists before worst. No SMS/CSA scores hidden in 2015. Date and source under every number and chart. Link to the live SAFER record. "Not enough data" instead of guessing. The full list is in CLAUDE.md, "Non-negotiables".

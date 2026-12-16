@@ -1,7 +1,8 @@
 # DOTDecoded
 
 U.S. trucking safety data by state and city, in plain English. Built from free FMCSA public data.
-Live at https://dotdecoded.com (GitHub Pages, repo dotdecoded/dotdecoded). TODO.md tracks what is left.
+Live at https://dotdecoded.com (GitHub Pages, repo dotdecoded/dotdecoded). TODO.md is the short checklist;
+docs/ROADMAP.md holds every planned feature with its data source, status and warnings.
 
 **Who it is for: everybody.** Anyone curious about trucking where they live (families, researchers,
 journalists), shippers and brokers picking a carrier, and drivers picking a company. Write for the general
@@ -12,15 +13,24 @@ reader first; drivers and shippers are sub-cases, never the default audience.
 **states and cities, not single companies** (owner, 2026-12-15): place facts and comparisons lead, company
 names appear only in supporting tables. Never write "Marten LLC is this and that".
 
-## Rules that are never broken
+## Read first (2 minutes)
+- **Product**: a data blog of state, city and list posts built from free FMCSA records, for everybody. Company views exist only as noindex lookups. The look is a financial data terminal.
+- **Master plan**: the owner's book "Trucking Site: The Complete Book v4" (2026-12-14). It is distilled in docs/ROADMAP.md with the owner's later overrides ("Decisions since the book"). Where they differ, the later decision wins.
+- **Hard rules**: the non-negotiables below; no thin pages; no dashes or emojis in visible text; never commit data or generated pages; never push `main` without the owner's go.
+- **Before you change anything**: read TODO.md and the ROADMAP row for the feature, check `git log` and the open branches (other agents may be working), and add a TODO item if the work is new.
+- **Before you report done**: the pre-ship checklist below, then mark the TODO and ROADMAP items done in the same commit.
+- **Do not ask what is already decided here.** Ask the owner only for the open decisions listed in TODO.md ("Owner decisions"), anything that costs money or changes hosting, and anything that would publish a new kind of personal or company-level data.
+
+## Rules that are never broken (non-negotiables, from the book and the owner)
 - Never publish phone numbers, emails, owners' names, street addresses, plates or VINs. The data build scrubs names/DBAs with no letters, SSN/EIN/card/VIN shapes and any 9+ digit run, and drops a name left with fewer than 3 letters.
-- Crash reports don't show fault: say so wherever a crash number appears.
-- Only compare rates after 5+ inspections; only rank after minimums (safest: 10 trucks, 20 driver and 20 vehicle inspections).
+- Crash reports don't show fault: say so under every crash number, in tables, tiles, prose and charts. Never name or suggest a company as the cause of a crash, and never write "hire a lawyer".
+- Only compare rates after 5+ inspections; only rank after minimums (safest: 10 trucks, 20 driver and 20 vehicle inspections; trend: 5+ checks in each year). Below a minimum the page says "not enough data".
 - Lead with "best" lists, not "worst" lists. Show the formula on the method page (/about/).
-- Don't republish the SMS/CSA percentiles Congress had FMCSA hide in 2015; use raw facts.
-- Date and source on every page and chart. Every company view links to its live SAFER record.
+- Don't republish the SMS/CSA percentiles or scores Congress had FMCSA hide in 2015 (that includes the SMS datasets `kjg3-diqy`, `rbkj-cgst`, `4wxs-vbns`, `8mt8-2mdr` and the monthly summaries); use raw inspection, crash and census facts.
+- Date and source under every number, table and chart (screenshots travel without context). Every company view and lookup links to its live SAFER record (`https://safer.fmcsa.dot.gov/`).
 - Facts, not verdicts: never "safe to use"; the job-offer checker says "matches an active company"; say "not enough data" instead of guessing. No invented facts, no legal or financial promises.
-- Don't scrape SAFER. Don't use FMCSA emails for outreach.
+- Don't scrape SAFER or the medical examiner registry. Never use FMCSA contact info (emails, phones) for outreach: use the contact info on a company's own website.
+- Self-reported figures (trucks, drivers, miles, cargo boxes) are labelled as self-reported; a name change, a fleet drop or a revocation is stated as a dated fact, never with a reason.
 - Never put an API token in the repo: GitHub secrets only (SODA_APP_TOKEN).
 - **Never commit generated data or pages** (`data/`, `history/`, `/state/*/`, `/city/*/`, `/us/`, `/states/`, sitemap, old-name stubs). Data ships as a GitHub Release file.
 - Keep pages light for phone data: data files are capped (company/MC files 20 KB gz, others 35 KB gz); measure before adding anything heavy.
@@ -98,8 +108,77 @@ The look is a Bloomberg-terminal / Wall Street data desk (not a copy: no logos o
 - `node scripts/tests/datalayout.test.mjs`; acceptance suite `PLAYWRIGHT_PATH=<playwright> node tests/acceptance.mjs --base http://127.0.0.1:8080 [--states GA,TX]` (budgets, data caps, privacy scan, typing test).
 - Load the real pages in a browser: both themes, 390 px and 1280 px, no page errors, no sideways scroll. In every browser test block `googletagmanager.com` and `google-analytics.com` and set localStorage `dd-consent`.
 
-## Working conventions
-- Commit or push only when the owner asks. Don't commit `data/`, `history/`, screenshots, or the old `build-data.yml` workflow (it commits data; to be replaced).
+## Data sources and Socrata queries
+All FMCSA data comes from data.transportation.gov (Socrata). Join everything on `dot_number`; inspection detail files join to the inspection file on `inspection_id`. Full catalog with status: docs/ROADMAP.md.
 
-## Next: the blog layer (not built yet)
+| Dataset | ID | State filter | Used now |
+|---|---|---|---|
+| Company Census (who, trucks, drivers, cargo, rating, MCS-150 date) | `az4n-8mr2` | `phy_state='GA'`, active `status_code='A'` | yes, `build-data.mjs` |
+| Vehicle Inspection File (3 years of inspections) | `fx4q-ay7w` | `insp_carrier_state='GA'` | yes (24-month window) |
+| Crash File | `aayw-vxb3` | `crash_carrier_state='GA'` | yes |
+| Inspections and Violations | `876r-jsdb` | none: fetched by `inspection_id` | yes, `build-violations.mjs` |
+| Out-of-service orders | `p2mt-9ige` | | yes |
+| Licensing and insurance, Carrier (legacy) | `6eyk-hxee` | | yes |
+| Motus Complete Carrier | `b7hi-urve` | | yes |
+| Motus Carrier / Insur / InsHist / AuthHist / RevokeSuspend | `inys-ebih` / `c5y8-a4uz` / `3uet-3z4i` / `yu5v-wbh6` / `wb4f-neki` | | not yet (the book prefers these for anything current) |
+| Daily change files (carrier, insurance, revocations) | `nakq-58th`, `x96h-evps`, `e67p-xyd5` | | not yet ("revoked this week") |
+| Inspections Per Unit (VINs, plates: never publish) | `wt8s-2hbx` | | not yet (fleet age, averages only) |
+| Inspections and Citations | `qbt8-7vic` | | not yet |
+
+Query keys (append to `https://data.transportation.gov/resource/<id>.json?`):
+- `$limit` rows per call, 50,000 at most; `$offset` rows to skip. **Always pair `$offset` with a stable `$order`** (`$order=dot_number` or `$order=:id`), or pages repeat or skip rows. Stop when a call returns fewer rows than `$limit`.
+- `$where` for AND, OR, `>`, `<`; `$select` for only the columns you need (and `count(*)` to count first); `$group` for aggregates.
+- Many numbers are stored as text: compare with `::number` (`power_units::number > 50`), otherwise "9" > "50".
+- `.csv` instead of `.json` gives a spreadsheet. The whole census: `/api/views/az4n-8mr2/rows.csv?accessType=DOWNLOAD` (big).
+- App token: `$$app_token=...` avoids throttling. Only from the environment (`SODA_APP_TOKEN`, a GitHub secret); never in code, a file, a log line or a commit.
+- Privacy is enforced in the build: every pull `$select`s an allow-list of columns and the build fails if a private column (phone, email, officer names, street address, plate, VIN) appears. Keep it that way when adding a pull.
+
+## Refreshing data (what each step does)
+1. `STATES=ALL node scripts/build-data.mjs` (add `CACHE_DIR=/Users/gradikayamba/dotdecoded-cache/...` while developing, `SNAPSHOT=1` to also write `history/<st>/<date>.json.gz`, `SODA_APP_TOKEN` if set). Pulls census, inspections, crashes, authority and OOS orders for the 24-month window, computes national averages, writes `data/` (carriers, mc, search, cities, rankings, states, meta.json) in a temp folder and swaps it in only if the whole build succeeds. Fails on any file over its size cap or more than `MAX_FILES`.
+2. `node --max-old-space-size=256 scripts/build-violations.mjs` with the env in the Data section. Writes `data/viol/`. When the 24-month window moves, the national parts need one full refetch (see the script header).
+3. Check it: `node scripts/tests/datalayout.test.mjs`, a local build of the pages (below) and the acceptance suite.
+4. Ship it: `tar -czf data.tar.gz data`, publish a GitHub Release tagged `data-YYYYMMDD-<what>` with that file, then `gh workflow run deploy.yml` (the deploy always uses the newest `data-*` release).
+5. New posts get a first-publish date: `node scripts/build-pages.mjs <site> --record` adds new paths to `scripts/published.json`; commit that file.
+6. After a release that adds cities, re-run anything that depends on the city list (for example the "Near me" coordinates, once that branch lands).
+
+## Adding a new list or post type (end to end)
+1. Add a ROADMAP row and a TODO item. Decide the minimums first ("not enough data" below them) and the formula, and check the book's warnings for it.
+2. Data: add a `ranking(slug, group, kind, title, description, list, opts)` call in `scripts/build-data.mjs` (beside `biggest`, `safest`, `cargo-*`). The description is the visible method: write it so a reader can check it. Use an existing `kind` (`safest`, `size`, `improved`, `miles`, `cargo`) where you can; a new `kind` also needs its columns in `columns()` and its advice in `listAdvice()` in `scripts/build-pages.mjs`.
+3. Pages: `build-pages.mjs` turns every list with a count into a post at `rankingPagePath(st, slug)` (`assets/js/paths.js`). Put the slug in `LIST_ORDER` if it should win the duplicate check over other lists. Every new sentence comes from the data and drops itself when its figure is missing.
+4. A new page kind (not a list): add its builder in `build-pages.mjs`, its JSON-LD (Article, BreadcrumbList, FAQPage from the visible FAQ, ItemList for ranked tables), its path helper in `paths.js`, its row in `pages.json` (the sitemap and `check-pages.mjs` read it), and any rule `check-pages.mjs` should enforce for it.
+5. A new fixed page: add a row in `scripts/routes.mjs` and write the source at `<folder>/index.html` with `<base href="/">` and root-absolute links.
+6. Links in: the footer (only links to pages that exist), hubs, related lists. The interactive view `/rankings/?st=&r=` reads the same data.
+7. Run the pre-ship checklist, report what the quality bar cut (the build prints it), and how many bytes and files the site grew by.
+
+## Pre-ship checklist (every change, before reporting done)
+- [ ] Build like deploy into a scratch folder (Local preview section) and `check-pages.mjs` passes.
+- [ ] `node scripts/tests/datalayout.test.mjs` and the acceptance suite pass (budgets, data caps, privacy scan, typing test).
+- [ ] Size: site under 1 GB by the deploy's byte count with room to spare; report the change in bytes and files. Page budgets in `tests/acceptance.mjs` (`BUDGET`) are only raised with the owner's OK, with the date in the comment.
+- [ ] Screenshots of every changed page at 390 px and 1280 px, light and dark; no sideways scroll, nothing floating over text on phones, no page errors. Keep screenshots out of git.
+- [ ] No em or en dashes and no emojis in anything a visitor reads, including strings built in browser JS (`noDash()` only covers build-pages output): `grep -rnP '[\x{2013}\x{2014}]' assets *.html */index.html scripts/build-pages.mjs`.
+- [ ] Honest dates: no "today" stamps; `datePublished` from `published.json`, `dateModified` from the data date.
+- [ ] Every new number has its date, source and, for crashes, the fault note; every minimum shows "not enough data" below it.
+- [ ] TODO.md and docs/ROADMAP.md updated in the same commit.
+
+## Pitfalls learned so far
+- **GitHub Pages 1 GB limit.** The site reached about 920 MB, nearly all of it data: carrier shards about 420 MB, search files about 175 MB, city files about 135 MB, violations about 30 MB; posts are only about 125 MB. That is why single-company pages were never added and why data moves to `data.dotdecoded.com`. Every 1 KB added to the shared footer costs about 4 MB across the site.
+- **Query-string pages are not posts.** The interactive views (`/state/?st=`, `/city/?st=&city=`, `/rankings/?st=&r=`) are one HTML shell for every query, so Google saw them as thin duplicates. They are noindex, never in the sitemap, and send visitors on to the pre-rendered path page when one exists (`goToPage` in `paths.js`; `live=1` keeps the view).
+- **Thin pages hurt the whole site.** A page is only written when the data says something specific (quality bar above). Never pad, never lower a threshold without reporting what it adds.
+- **There is no `index.xml`.** `/sitemap.xml` (a plain urlset) is the one sitemap to submit in Search Console; `robots.txt` points to it. Both are written at deploy.
+- **CORS for the data site.** Browsers fetch JSON cross-origin from `data.dotdecoded.com`; GitHub Pages sends `Access-Control-Allow-Origin: *`. Any new host must do the same, and local tests must point at the right data base (`--data-base`).
+- **Generated pages are gitignored and built in CI.** `/state/*/`, `/city/*/`, `/us/`, `/states/`, `404.html`, the `.html` stubs, `pages.json`, sitemaps and robots.txt exist only in `_site`. Building into the repo folder leaves them around locally: never `git add` them, and use explicit paths in every commit.
+- **Do not commit data.** `data/` and `history/` are gitignored; data ships as a release file. The old `build-data.yml` commits data and stays out of git until it is replaced.
+- **`<base href="/">` on fixed pages** makes `#x` resolve to `/#x`: write `/about/#sources`, and `location.pathname + '?...'` in `history.replaceState`.
+- **Socrata paging** without `$order` silently duplicates or drops rows; text-typed numbers need `::number`.
+- **Dashes in browser-built text** slip past `noDash()` (example: the season labels in `violations-page.js`). Grep the JS too.
+
+## Way of working (branches, TODO, ROADMAP)
+- Several agents may work at once, each on its own branch or git worktree. Work only in the folder and branch you were given; read other branches only with `git -C <dir> diff` or `git log <branch>`.
+- Agents commit on their branch with explicit paths (never `git add -A` or `.`), and check `git diff --cached` before each commit. The coordinator reviews, merges and pushes. **Never push or merge to `main` without the owner's go**; a push to `main` deploys the live site.
+- Every change that finishes a TODO or ROADMAP item marks it done with the date (`[x] (YYYY-MM-DD)` in TODO.md, **done** in the ROADMAP status) in the same commit. New work gets a TODO item, and a ROADMAP row if it is a feature, before it starts.
+- When the owner overrides the book, add it to "Decisions since the book" in docs/ROADMAP.md with the date, and to this file if it changes how to work.
+- Don't commit `data/`, `history/`, screenshots, generated pages or the old `build-data.yml` workflow.
+- Raw downloads, caches and backups live in `/Users/gradikayamba/dotdecoded-cache/`, outside the site folder.
+
+## Next: the blog layer (not built yet; ROADMAP "Other ideas")
 Owner direction 2026-12-15: a `/blog/` index (newest first, excerpts, paginated plain HTML), topic hubs (By state, Rankings, New companies, National facts), standalone national question posts where the data answers with a meaningful table (most carriers, highest/lowest OOS, most crashes per carrier, most new companies this week/month, biggest US fleets, state vs neighbours), "Related posts" at the bottom of every post, `/feed.xml` with honest dates (published.json and data dates), `Blog`/`BlogPosting` schema, and latest posts on the home page. Same quality bar and size limit.
