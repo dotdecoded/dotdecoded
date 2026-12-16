@@ -13,20 +13,26 @@
  *                           a USDOT number they agree on 99.7% of them (the rest: one day apart).
  *   suspensions  nnvr-vhtn  Motus Complete RevokeSuspend - All With History: suspension notices since
  *                           2026-05-18. Only notices still pending (effective after the data date) are kept.
+ *   authHist     p9yb-q9bt  Motus Complete AuthHist - All With History: every status change of every
+ *                           authority (status, FMCSA's reason, status_change_date), no state column. Only
+ *                           the changes of the 7 days to the data date are read, for the "went inactive
+ *                           this week" posts (ROADMAP #21; fetchAuthChanges / revokedForPlace below).
  *
- * Phases (build-data.mjs BUILD_PHASE): fetchSuspensions() runs once in `global` (no state column in the
- * file); fetchStateAuthority() and buildAuthority() run per place in `state`. A one-shot build runs the
+ * Phases (build-data.mjs BUILD_PHASE): fetchSuspensions() and fetchAuthChanges() run once in `global` (no
+ * state column in those files); revokedForPlace() joins the week's changes to each place's census by USDOT
+ * number in `state`; fetchStateAuthority() and buildAuthority() run per place in `state`. A one-shot build runs the
  * same calls in the same order, so staged and one-shot output stay identical.
  *
  * Privacy: only the columns in SELECT are ever requested (no names, addresses, phones or policy numbers);
  * build-data's soda() also checks every response against its forbidden-column list.
  */
-import { motusAuthEntry } from '../assets/js/datalayout.js';
+import { motusAuthEntry, MOTUS_TYPES } from '../assets/js/datalayout.js';
 
 export const AUTH_SOURCES = {
   authority: { id: 'inys-ebih', name: 'FMCSA Motus Carrier (all with history)' },
   motus: { id: 'b7hi-urve', name: 'FMCSA Motus Complete Carrier (all with history)' },
   suspensions: { id: 'nnvr-vhtn', name: 'FMCSA Motus Complete RevokeSuspend (all with history)' },
+  authHist: { id: 'p9yb-q9bt', name: 'FMCSA Motus Complete AuthHist (all with history)' },
 };
 
 const SELECT = ['docket_number', 'usdot_number', 'op_auth_type', 'op_auth_status',
@@ -118,3 +124,91 @@ export function buildAuthority({ official, complete }, suspensions = []) {
 }
 
 const rankOf = (e) => (e.ops.some((o) => o.status === 'Active') ? 3 : e.ops.some((o) => o.status === 'Pending') ? 2 : e.ops.some((o) => o.status === 'Inactive') ? 1 : 0);
+
+// ---------------------------------------------------------------- authority that went inactive this week (#21)
+
+const HIST_SELECT = ['docket_number', 'usdot_number', 'op_auth_type', 'op_auth_status', 'reason', 'status_change_date'];
+const EMAIL = /[^\s;,()]*@[^\s;,()]*/g;
+
+/**
+ * FMCSA's reason text as published, made safe to show: some reasons name the person who filed
+ * ("Withdrawn by name@example.com", "Reinstatement application withdrawn by ...; authority restored to its
+ * prior status"), so every email-like token is cut with the word "by" before it; internal ticket references
+ * ("(MOTUS Issue #220)", "(RP-06)") are dropped; " - " becomes ": " (no dash-like separators on the pages).
+ * Nothing else is reworded.
+ */
+export function cleanReason(s) {
+  let t = String(s ?? '').replace(/\s+/g, ' ').trim();
+  t = t.replace(/\s*\((?:MOTUS Issue[^)]*|RP-\d+[^)]*)\)/gi, '');
+  t = t.replace(new RegExp(`\\s+by\\s+${EMAIL.source}`, 'gi'), '').replace(EMAIL, '');
+  t = t.replace(/\s+[-\u2013\u2014]\s+/g, ': ').replace(/\s+([;,.])/g, '$1').replace(/\s+/g, ' ').trim();
+  t = t.replace(/^[;:,.\s]+|[;:,\s]+$/g, '');
+  return t ? t[0].toUpperCase() + t.slice(1) : 'No reason given';
+}
+
+/**
+ * Global phase: every authority status change dated in (from, asOf] (YYYYMMDD, the "new this week" window),
+ * reduced to the authorities whose latest change in the window made them Inactive. One authority =
+ * USDOT + docket + authority type. When the latest day holds both an Inactive and another status, the order
+ * within the day is unknown, so the authority is left out (counted in stats.sameDay).
+ * Returns { from, asOf, reasons: [clean reason text, sorted], rows: [[usdot, docket, type, date, reasonIndex]]
+ * sorted by USDOT, docket, type }, where type is an index into MOTUS_TYPES or the text of a new type.
+ */
+export async function fetchAuthChanges(soda, from, asOf) {
+  const rows = await soda(AUTH_SOURCES.authHist.id, {
+    $select: HIST_SELECT.join(','),
+    $where: `status_change_date > '${from}' AND status_change_date <= '${asOf}'`,
+  }, 'Motus authority history (status changes this week)');
+  return inactiveThisWeek(rows, from, asOf);
+}
+
+export function inactiveThisWeek(rows, from, asOf) {
+  const byKey = new Map();
+  for (const r of rows) {
+    const dot = num(r.usdot_number), docket = normDocket(r.docket_number), date = ymd8(r.status_change_date);
+    if (!dot || !docket || !r.op_auth_type || !(date > from && date <= asOf)) continue;
+    const key = `${String(dot).padStart(10, '0')}|${docket}|${r.op_auth_type}`;
+    const cur = byKey.get(key);
+    if (!cur || date > cur.date) byKey.set(key, { dot, docket, type: r.op_auth_type, date, list: [r] });
+    else if (date === cur.date) cur.list.push(r);
+  }
+  const stats = { changes: rows.length, authorities: byKey.size, inactive: 0, sameDay: 0 };
+  const picked = [];
+  for (const key of [...byKey.keys()].sort()) {
+    const x = byKey.get(key);
+    const statuses = new Set(x.list.map((r) => r.op_auth_status));
+    if (!statuses.has('Inactive')) continue;
+    if (statuses.size > 1) { stats.sameDay++; continue; }
+    // Several Inactive rows on one day: the first reason in text order, so the pick never depends on row order.
+    const reason = x.list.map((r) => cleanReason(r.reason)).sort()[0];
+    picked.push([x.dot, x.docket, x.type, x.date, reason]);
+  }
+  const reasons = [...new Set(picked.map((p) => p[4]))].sort();
+  const ri = new Map(reasons.map((t, i) => [t, i]));
+  stats.inactive = picked.length;
+  return {
+    from, asOf, reasons, stats,
+    rows: picked.map(([dot, docket, type, date, reason]) => { const t = MOTUS_TYPES.indexOf(type); return [dot, docket, t >= 0 ? t : type, date, ri.get(reason)]; }),
+  };
+}
+
+/**
+ * State phase: the week's inactive authorities of the carriers in this place's census (by USDOT number),
+ * one row per company: [dot, name, city, latest date, trucks or null, [[docket, type, date, reasonIndex], ...]],
+ * newest first, then the most trucks, then USDOT. byDot: USDOT -> { name, city, pu } (pu null when unclear).
+ */
+export function revokedForPlace(rev, byDot) {
+  const per = new Map();
+  for (const [dot, docket, type, date, reason] of rev.rows) {
+    const c = byDot.get(dot);
+    if (!c) continue;
+    if (!per.has(dot)) per.set(dot, []);
+    per.get(dot).push([docket, type, date, reason]);
+  }
+  const rows = [...per].map(([dot, auth]) => {
+    const c = byDot.get(dot);
+    return [dot, c.name, c.city, auth.reduce((m, a) => (a[2] > m ? a[2] : m), ''), c.pu, auth];
+  });
+  rows.sort((a, b) => (a[3] < b[3] ? 1 : a[3] > b[3] ? -1 : 0) || (b[4] ?? -1) - (a[4] ?? -1) || a[0] - b[0]);
+  return rows;
+}

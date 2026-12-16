@@ -22,8 +22,9 @@
  *          BUILD_ANCHOR=<ISO time>  the moment every date of the build comes from (24-month window,
  *                               mileage cutoff year, "new companies" windows, meta.builtAt). Default: now.
  *          BUILD_PHASE=global|state|assemble  a staged build (scripts/stage-data.mjs), in resumable parts:
- *                               global   national averages, OOS orders, dataset dates and pending Motus
- *                                        suspension notices, into <BUILD_PARTS_DIR>/global/
+ *                               global   national averages, OOS orders, dataset dates, pending Motus
+ *                                        suspension notices and the week's authority status changes,
+ *                                        into <BUILD_PARTS_DIR>/global/
  *                               state    one part per place in STATES, into <BUILD_PARTS_DIR>/data-<ST>/
  *                                        (needs the global part there)
  *                               assemble everything across places (national lists, the national new-this-week
@@ -52,9 +53,9 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { encodeCarrier, carrierShardPath, mcShardPath, CARRIER_FIELDS, normKey, slugify as layoutSlug, cityHash, NEW_WEEK_PART_ROWS, usNewWeekPath } from '../assets/js/datalayout.js';
+import { encodeCarrier, carrierShardPath, mcShardPath, CARRIER_FIELDS, normKey, slugify as layoutSlug, cityHash, NEW_WEEK_PART_ROWS, usNewWeekPath, usRevokedWeekPath } from '../assets/js/datalayout.js';
 import { createSodaFetch } from './soda-fetch.mjs';
-import { AUTH_SOURCES, fetchSuspensions, fetchStateAuthority, buildAuthority } from './authority.mjs';
+import { AUTH_SOURCES, fetchSuspensions, fetchStateAuthority, buildAuthority, fetchAuthChanges, revokedForPlace } from './authority.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.join(ROOT, 'data');
@@ -96,7 +97,9 @@ const FOLDER_CAP_GZ = {
 const capFor = (folder) => FOLDER_CAP_GZ[folder] || MAX_FILE_GZ;
 const targetFor = (folder) => Math.floor(capFor(folder) * 0.97); // what packing aims for
 const PACK_TARGET = targetFor('default');
-const FILE_CAP_EXCEPTIONS = [/^states\/[A-Z]{2}-cities\.json$/, /^states\/[A-Z]{2}-new\.json$/]; // loaded only on request
+// Loaded only on request (-cities, -new) or read only by the page build (-revoked; the browser reads the
+// national US-revoked-week files, which are split to the cap).
+const FILE_CAP_EXCEPTIONS = [/^states\/[A-Z]{2}-cities\.json$/, /^states\/[A-Z]{2}-new\.json$/, /^states\/[A-Z]{2}-revoked\.json$/];
 const CARRIER_SHARDS = Number(process.env.CARRIER_SHARDS || 0);  // 0 = smallest dot % N whose biggest shard fits the cap
 const MC_SHARDS = Number(process.env.MC_SHARDS || 0);            // 0 = the same rule for MC -> USDOT files
 const CITY_PACK_MIN = envInt('CITY_PACK_MIN', 200);              // cities this big are packed first-fit (state file maps them)
@@ -1148,6 +1151,19 @@ async function buildState(st, national, sharedOos, ctx) {
   await writeJSON(`states/${st}.json`, stateFile);
   if (citiesFile) await writeJSON(`states/${st}-cities.json`, citiesFile);
   await writeJSON(`states/${st}-new.json`, newFile);
+  // Authority that went inactive this week (global part's AuthHist changes joined to this census by USDOT).
+  // Absent when the global part predates it: no file, and the pages skip the posts.
+  let revokedWeek = null;
+  if (ctx.revoked) {
+    const byDot = new Map(carriers.map((c) => [c.dot, { name: c.dba || c.name, city: c.city, pu: plausibleSize(c) ? c.pu : null }]));
+    const rows = revokedForPlace(ctx.revoked, byDot);
+    revokedWeek = rows.length;
+    await writeJSON(`states/${st}-revoked.json`, {
+      st, asOf: ctx.revoked.asOf, from: ctx.revoked.from, days: NEW_DAYS.week, reasons: ctx.revoked.reasons,
+      cols: ['dot', 'name', 'city', 'date', 'powerUnits', 'auth'], authCols: ['docket', 'type', 'date', 'reason'], rows,
+    });
+    log(`${st}: ${rows.length.toLocaleString()} companies with an authority that went inactive this week`);
+  }
 
   if (process.env.SNAPSHOT) {
     const snap = {
@@ -1165,6 +1181,7 @@ async function buildState(st, national, sharedOos, ctx) {
 
   const seconds = Math.round((Date.now() - tState) / 1000);
   log(`${st}: done in ${seconds}s (heap ${Math.round(process.memoryUsage().heapUsed / 1e6)} MB, rss ${Math.round(process.memoryUsage().rss / 1e6)} MB)`);
+  if (revokedWeek != null) authCoverage.revokedWeek = revokedWeek;
   return { st, carriers: carriers.length, cities: cityIndex.length, ratings, authCoverage, seconds };
 }
 
@@ -1215,11 +1232,13 @@ function checkAnchor(id, part) {
 /** Global part: national averages, OOS orders, dataset dates and pending suspension notices (authority.mjs). */
 async function fetchGlobal() {
   const start = new Date().toISOString();
-  const [national, oosRows, updated, susp] = await Promise.all([
+  const weekFrom = ymd(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - NEW_DAYS.week)));
+  const [national, oosRows, updated, susp, rev] = await Promise.all([
     nationalAverages(),
     soda(DATASETS.oosOrders.id, { $select: 'dot_number,oos_date,oos_reason', $where: 'rescind_date IS NULL' }, 'OOS orders'),
     Promise.all(Object.entries(DATASETS).map(async ([k, d]) => [k, await datasetUpdated(d.id)])),
     fetchSuspensions(soda, ymd(now)),
+    fetchAuthChanges(soda, weekFrom, ymd(now)),
   ]);
   const oos = new Map();
   for (const r of oosRows) {
@@ -1231,8 +1250,8 @@ async function fetchGlobal() {
   }
   const fetch = { start, end: new Date().toISOString() };
   await writePart('global', (dir) => writeFile(path.join(dir, 'global.json'),
-    JSON.stringify({ v: 2, anchor: now.toISOString(), window: WINDOW, fetch, national, updated, susp, oos: [...oos] })));
-  log(`Global part: ${oos.size.toLocaleString()} OOS orders, ${susp.length.toLocaleString()} pending suspension notices`);
+    JSON.stringify({ v: 2, anchor: now.toISOString(), window: WINDOW, fetch, national, updated, susp, rev, oos: [...oos] })));
+  log(`Global part: ${oos.size.toLocaleString()} OOS orders, ${susp.length.toLocaleString()} pending suspension notices, ${rev.rows.length.toLocaleString()} authorities inactive this week (${rev.stats.sameDay} left out: another status the same day)`);
 }
 
 async function loadGlobal() {
@@ -1254,7 +1273,7 @@ async function buildStatePart(st, g) {
     try {
       Object.assign(scrubbed, ZERO_SCRUB());
       writers.search.top = [];
-      const ctx = { layoutMeta: newLayoutMeta(), suspensions: g.susp, nationalPool: [], nationalStats: { sized: 0 } };
+      const ctx = { layoutMeta: newLayoutMeta(), suspensions: g.susp, revoked: g.rev || null, nationalPool: [], nationalStats: { sized: 0 } };
       const result = await buildState(st, g.national, g.oos, ctx);
       const top = writers.search.top;
       top.sort((a, b) => b[5] - a[5] || a[0] - b[0]);
@@ -1313,6 +1332,37 @@ async function writeUsNewWeek() {
   await writeJSON(rel(1), { st: 'US', ...head, total: rows.length, parts, rows: rows.slice(0, NEW_WEEK_PART_ROWS) });
   for (let i = 2; i <= parts; i++) await writeJSON(rel(i), { part: i, rows: rows.slice((i - 1) * NEW_WEEK_PART_ROWS, i * NEW_WEEK_PART_ROWS) });
   log(`New this week (US): ${rows.length.toLocaleString()} carriers in ${parts} file${parts === 1 ? '' : 's'}`);
+}
+
+/**
+ * The national "authority inactive this week" files (usRevokedWeekPath in datalayout.js): every place's
+ * rows from states/<ST>-revoked.json, newest first (then place order, then each place's own order), split
+ * like the new-this-week files. The head also counts the week's companies that are in no place's active
+ * census (their USDOT number is not active, or their census place is outside the 56): `unplaced`, and the
+ * authorities left out because they were active again the same day (`sameDay`, see authority.mjs).
+ * Assembly only, so staged and one-shot builds match. Returns the counts for build.json.
+ */
+async function writeUsRevokedWeek(rev) {
+  const rows = [], placed = new Set();
+  let head = null;
+  for (const st of STATES) {
+    const f = path.join(OUT, 'states', `${st}-revoked.json`);
+    if (!(await stat(f).then(() => true, () => false))) return null; // a part from before #21: no national files
+    const n = JSON.parse(await readFile(f, 'utf8'));
+    if (!head) head = { asOf: n.asOf, from: n.from, days: n.days, reasons: n.reasons, cols: ['st', ...n.cols], authCols: n.authCols };
+    for (const r of n.rows) { rows.push([st, ...r]); placed.add(r[0]); }
+  }
+  if (!head) return null;
+  const companies = new Set(rev.rows.map((r) => r[0])).size;
+  const d = head.cols.indexOf('date');
+  rows.sort((x, y) => (x[d] < y[d] ? 1 : x[d] > y[d] ? -1 : 0)); // stable: place order, then the place's own order
+  const parts = Math.max(1, Math.ceil(rows.length / NEW_WEEK_PART_ROWS));
+  const rel = (i) => usRevokedWeekPath(i).slice('data/'.length);
+  const unplaced = companies - placed.size;
+  await writeJSON(rel(1), { st: 'US', ...head, total: rows.length, unplaced, sameDay: rev.stats.sameDay, parts, rows: rows.slice(0, NEW_WEEK_PART_ROWS) });
+  for (let i = 2; i <= parts; i++) await writeJSON(rel(i), { part: i, rows: rows.slice((i - 1) * NEW_WEEK_PART_ROWS, i * NEW_WEEK_PART_ROWS) });
+  log(`Authority inactive this week (US): ${rows.length.toLocaleString()} companies in ${parts} file${parts === 1 ? '' : 's'}, ${unplaced.toLocaleString()} in no active census`);
+  return { authorities: rev.rows.length, companies, placed: placed.size, unplaced, sameDay: rev.stats.sameDay, changes: rev.stats.changes };
 }
 
 async function main() {
@@ -1385,6 +1435,7 @@ async function main() {
     await writeJSON('states/US.json', { st: 'US', name: 'United States', national: true, states: STATES, rankings: index });
   }
   if (nationalLists) await writeUsNewWeek();
+  const revokedUs = nationalLists && g.rev ? await writeUsRevokedWeek(g.rev) : null;
   const fin = await finalize(layoutMeta, patches);
   log(`Finalized: ${fin.shards.toLocaleString()} carrier shards (largest ${Math.round(fin.biggestShard / 1024)} KB raw${fin.gzMax ? `, ${(fin.gzMax / 1024).toFixed(1)} KB gz; median ${(fin.gzMedian / 1024).toFixed(1)} KB gz` : ''}), ${fin.mc.files} MC files, ${fin.search.files} search files${fin.search.biggest ? ` (largest ${Math.round(fin.search.biggest / 1024)} KB)` : ''}, ${patches.size} carriers with national ranks`);
   const fileCap = LAYOUT === 2 ? await checkFileCap() : null;
@@ -1437,6 +1488,7 @@ async function main() {
         sources: Object.fromEntries(Object.entries(AUTH_SOURCES).map(([k, d]) => [k, d.id])),
         rule: 'one entry per docket; for each docket and authority type the official Motus row wins, the complete file fills the rest; susp = an involuntary suspension notice effective after the data date on an active authority',
         suspensionNotices: g.susp.length,
+        ...(revokedUs ? { inactiveThisWeek: { from: g.rev.from, asOf: g.rev.asOf, ...revokedUs } } : {}),
         perState: Object.fromEntries(states.map((x) => [x.st, x.authCoverage])),
       },
     },

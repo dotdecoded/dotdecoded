@@ -296,6 +296,15 @@ export const stateCitiesPath = (st) => `data/states/${st}-cities.json`;
 export const NEW_WEEK_PART_ROWS = 500;
 export const usNewWeekPath = (part = 1) => (part === 1 ? 'data/states/US-new-week.json' : `data/states/US-new-week-${part}.json`);
 
+/**
+ * Every company in the 56 places with an operating authority that went Inactive in the 7 days to the data
+ * date (FMCSA Motus AuthHist), for the national post /us/revoked-this-week/ (build-data.mjs assembly, only
+ * when every place is built). Same split as usNewWeekPath: part 1 is the head ({ asOf, from, days, reasons,
+ * cols (with "st" first), authCols, total, unplaced, parts, rows }), parts 2..n carry { part, rows }.
+ * Per place: states/<ST>-revoked.json (read by the page build only). Releases before 2026-12 have neither.
+ */
+export const usRevokedWeekPath = (part = 1) => (part === 1 ? 'data/states/US-revoked-week.json' : `data/states/US-revoked-week-${part}.json`);
+
 /** True when this state file is the small v2 head (full city list in stateCitiesPath). */
 export const stateIsHead = (stateJson) => !!stateJson && Number.isInteger(stateJson.cityCount);
 
