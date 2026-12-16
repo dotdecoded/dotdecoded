@@ -5,6 +5,7 @@ import {
 import { badge, oosVerdict, RATING, OPERATION, suspectSize } from './safety.js';
 import { placeName } from './states.js';
 import { isSaved, toggleSaved, storageWorks } from './saved-store.js';
+import { sourceText } from './source.js';
 import { isActive, entryStatus, authoritySummary, kinds as authKinds, STATUS_BADGE, suspText } from './authority.js';
 
 layout('search');
@@ -217,7 +218,8 @@ function render(c, meta) {
   const months = meta.window.months;
   const badgeOk = qualifiesForBadge(c, meta, vV, dV);
   const ranks = rankLines(c.rank, c.st);
-  const chartSrc = `Source: FMCSA Vehicle Inspection File, ${windowText}. Data built ${date(meta.builtAt.slice(0, 10))}.`;
+  const built = date(meta.builtAt.slice(0, 10));
+  const chartSrc = `${sourceText(built)} Inspections from ${windowText}.`;
 
   $('#main').innerHTML = `
     <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › <a href="/state/?st=${esc(c.st)}">${esc(stName)}</a> › ${cityKnown ? `<a href="/city/?st=${c.st}&city=${esc(c.citySlug)}">${esc(nice(c.city))}</a>` : esc(nice(c.city))} › USDOT ${c.dot}</nav>
@@ -278,7 +280,7 @@ function render(c, meta) {
           <dt>Most recent</dt><dd>${date(k.last)}</dd>
         </dl>
         ${c.pu > 0 && !sizeOdd ? `<p class="per-unit">That is <b>${(k.n / c.pu).toFixed(2)}</b> crashes per power unit over two years.</p>` : ''}` : '<p class="nodata">No reportable crashes in the last 24 months.</p>'}
-        <p class="src">Crash counts include crashes where the company was not at fault. FMCSA's crash file does not show fault. Source: FMCSA Crash File, ${esc(windowText)}.</p>
+        <p class="src">Crash counts include crashes where the company was not at fault. Crash reports do not show fault. ${esc(sourceText(built))} Crashes from ${esc(windowText)}.</p>
       </section>
     </div>
 
@@ -292,7 +294,7 @@ function render(c, meta) {
     <div class="grid two">
       <section class="card">
         <h2>Operating authority &amp; insurance <small><a class="learn" href="/learn/operating-authority/">What is this?</a></small></h2>
-        ${c.auth.length ? (authSum.brokerOnly ? `<p>Registered as ${esc(authSum.brokerOnly)}, not as a motor carrier.</p>` : '') + c.auth.map(authBlock).join('<hr>') + (c.auth.some((a) => a.src === 'motus') ? `<p class="src">${authSource(meta, c)} Check the <a href="${saferUrl(c.dot)}">live SAFER record</a> before you rely on it.</p>` : '') : authUnknown ? `<p class="nodata">Authority records for companies registered after ${authThrough ? esc(date(String(authThrough).slice(0, 6))) : 'early 2026'} are not in the public FMCSA licensing file we use. Check this company's authority on its <a href="${saferUrl(c.dot)}">live SAFER record</a>.</p>` : `<p class="nodata">No MC authority on file. ${forHire ? 'For-hire companies crossing state lines normally need one.' : 'Private and intrastate companies usually don\'t need one.'}</p>`}
+        ${c.auth.length ? (authSum.brokerOnly ? `<p>Registered as ${esc(authSum.brokerOnly)}, not as a motor carrier.</p>` : '') + c.auth.map(authBlock).join('<hr>') + (c.auth.some((a) => a.src === 'motus') ? `<p class="src">${authSource(meta, c)} Check the <a href="${saferUrl(c.dot)}">live SAFER record</a> before you rely on it.</p>` : '') : authUnknown ? `<p class="nodata">Authority records for companies registered after ${authThrough ? esc(date(String(authThrough).slice(0, 6))) : 'early 2026'} are not in the FMCSA data we use. Check this company's authority on its <a href="${saferUrl(c.dot)}">live SAFER record</a>.</p>` : `<p class="nodata">No MC authority on file. ${forHire ? 'For-hire companies crossing state lines normally need one.' : 'Private and intrastate companies usually don\'t need one.'}</p>`}
       </section>
       <section class="card">
         <h2>Registration</h2>
@@ -320,7 +322,7 @@ function render(c, meta) {
     ${badgeOk ? '<section class="card badge-card pending" id="badge-slot" aria-label="Show this on your website"></section>' : ''}
 
     <p class="src print-only">Printed from DOTDecoded. Charts and the full record are on the web page for USDOT ${c.dot}. Always confirm the live record on FMCSA SAFER (address at the top of this page).</p>
-    <p class="src">Sources: ${Object.values(meta.sources).map((s) => `<a href="${esc(s.url)}">${esc(s.name)}</a>${s.updated ? ` (updated ${date(s.updated)})` : ''}`).join(', ')}.
+    <p class="src">${esc(sourceText(built))} <a href="/about/#sources">How it works</a>.
       Confirm on the official <a href="${saferUrl(c.dot)}">FMCSA SAFER snapshot</a>.</p>`;
 
   const drawOos = (charts) => charts.compareRates($('#oos-chart'), {
@@ -418,14 +420,11 @@ function printCopyOfCategoryTable(slot) {
   slot.querySelector('.viol-cats').after(box);
 }
 
-/** Source line for Motus authority entries: the files, with their dates (meta.sources, written by build-data). */
+/** Source line for Motus authority entries: "FMCSA data" and the build date (dataset names live on /about/ only). */
 function authSource(meta, c) {
-  const s = meta.sources || {};
-  const link = (x, fallback) => (x?.url ? `<a href="${esc(x.url)}">${esc(x.name || fallback)}</a>` : esc(fallback)) + (x?.updated ? ` (updated ${date(x.updated)})` : '');
-  if (!c.auth.some((a) => a.ops)) { // releases before 2026-12-16: Motus rows filled companies past the legacy file
-    return `Authority and insurance from ${link(s.motus, 'the FMCSA Motus carrier file')}. Revocation status is not in this file.`;
-  }
-  return `Authority and insurance from FMCSA's Motus registration files: ${link(s.authority, 'Motus Carrier')}, and ${link(s.motus, 'Motus Complete Carrier')} for companies that file does not list yet. Suspension notices from ${link(s.suspensions, 'Motus RevokeSuspend')}.`;
+  const src = esc(sourceText(date(meta.builtAt.slice(0, 10))));
+  if (!c.auth.some((a) => a.ops)) return `${src} Revocation status is not in this data.`; // releases before 2026-12-16
+  return `${src} FMCSA updates authority and insurance records daily, so ours can be days behind.`;
 }
 
 const STAT = { A: ['good', 'Active'], I: ['neutral', 'Inactive'], N: null };

@@ -3,12 +3,13 @@
 // fallback, on a page served without it (the repo root in a local preview).
 // It repeats on ~3,900 pages, so keep it short: every byte here is ~4 MB of site.
 import { STATE_NAMES } from './states.js';
+import { sourceText } from './source.js';
 
 const CODES = Object.keys(STATE_NAMES).sort();
 const a = ([label, href]) => `<a href="${href}">${label}</a>`;
 
-/** "Data: FMCSA public records ..., as of December 12, 2026." (the date part is optional). */
-export const dataLine = (asOf) => `Data: FMCSA public records via data.transportation.gov${asOf ? `, as of ${asOf}` : ''}. Not affiliated with FMCSA or USDOT.`;
+/** "Source: FMCSA data, as of December 12, 2026. Not affiliated ..." (the date part is optional). */
+export const dataLine = (asOf) => `${sourceText(asOf)} Not affiliated with FMCSA or USDOT.`;
 
 /**
  * stateHref(st) -> the link for a place (its post, or the interactive view when it has none).

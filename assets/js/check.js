@@ -1,6 +1,7 @@
 // Job-offer check: what the public registration says about the company named in an offer.
 // Wording rule: "matches an active registration", never "safe", "legit" or "scam" about a company.
 import { $, params, layout, fail, getMeta, getCarrier, parseQuery, resolveNumber, esc, int, date, monthsSince, nice, plural, track } from './core.js';
+import { sourceText } from './source.js';
 import { badge, OPERATION, suspectSize } from './safety.js';
 import { coveragePhrase } from './coverage.js';
 import { rememberLookup } from './recent.js';
@@ -19,7 +20,7 @@ main().catch(fail);
 
 async function main() {
   meta = await getMeta();
-  setSource(false);
+  setSource();
 
   lazyAutocomplete(input, { onPick: (item) => { setUrl({ dot: item.dot }); showDot(item.dot, 'name').catch(fail); } });
   form.addEventListener('submit', (e) => {
@@ -39,12 +40,9 @@ async function main() {
   else if (q) { input.value = q; await run(q); }
 }
 
-/** Source line: census, every authority file in meta.sources (Motus since 2026-12-16; older releases name the legacy file and Motus only when used), OOS orders. */
-function setSource(motus) {
-  const link = (s) => `<a href="${esc(s.url)}">${esc(s.name)}</a>${s.updated ? ` (updated ${date(s.updated)})` : ''}`;
-  const s = meta.sources;
-  const authFiles = s.suspensions ? [s.authority, s.motus, s.suspensions] : [s.authority, ...(motus && s.motus ? [s.motus] : [])];
-  $('#check-src').innerHTML = `Source: ${[s.census, ...authFiles.filter(Boolean)].map(link).join(', ')} and ${link(s.oosOrders)}. Data built ${date(meta.builtAt.slice(0, 10))}. Registrations change daily; SAFER has the live record.`;
+/** Source line: "FMCSA data" and the build date (dataset names live on /about/ only). */
+function setSource() {
+  $('#check-src').textContent = `${sourceText(date(meta.builtAt.slice(0, 10)))} Registrations change daily; SAFER has the live record.`;
 }
 
 function setUrl(o) {
@@ -53,7 +51,7 @@ function setUrl(o) {
 }
 
 async function run(v) {
-  setSource(false);
+  setSource();
   out.innerHTML = '<p class="loading">Checking</p>';
   const p = parseQuery(v);
   if (p.type !== 'name') {
@@ -77,7 +75,7 @@ async function run(v) {
 }
 
 async function showDot(dot, via = 'dot') {
-  setSource(false);
+  setSource();
   out.innerHTML = '<p class="loading">Checking</p>';
   const c = await getCarrier(dot);
   if (c) { input.value = `USDOT ${c.dot}`; return result(c, { type: 'dot', n: dot }, via); }
@@ -143,7 +141,7 @@ function result(c, p, via = p.type === 'mc' ? 'mc' : 'dot') {
   for (const a of sum.suspended) notes.push(['warn', `Suspension notice served (${esc(a.docket)})`, esc(suspText(a, date))]);
   if (!c.insp) notes.push(['info', 'No roadside inspections in the last 24 months', 'Common for small and local companies. On its own it says little.']);
 
-  setSource(sum.motus);
+  setSource();
   out.innerHTML = `<section class="card check-result">
     <h2>Registration found</h2>
     <p class="match-line">${esc(matchedBy)} <b>matches an active registration</b> in the FMCSA company census.</p>

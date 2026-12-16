@@ -1,5 +1,6 @@
 import { $, $$, layout, fail, getMeta, getCarrier, esc, date, nice, track } from './core.js';
 import { carrierTable } from './carrier-table.js';
+import { sourceText } from './source.js';
 import { getSaved, removeSaved, clearSaved, storageWorks } from './saved-store.js';
 
 layout('saved');
@@ -49,7 +50,7 @@ async function main() {
       <h2>Saved <small class="muted">${dots.length} on this device</small></h2>
       <div id="saved-table"></div>
       ${later.length ? `<p class="saved-more"><button type="button" class="btn secondary" id="show-more">Show ${Math.min(PAGE, later.length)} more</button> <small class="muted">${later.length} not loaded yet, to save mobile data</small></p>` : ''}
-      <p class="src">Out-of-service rates are shown only after 5 or more inspections. Crash counts include crashes where the company was not at fault; FMCSA's crash file does not show fault. Inspections and crashes cover ${date(meta.window.start)} to ${date(meta.window.end)}. Source: FMCSA public data, built ${date(meta.builtAt.slice(0, 10))}.</p>
+      <p class="src">Out-of-service rates are shown only after 5 or more inspections. Crash counts include crashes where the company was not at fault; crash reports do not show fault. Inspections and crashes cover ${date(meta.window.start)} to ${date(meta.window.end)}. ${esc(sourceText(date(meta.builtAt.slice(0, 10))))}</p>
     </section>
     ${missing.length ? `<section class="card"><h2>Not found in our current data</h2><p>These saved USDOT numbers are no longer in our data. The company may have become inactive. Check the live record on FMCSA SAFER.</p><ul class="saved-missing">${missing.map((d) => `<li><a href="https://safer.fmcsa.dot.gov/query.asp?searchtype=ANY&query_type=queryCarrierSnapshot&query_param=USDOT&query_string=${d}">USDOT ${d}</a></li>`).join('')}</ul></section>` : ''}
     <section class="card">

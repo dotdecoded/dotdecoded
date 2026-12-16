@@ -1,6 +1,7 @@
 // Shared pieces for the list pages (ranking, city, new companies): a sortable table that
 // sorts the whole list and then shows it a page at a time, plus the standard carrier columns.
 import { $, $$, esc, int, pct, nice, date } from './core.js';
+import { sourceText } from './source.js';
 import { badge, RATING } from './safety.js';
 import { ROW } from './carrier-row.js';
 
@@ -127,9 +128,7 @@ export function sortTable(host, rows, cols, opts = {}) {
   };
 }
 
-/** "Built …. Sources: …" line for under a list. */
-export function sourceLine(meta, { census = true, safety = true, extra = '' } = {}) {
-  const s = meta.sources;
-  const src = [census && s.census, ...(safety ? [s.inspections, s.crashes, s.oosOrders] : [])].filter(Boolean);
-  return `<p class="src">Built ${date(meta.builtAt.slice(0, 10))}.${safety ? ` Inspections and crashes ${date(meta.window.start)} to ${date(meta.window.end)}.` : ''} Sources: ${src.map((x) => `<a href="${x.url}">${esc(x.name)}</a>`).join(', ')}.${safety ? ' Crash counts include every reportable crash and do not show who was at fault.' : ''}${extra ? ` ${extra}` : ''} <a href="/about/">How it works</a>.</p>`;
+/** "Source: FMCSA data, as of …" line for under a list (dataset names live on /about/ only). */
+export function sourceLine(meta, { safety = true, extra = '' } = {}) {
+  return `<p class="src">${esc(sourceText(date(meta.builtAt.slice(0, 10))))}${safety ? ` Inspections and crashes ${date(meta.window.start)} to ${date(meta.window.end)}.` : ''}${safety ? ' Crash counts include every reportable crash and do not show who was at fault.' : ''}${extra ? ` ${extra}` : ''} <a href="/about/">How it works</a>.</p>`;
 }

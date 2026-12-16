@@ -1,4 +1,5 @@
 import { $, params, layout, fail, getMeta, parseQuery, resolveNumber, esc, nice, date, track } from './core.js';
+import { sourceText } from './source.js';
 import { attachAutocomplete, suggest, displayName, trucksText, placeText, recentLookups, rememberLookup, clearRecentLookups } from './autocomplete.js';
 import { coveragePhrase, placeName } from './coverage.js';
 
@@ -80,7 +81,6 @@ async function run(q) {
   track('search', { search_term: lastTerm, results: shown.length, state_filter: 'all' });
   if (!shown.length) track('search_no_results', { search_term: lastTerm });
   const states = [...new Set(shown.map((r) => r.st).filter(Boolean))].sort();
-  const census = meta.sources?.census;
   out.innerHTML = shown.length
     ? `<div class="results-head"><p class="muted">${shown.length >= MAX_RESULTS ? `Top ${MAX_RESULTS} matches, closest names first. Add a word to narrow it down.` : `${shown.length} match${shown.length === 1 ? '' : 'es'}, closest names first.`}</p>
        ${states.length > 1 ? `<label class="st-filter">State <select id="st-filter"><option value="">All (${states.length})</option>${states.map((s) => `<option value="${esc(s)}">${esc(placeName(s))} (${shown.filter((r) => r.st === s).length})</option>`).join('')}</select></label><span class="muted" id="st-count" role="status"></span>` : ''}</div>
@@ -88,6 +88,6 @@ async function run(q) {
          <b>${esc(displayName(r))}</b>${r.dba ? ` <small class="muted">(${esc(nice(r.name))})</small>` : ''}
          <span class="meta">USDOT ${r.dot} · ${esc(placeText(r))} · ${esc(trucksText(r))}</span></a>`).join('')}</div>
        <p class="src">Truck counts are reported by each company and not checked by FMCSA. Counts that cannot be right are shown as “unclear”.
-         Source: ${census ? `<a href="${esc(census.url)}">${esc(census.name)}</a>${census.updated ? ` (updated ${date(census.updated)})` : ''}` : 'FMCSA company census'}. Data built ${date(meta.builtAt.slice(0, 10))}.</p>`
+         ${esc(sourceText(date(meta.builtAt.slice(0, 10))))}</p>`
     : `<p>No carriers named “${esc(q)}” among companies based in ${esc(coveragePhrase(meta.states.map((s) => s.st)))}. Check the spelling, try fewer words, or search by USDOT or MC number.</p>`;
 }
