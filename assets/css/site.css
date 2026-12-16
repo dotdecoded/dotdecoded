@@ -107,10 +107,22 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1rem 0; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ticker { --text: #ecebe6; --text-2: #a0a4ad; --accent: #ffa630; --line: #2a2e36; } }
 
 /* ---------- header / footer */
-.theme-toggle { margin-left: auto; display: inline-flex; align-items: center; gap: .4rem; background: transparent; color: var(--text-2); border: 1px solid var(--line-2); border-radius: var(--radius); padding: .42rem .6rem; font: 600 .7rem/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; cursor: pointer; white-space: nowrap; }
-.theme-toggle:hover { color: var(--accent); border-color: var(--accent); }
+.theme-toggle, .hdr-near { margin-left: auto; display: inline-flex; align-items: center; gap: .4rem; background: transparent; color: var(--text-2); border: 1px solid var(--line-2); border-radius: var(--radius); padding: .42rem .6rem; font: 600 .7rem/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; cursor: pointer; white-space: nowrap; }
+.theme-toggle:hover, .hdr-near:hover { color: var(--accent); border-color: var(--accent); }
 .theme-toggle i { width: .7rem; height: .7rem; border: 1px solid currentColor; background: linear-gradient(to right, currentColor 50%, transparent 50%); flex: none; }
 .cmd ~ .theme-toggle { margin-left: 0; }
+/* Driver tools (core.js setupDriver; the dialogs: driver.css, loaded on first use) */
+.hdr-near { grid-area: near; margin: 0 !important; }
+.site-header .wrap:has(.hdr-near) { grid-template-columns: auto auto minmax(0, 1fr) auto auto; grid-template-areas: "logo nav cmd near toggle"; }
+.hdr-near i { width: .5rem; height: .5rem; border: 2px solid; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
+.drv-dock { position: fixed; left: 1rem; bottom: 1rem; z-index: 40; display: flex; gap: .5rem; }
+.drv-axle i { width: .9rem; height: .45rem; border: 2px solid; margin-bottom: .2rem; box-shadow: -.2rem .4rem 0 -.13rem, .3rem .4rem 0 -.13rem; }
+.ft-in .drv-axle, .consent-open .drv-dock { display: none; }
+@media (min-width: 1240px) { .drv-tab { position: fixed; left: 0; top: 42%; writing-mode: vertical-rl; transform: rotate(180deg); } }
+@media (max-width: 1239px) { .ft-in .drv-dock { display: none; } }
+@media (max-width: 939px) { .site-header .wrap:has(.hdr-near) { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "logo cmd near toggle" "nav nav nav nav"; } }
+@media (max-width: 860px) { .drv-dock { left: 0; right: 0; bottom: 0; padding: .4rem 1rem; background: var(--surface); border-top: 1px solid var(--line-2); } .drv-dock .btn { flex: 1; min-height: 2.75rem; background: var(--surface-2); color: var(--accent); border-color: var(--line-2); } }
+@media (max-width: 640px) { .hdr-near { justify-content: center; min-width: 2.75rem; } .hdr-near span, .wrap:has(.hdr-near) .theme-toggle span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
 .site-header { background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 30; }
 .site-header .wrap { display: flex; align-items: center; gap: .5rem 1.25rem; min-height: 52px; flex-wrap: wrap; }
 .logo { color: var(--text); text-decoration: none; font: 700 1.05rem/1 var(--mono); letter-spacing: .04em; text-transform: uppercase; display: inline-flex; align-items: center; padding: .35rem 0; }
@@ -387,7 +399,7 @@ dialog.lookup .close:hover { color: var(--text); }
   :root, :root[data-theme="dark"], :root:not([data-theme="light"]) { color-scheme: light; --bg: #fff; --surface: #fff; --surface-2: #f3f3f3; --surface-3: #eee; --line: #ccc; --line-2: #999; --text: #111; --text-2: #444; --accent: #8a4b00; --link: #8a4b00;
     --series-1: #c26a00; --series-2: #2a6fd6; --good: #1f9d55; --warn: #cfa500; --bad: #d5372e;
     --good-ink: #0b6b2c; --warn-ink: #5f4b00; --bad-ink: #a3231b; --good-bg: #fff; --warn-bg: #fff; --bad-bg: #fff; --ref: #444; --grid: #fff; --inset: #fff; }
-  .lookup-fab, .hdr-lookup, .ft-cols, .site-nav, .searchbar, .cmd, .ticker, .theme-toggle { display: none !important; }
+  .lookup-fab, .hdr-lookup, .drv-dock, .hdr-near, .ft-cols, .site-nav, .searchbar, .cmd, .ticker, .theme-toggle { display: none !important; }
   .site-header { position: static; }
   .hero { background: #fff; }
 }
@@ -448,7 +460,7 @@ main { min-height: calc(100vh - var(--ticker-h) - var(--hdr-h)); min-height: cal
 @media print { .site-header .wrap { display: flex; } main, #hero-board { min-height: 0; } }
 thead td { background: var(--surface-2); border-bottom-color: var(--line-2); }
 /* Phones: logo and theme switch at least 44 px tall to tap (they fit the 3rem first header row). */
-@media (max-width: 640px) { .site-header .logo, .site-header .theme-toggle, .site-header .hdr-lookup { min-height: 2.75rem; } }
+@media (max-width: 640px) { .site-header .logo, .site-header .theme-toggle, .site-header .hdr-lookup, .site-header .hdr-near { min-height: 2.75rem; } }
 @media (max-width: 640px) { .site-header .site-nav { align-items: stretch; } }
 
 /* ---- Cookie banner (consent.js) ---- */
