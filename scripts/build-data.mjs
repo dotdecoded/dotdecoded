@@ -10,7 +10,9 @@
  * Env:     STATES=GA            comma-separated states to build (default GA); STATES=ALL = the 56 US codes
  *          DATA_LAYOUT=2        2 (default): sharded/packed layout for all states (assets/js/datalayout.js)
  *                               1: the original GA-only layout (dot % 1000 shards, plain records)
- *          SODA_APP_TOKEN=...   optional Socrata app token (avoids throttling)
+ *          SODA_APP_TOKEN=...   Socrata app token, strongly recommended on CI (anonymous calls from shared
+ *                               runner IPs get throttled); SODA_DELAY_MS, SODA_TRIES, SODA_MAX_WAIT_MS,
+ *                               SODA_RETRY_BUDGET_MS tune the retry policy (scripts/soda-fetch.mjs)
  *          SNAPSHOT=1           also write a per-state snapshot to snapshots/<st>/<date>.json.gz (gitignored;
  *                               the weekly per-carrier snapshot for Releases is scripts/build-snapshot.mjs)
  *          BUILD_OUT_DIR=/some/dir  build into that folder and stop: data/ is not touched (for checking a build)
@@ -33,6 +35,7 @@ import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { encodeCarrier, carrierShardPath, mcShardPath, CARRIER_FIELDS, normKey, slugify as layoutSlug, cityHash } from '../assets/js/datalayout.js';
+import { createSodaFetch } from './soda-fetch.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.join(ROOT, 'data');
@@ -155,7 +158,6 @@ const CENSUS_COLS = [
 // ---------------------------------------------------------------- helpers
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 const ymd = (d) => d.toISOString().slice(0, 10).replace(/-/g, '');
 const clean = (s) => (s || '').toString().replace(/\s+/g, ' ').trim();
@@ -214,7 +216,10 @@ function checkPrivate(rows, id) {
   }
 }
 
-async function getJSON(url, tries = 6) {
+// Throttling, Retry-After, pacing and fail-fast rules: scripts/soda-fetch.mjs.
+const fetchJSON = createSodaFetch({ token: APP_TOKEN, log });
+
+async function getJSON(url, tries) {
   if (!CACHE_DIR) return fetchJSON(url, tries);
   const file = path.join(CACHE_DIR, `${createHash('sha1').update(url).digest('hex')}.json`);
   try { return JSON.parse(await readFile(file, 'utf8')); } catch { /* not cached yet */ }
@@ -222,23 +227,6 @@ async function getJSON(url, tries = 6) {
   await mkdir(CACHE_DIR, { recursive: true });
   await writeFile(file, JSON.stringify(data));
   return data;
-}
-
-async function fetchJSON(url, tries) {
-  const headers = { Accept: 'application/json' };
-  if (APP_TOKEN) headers['X-App-Token'] = APP_TOKEN;
-  for (let i = 1; ; i++) {
-    try {
-      const res = await fetch(url, { headers, signal: AbortSignal.timeout(10 * 60 * 1000) });
-      if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
-      return await res.json();
-    } catch (err) {
-      if (i >= tries) throw err;
-      const wait = Math.min(60000, 2000 * 2 ** i);
-      log(`  retry ${i}/${tries - 1} in ${wait / 1000}s (${err.message.slice(0, 120)})`);
-      await sleep(wait);
-    }
-  }
 }
 
 /** Fetch every row matching params, paging through the SODA API. */

@@ -57,7 +57,10 @@ env:
 jobs:
   data:
     runs-on: ubuntu-latest
-    timeout-minutes: 340   # the hard runner limit is 360; a full build without a token is the slow case
+    # The hard limit for a GitHub-hosted job is 360. The two Socrata steps have their own limits (below) so a
+    # slow anonymous run fails there, before anything is published, and never gets killed in the publish/deploy
+    # tail (guard + page build ~15 min, pack + upload ~5 min, data site wait up to 30 min: ~55 min with margin).
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
         with:
@@ -89,16 +92,21 @@ jobs:
 
       - name: Build data (all 56 places)
         if: steps.plan.outputs.skip != 'true'
+        # ~500 Socrata requests. About 1.5 h anonymous when not throttled (requests 0.5 s apart, waits on 429/503
+        # with Retry-After: scripts/soda-fetch.mjs), much less with the token. 180 min allows for heavy throttling.
+        timeout-minutes: 180
         env:
           STATES: ALL
           NODE_OPTIONS: --max-old-space-size=6144   # the runner has 16 GB; all 56 places in one process
           SODA_APP_TOKEN: ${{ secrets.SODA_APP_TOKEN }}
         run: |
-          [ -n "$SODA_APP_TOKEN" ] || echo "::warning::No SODA_APP_TOKEN secret: Socrata throttles anonymous calls, the build is slower (it still works)."
+          [ -n "$SODA_APP_TOKEN" ] || echo "::warning::No SODA_APP_TOKEN secret: Socrata throttles anonymous calls from shared runner IPs, so the build paces itself and waits out 429/503 (much slower; can hit the step limit on a bad day). Add the secret."
           node scripts/build-data.mjs
 
       - name: Build violations (all 56 places, full refetch)
         if: steps.plan.outputs.skip != 'true'
+        # ~3,100 requests, 4 at a time: ~25 min locally, at least 26 min anonymous (0.5 s apart) plus throttle waits.
+        timeout-minutes: 100
         env:
           SODA_APP_TOKEN: ${{ secrets.SODA_APP_TOKEN }}
         # STATES defaults to the places in data/meta.json (all 56); parts live in the temp folder and are dropped.

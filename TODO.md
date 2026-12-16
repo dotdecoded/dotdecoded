@@ -41,6 +41,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 - [ ] Analytics events for list pages (city, ranking, state, new)
 - [ ] Lighter city and ranking first view (first 25 rows under 20 KB; parked code "parked-firstview")
 - [x] (2026-12-16) `weekly-data.yml` runs `build-schools.mjs` (not fatal) before packing the release.
+- [x] (2026-12-16) Data build survives Socrata throttling on runners (dry run 49874850802 died at CA on 429/503): shared `scripts/soda-fetch.mjs` for `build-data.mjs` and `build-violations.mjs` (Retry-After, up to 10 jittered retries, shared pause and adaptive gap, 500 ms between anonymous requests, 30 min budget per request, other 4xx fail fast), tests in `scripts/tests/soda-fetch.test.mjs`; `weekly-data.yml` step limits 180/100 min, job 355 min.
 - [ ] CDL schools go live: after the first weekly-data release with `data/schools`, run `build-pages.mjs <site> --record` and commit `scripts/published.json` for the 72 new paths
 - [ ] CDL schools follow-ups: re-check the ELDT facts on the pages yearly; consider a link to each school's own website (in the registry file, left out for now); "schools near me" in the Near me pop-up
 - [ ] Prune old backups in `dotdecoded-cache/backups`
@@ -69,7 +70,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 - [ ] Search Console: add dotdecoded.com and submit `https://dotdecoded.com/sitemap.xml` (there is no index.xml)
 - [x] (2026-12-15) DNS: `data.dotdecoded.com` answers (serves `meta.json`)
 - [x] (2026-12-16) Secret `DATA_DISPATCH_TOKEN` set (fine-grained, org `dotdecoded`, only `dotdecoded-data`, Contents read and write; verified push access). It expires: see CLAUDE.md "Secrets".
-- [ ] Optional: free Socrata token as `SODA_APP_TOKEN` (faster weekly build)
+- [ ] Free Socrata app token as `SODA_APP_TOKEN` (strongly recommended: anonymous runs from GitHub runners get throttled hard; the build survives but is much slower)
 - [ ] Tag Manager: GA4 Event tag for the custom events (`dd_.*|company_.*|search.*|suggestion_select|check_result|compare_.*|tool_calculate|lookup_.*|chart_table_open|badge_snippet_copy|saved_.*`), publish
 - [ ] GA4: filter to hostname dotdecoded.com (drops localhost test hits)
 - [ ] GA4 "tag detected" check

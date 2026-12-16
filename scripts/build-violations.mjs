@@ -33,7 +33,8 @@
  * (no RESUME: refetches every part), then the ~15 s command above for the live states.
  * Until then a partial build stops with "national part is for another window" rather than
  * publish a benchmark mixed from two windows; a stale published state alone is refetched.
- *          SODA_APP_TOKEN=... optional, from the environment only; the build works without it
+ *          SODA_APP_TOKEN=... from the environment only; works without it, but strongly recommended on CI
+ *                           (shared runner IPs get throttled). SODA_DELAY_MS and friends: scripts/soda-fetch.mjs
  *
  * Memory: Node only collects garbage when it must, so peak memory follows the heap limit, not
  * what the build needs. On a small CI runner use: node --max-old-space-size=256 scripts/build-violations.mjs
@@ -56,6 +57,7 @@ import { createReadStream, createWriteStream } from 'node:fs';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { createSodaFetch } from './soda-fetch.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.join(ROOT, 'data');
@@ -134,7 +136,6 @@ const isHos = (v) => v.part_no === '395' || v.viol_code === '392.2H';
 // ---------------------------------------------------------------- helpers
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 const ymd = (d) => d.toISOString().slice(0, 10).replace(/-/g, '');
 const clean = (s) => (s || '').toString().replace(/\s+/g, ' ').trim();
@@ -154,32 +155,8 @@ function checkPrivate(rows, id) {
   }
 }
 
-/** GET with retry. Backs off on 429/5xx/network errors (honours Retry-After), so it finishes without a token. */
-async function getJSON(url, tries = 10) {
-  const headers = { Accept: 'application/json' };
-  if (APP_TOKEN) headers['X-App-Token'] = APP_TOKEN;
-  for (let i = 1; ; i++) {
-    STATS.requests++;
-    let wait = Math.min(120000, 2000 * 2 ** i);
-    try {
-      const res = await fetch(url, { headers, signal: AbortSignal.timeout(10 * 60 * 1000) });
-      if (res.ok) return await res.json();
-      const body = (await res.text()).slice(0, 300);
-      if (res.status === 429) {
-        STATS.throttled++;
-        const ra = Number(res.headers.get('retry-after'));
-        if (ra > 0) wait = Math.max(wait, ra * 1000);
-      }
-      if (res.status < 500 && res.status !== 429) throw Object.assign(new Error(`HTTP ${res.status}: ${body}`), { fatal: true });
-      throw new Error(`HTTP ${res.status}: ${body}`);
-    } catch (err) {
-      if (err.fatal || i >= tries) throw err;
-      STATS.retries++;
-      log(`  retry ${i}/${tries - 1} in ${Math.round(wait / 1000)}s (${err.message.slice(0, 120)})`);
-      await sleep(wait);
-    }
-  }
-}
+/** GET with retry and pacing; throttling, Retry-After and fail-fast rules: scripts/soda-fetch.mjs. */
+const getJSON = createSodaFetch({ token: APP_TOKEN, log, stats: STATS });
 
 /** Page through every row matching params, handing each page to onPage (nothing is kept here). */
 async function sodaEach(id, params, label, onPage) {
