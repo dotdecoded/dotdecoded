@@ -1188,7 +1188,7 @@ const statePagesBuilt = new Set(states.filter((st) => {
 }));
 const vrOf = (st) => rate(heads[st].summary.vo, heads[st].summary.vi);
 // Towing posts (scripts/towing.mjs): companies picked by name from the carrier shards; state posts decided here, city posts per state below.
-const TW = createTowing({ DATA, meta, NAT, YEAR, BUILT, MIN_ROWS, RANK_ROWS, DUP_OVERLAP, CITY_CARGO_MIN, ORIGIN, esc, int, pct, plural, list3, noDash, nice, rate, delta,
+const TW = createTowing({ DATA, meta, NAT, YEAR, BUILT, MIN_ROWS, RANK_ROWS, DUP_OVERLAP, ORIGIN, esc, int, pct, plural, list3, noDash, nice, rate, delta,
   ordinal, placeName, page, section, prose, article, itemList, advice, band, LINK, asOf, heads, statePagesBuilt, states, suspectSize, longDate, WIN_FROM, WIN_TO,
   statePagePath, cityPagePath, rankingPagePath, STATES_HUB, NEIGHBORS, hubName: (st) => hubNames[st] || `Trucking companies in ${placeName(st)}` });
 const ranked = [...statePagesBuilt].filter((st) => vrOf(st) != null).sort((a, b) => vrOf(a) - vrOf(b));

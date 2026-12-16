@@ -9,9 +9,9 @@
 //   state post: the state has a hub, 25+ towing companies, 10+ (MIN_ROWS) listed fleets with a plausible
 //     truck count and 20+ vehicle inspections between them (a group rate to compare); otherwise the place
 //     gets a section on the national post (#st-<st>) listing its companies.
-//   city post: the city has a hub page and clears the same bar as the city x cargo posts (CITY_CARGO_MIN,
-//     the tighter bar, owner 2026-12-16): 100+ towing companies, and the 25 listed have 15+ inspected,
-//     300+ inspections and 7+ with a vehicle rate of their own; dropped when its top rows share
+//   city post: the city has a hub page and clears TOW_CITY_MIN, a towing-only bar looser than the city x cargo
+//     posts' CITY_CARGO_MIN (owner 2026-12-16, about 24 cities instead of 8): 50+ towing companies, and the
+//     25 listed have 10+ inspected, 100+ inspections and 5+ with a vehicle rate of their own; dropped when its top rows share
 //     DUP_OVERLAP with the state post (a one-city state). Other cities are in the state post's city table.
 //   safest table (national, state, city): only with 10+ fleets meeting the safest minimums
 //     (meta.thresholds.safest: 10 trucks, 20 driver and 20 vehicle inspections, not Unsatisfactory, no
@@ -23,6 +23,8 @@ import { towMatch } from './towing-match.mjs';
 
 export const TOW_SLUG = 'towing-companies';
 export const TOW_STATE_MIN = { companies: 25, vi: 20 }; // plus MIN_ROWS listed fleets
+// Towing city posts only (owner 2026-12-16: loosen for towing, about 24 cities); other city posts keep CITY_CARGO_MIN.
+export const TOW_CITY_MIN = { carriers: 50, inspected: 10, insp: 100, rated: 5 };
 const GROUP_VI = 20; // vehicle inspections a group needs before its rate is compared with anything
 const PER_K_MIN = 1000; // carriers, for "share of carriers" comparisons (tiny territories would swing them)
 // The sentence every towing post carries, in its intro and its method line (owner 2026-12-16).
@@ -51,7 +53,7 @@ export function loadTowing(DATA, meta) {
 }
 
 export function createTowing(h) {
-  const { DATA, meta, NAT, YEAR, MIN_ROWS, RANK_ROWS, DUP_OVERLAP, CITY_CARGO_MIN, ORIGIN, esc, int, pct, plural, list3, noDash, nice, rate, delta,
+  const { DATA, meta, NAT, YEAR, MIN_ROWS, RANK_ROWS, DUP_OVERLAP, ORIGIN, esc, int, pct, plural, list3, noDash, nice, rate, delta,
     ordinal, placeName, page, section, prose, article, itemList, advice, band, LINK, asOf, heads, statePagesBuilt, states, suspectSize,
     statePagePath, cityPagePath, rankingPagePath, STATES_HUB, NEIGHBORS } = h;
   const t0 = Date.now();
@@ -113,7 +115,7 @@ export function createTowing(h) {
         if (!rows) continue;
         const big = biggest(rows).slice(0, RANK_ROWS);
         const ins = big.filter((r) => r.vi + r.di > 0).length, n = big.reduce((a, r) => a + r.vi + r.di, 0), rated = big.filter((r) => r.vi >= 5).length;
-        if (rows.length < CITY_CARGO_MIN.carriers || big.length < MIN_ROWS || ins < CITY_CARGO_MIN.inspected || n < CITY_CARGO_MIN.insp || rated < CITY_CARGO_MIN.rated) { cut.cityThin++; continue; }
+        if (rows.length < TOW_CITY_MIN.carriers || big.length < MIN_ROWS || ins < TOW_CITY_MIN.inspected || n < TOW_CITY_MIN.insp || rated < TOW_CITY_MIN.rated) { cut.cityThin++; continue; }
         if (big.filter((r) => top.has(r.dot)).length / Math.min(big.length, top.size) >= DUP_OVERLAP) { cut.cityDupState++; continue; }
         m.set(c.slug, { c, rows, s: sum(rows), big, safe: safest(rows) });
       }
