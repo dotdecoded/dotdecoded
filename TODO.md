@@ -21,9 +21,10 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 - [x] (2026-12-15) Tag Manager container sends page views to GA4 `G-47HTMM9Q9L`
 
 ## In progress (branches; coordinator merges)
-- [ ] Data site `dotdecoded-data` at `data.dotdecoded.com` (branch `external-data`). Next: merge, deploy the data site, then the main site; confirm CORS and that `_site/data` is dropped from the Pages artifact.
-- [ ] Driver tools (branch `driver-tools`): left drawer with official state size and weight limits (never fleet card figures), G.O.A.L. card, axle-fix helper, Near me. Next: finish, screenshots at 390 and 1280 in both themes, acceptance budgets.
-- [ ] Docs: CLAUDE.md, docs/ROADMAP.md, this file (branch `docs-plan`). Next: review and merge.
+- [x] (2026-12-15) Data site `dotdecoded-data` at `data.dotdecoded.com`: data served cross-origin (ACAO *), main site artifact 127 MB without `data/`.
+- [x] (2026-12-15) Driver tools: left drawer with official state size and weight limits (never fleet card figures), G.O.A.L. card, axle-fix helper, Near me (city list preloaded, 10 s timeout). Rankings acceptance budget 47.5 KB.
+- [x] (2026-12-15) Docs: CLAUDE.md, docs/ROADMAP.md, this file.
+- [ ] Weekly history summaries (national, state, city counts) kept in git under `history/`, fuller per-carrier snapshot to Releases. Owner approved 2026-12-15. Next: scheduled workflow.
 
 ## Next (code)
 - [ ] Weekly history snapshots for all states stored outside the repo (book: history cannot be rebuilt later; Tier 4 needs it). Next: weekly Action running `SNAPSHOT=1` and attaching `history/<st>/<date>.json.gz` to a GitHub Release.

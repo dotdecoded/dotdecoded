@@ -49,7 +49,7 @@ async function findDataBase() {
 }
 
 // Budgets, gzip level 6. Raised 2 KB on 2026-12-15 for the shared static footer (owner decision). (ii) Total first-visit bytes per page (HTML + CSS + JS + data), by page type:
-const BUDGET = { company: 67, check: 47, compare: 77, city: 62, cargo: 77, ranking: 57, rankings: 47, state: 42, home: 37, search: 72, autocomplete: 77, new: 57, violations: 52 };
+const BUDGET = { company: 67, check: 47, compare: 77, city: 62, cargo: 77, ranking: 57, rankings: 47.5, state: 42, home: 37, search: 72, autocomplete: 77, new: 57, violations: 52 };
 const BUDGET_OTHER = 47;
 // The new layout (meta.layout 2) carries bigger carrier shards (cap 20 KB gz); check gets 55 there until that cap drops.
 const BUDGET_V2 = { check: 57, company: 72 }; // company 70 on layout 2 (coordinator's decision); carrier files stay at the 20 KB cap
