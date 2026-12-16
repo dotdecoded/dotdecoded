@@ -841,7 +841,7 @@ const SCHOOL_MIN = MIN_ROWS;
 const SCHOOL_CITY_MIN = MIN_ROWS;
 const SCHOOL_DIR = path.join(DATA, 'schools');
 const SCH = fs.existsSync(path.join(SCHOOL_DIR, 'meta.json')) ? read(path.join(SCHOOL_DIR, 'meta.json')) : null;
-const schoolData = {};   // st -> { rows: [{ name, provider, city, slug, f }], travel, counts, cities: [{ slug, name, rows }] }
+const schoolData = {};   // st -> { rows: [{ name, provider, city, slug, f, web }], travel, counts, cities: [{ slug, name, rows }] }
 const schoolPages = {};  // st -> { cities: Set of slugs with a city post }
 const mixedCase = (s) => /[a-z]/.test(s) && /[A-Z]/.test(s);
 const tidy = (s) => (mixedCase(s) ? s : nice(s));
@@ -857,14 +857,15 @@ if (SCH) {
     const j = read(path.join(SCHOOL_DIR, `${st}.json`));
     j.flags.forEach((k, i) => { F[k] = 1 << i; });
     const ci = Object.fromEntries(j.cols.map((c, i) => [c, i])), ti = Object.fromEntries(j.travelCols.map((c, i) => [c, i]));
-    const rows = j.rows.map((r) => ({ name: tidy(r[ci.name]), provider: r[ci.provider] ? tidy(r[ci.provider]) : '', city: r[ci.city], slug: slugify(r[ci.city]), f: r[ci.f] })).filter((r) => r.slug);
+    const web = (r, ix) => (ix.web == null ? '' : r[ix.web] || ''); // older releases have no web column
+    const rows = j.rows.map((r) => ({ name: tidy(r[ci.name]), provider: r[ci.provider] ? tidy(r[ci.provider]) : '', city: r[ci.city], slug: slugify(r[ci.city]), f: r[ci.f], web: web(r, ci) })).filter((r) => r.slug);
     const by = new Map();
     for (const r of rows) { if (!by.has(r.slug)) by.set(r.slug, []); by.get(r.slug).push(r); }
     const cities = [...by].map(([slug, rs]) => ({ slug, rows: rs, name: tidy(rs.map((r) => r.city).find(mixedCase) || rs[0].city) }))
       .sort((a, b) => b.rows.length - a.rows.length || a.name.localeCompare(b.name));
     for (const c of cities) for (const r of c.rows) r.city = c.name;
     rows.sort((a, b) => a.city.localeCompare(b.city) || a.name.localeCompare(b.name));
-    schoolData[st] = { rows, cities, counts: j.counts, travel: j.travel.map((r) => ({ name: tidy(r[ti.name]), provider: r[ti.provider] ? tidy(r[ti.provider]) : '', f: r[ti.f] })) };
+    schoolData[st] = { rows, cities, counts: j.counts, travel: j.travel.map((r) => ({ name: tidy(r[ti.name]), provider: r[ti.provider] ? tidy(r[ti.provider]) : '', f: r[ti.f], web: web(r, ti) })) };
   }
   for (const [st, d] of Object.entries(schoolData)) {
     if (!STATE_NAMES[st]) continue;
@@ -878,9 +879,15 @@ const SCH_DATE = SCH ? SCH.asOf.replace(/-/g, '') : null;
 const schoolRank = Object.keys(schoolPages).sort((a, b) => schoolData[b].rows.length - schoolData[a].rows.length);
 const schoolsLink = (st) => (schoolPages[st] ? `<a href="${schoolsPagePath(st)}">${esc(placeName(st))}</a>` : esc(placeName(st)));
 const schoolAsOf = () => `<p class="src">Registry list as of ${esc(longDate(SCH_DATE))}. Source: <a href="${esc(SCH.source.url)}">FMCSA Training Provider Registry</a>. <a href="/about/#schools">How we build these lists</a>.</p>`;
-const schoolSrc = () => `<p class="src">Source: FMCSA Training Provider Registry, <a href="${esc(SCH.source.file)}">list of all registered training locations</a> as of ${esc(longDate(SCH_DATE))}. Only active locations open to the public are listed. Providers register and self-certify that they meet the federal training rules; a listing is not a rating of quality. Phone numbers, emails and street addresses are left out: get them from the <a href="${esc(SCH.source.url)}">registry's search</a> or the school itself.</p>`;
+const schoolSrc = () => `<p class="src">Source: FMCSA Training Provider Registry, <a href="${esc(SCH.source.file)}">list of all registered training locations</a> as of ${esc(longDate(SCH_DATE))}. Only active locations open to the public are listed. Providers register and self-certify that they meet the federal training rules; a listing is not a rating of quality. A school's name links to its website only when the provider listed one in the registry, exactly as listed there; we do not check those sites. Phone numbers, emails and street addresses are left out: get them from the <a href="${esc(SCH.source.url)}">registry's search</a> or the school itself.</p>`;
 const SCHOOL_LEGEND = '<p class="muted">Theory: classroom or online lessons. Range: behind the wheel on a practice range. Road: behind the wheel on public roads. All: all three. Hazmat training is theory only.</p>';
-const schoolName = (r) => `${esc(r.name)}${r.provider ? `<br><small>${esc(r.provider)}</small>` : ''}`;
+// The name links to the school's own website only when the registry lists one (build-schools.mjs webUrl());
+// never a guessed or searched site. Provider-supplied, unchecked links: rel nofollow ugc, same tab like the
+// site's other outside links. The link text stays the name, so sortable.js still sorts on it.
+const schoolName = (r) => `${r.web ? `<a href="${esc(r.web)}" rel="nofollow ugc" aria-label="${esc(r.name)}, website as listed in the registry">${esc(r.name)}</a>` : esc(r.name)}${r.provider ? `<br><small>${esc(r.provider)}</small>` : ''}`;
+// JSON-LD url only for the school's own site: a social-media profile is not the organization's URL.
+const SOCIAL = /(^|\.)(facebook|fb|instagram|linkedin|twitter|x|youtube|tiktok|yelp)\.com$/;
+const ownSite = (u) => { try { return u && !SOCIAL.test(new URL(u).hostname) ? u : null; } catch { return null; } };
 function schoolTable(rows, caption, { city = true } = {}) {
   const cols = [...(city ? [['City', (r) => esc(r.city), 'l']] : []), ...COURSES.map(([c, l]) => [l, (r) => course(r, c), 'l']), ['Hazmat', (r) => (has(r, 'hT') ? 'Yes' : 'None'), 'l']];
   return `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(caption)}</caption><thead><tr><th class="l">School</th>${cols.map(([l, , c]) => `<th class="${c}">${l}</th>`).join('')}</tr></thead><tbody>\n${rows.map((r) => `<tr><td class="name">${schoolName(r)}</td>${cols.map(([, fn, c]) => `<td class="${c}">${fn(r)}</td>`).join('')}</tr>`).join('\n')}\n</tbody></table></div></div>`;
@@ -889,7 +896,7 @@ const schoolStats = (rows) => ({ n: rows.length, fullA: rows.filter(fullA).lengt
   p: rows.filter((r) => offers(r, 'p')).length, s: rows.filter((r) => offers(r, 's')).length, h: rows.filter((r) => has(r, 'hT')).length, btwA: rows.filter(btwOnlyA).length });
 const schoolItemList = (name, rows, st) => ({
   '@context': 'https://schema.org', '@type': 'ItemList', name, numberOfItems: Math.min(rows.length, 10),
-  itemListElement: rows.slice(0, 10).map((r, i) => ({ '@type': 'ListItem', position: i + 1, item: { '@type': 'EducationalOrganization', name: r.name, address: { '@type': 'PostalAddress', addressLocality: r.city, addressRegion: st, addressCountry: 'US' } } })),
+  itemListElement: rows.slice(0, 10).map((r, i) => ({ '@type': 'ListItem', position: i + 1, item: { '@type': 'EducationalOrganization', name: r.name, ...(ownSite(r.web) ? { url: r.web } : {}), address: { '@type': 'PostalAddress', addressLocality: r.city, addressRegion: st, addressCountry: 'US' } } })),
 });
 const ELDT_RULE = 'Since February 7, 2022, you must finish entry-level driver training with a provider on FMCSA\'s Training Provider Registry before you can take the test for a first Class A or Class B CDL, an upgrade from Class B to Class A, or a first school bus, passenger or hazmat endorsement.';
 const ELDT_LINK = '<a href="https://tpr.fmcsa.dot.gov/Drivers/Applicability">FMCSA\'s ELDT rules</a>';

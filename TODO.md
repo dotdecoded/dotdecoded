@@ -43,7 +43,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 - [x] (2026-12-16) `weekly-data.yml` runs `build-schools.mjs` (not fatal) before packing the release.
 - [x] (2026-12-16) Data build survives Socrata throttling on runners (dry run 49874850802 died at CA on 429/503): shared `scripts/soda-fetch.mjs` for `build-data.mjs` and `build-violations.mjs` (Retry-After, up to 10 jittered retries, shared pause and adaptive gap, 500 ms between anonymous requests, 30 min budget per request, other 4xx fail fast), tests in `scripts/tests/soda-fetch.test.mjs`; `weekly-data.yml` step limits 180/100 min, job 355 min.
 - [ ] CDL schools go live: after the first weekly-data release with `data/schools`, run `build-pages.mjs <site> --record` and commit `scripts/published.json` for the 72 new paths
-- [ ] CDL schools follow-ups: re-check the ELDT facts on the pages yearly; consider a link to each school's own website (in the registry file, left out for now); "schools near me" in the Near me pop-up
+- [ ] CDL schools follow-ups: re-check the ELDT facts on the pages yearly; "schools near me" in the Near me pop-up
 - [ ] Prune old backups in `dotdecoded-cache/backups`
 - [ ] Not tested yet: Safari, Firefox, real phones, real printers, screen readers
 - [ ] Not verified: plain-English violation lines vs rule text; deadline, UCR, IFTA and IRS source text
@@ -61,7 +61,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 - [ ] Badge rule (10+ trucks, 20+ driver and vehicle inspections, both OOS rates at or below national, no OOS order, not Unsatisfactory)
 - [x] (2026-12-16) CDL schools: one-person schools are shown under the name FMCSA publishes, a person's name included (owner decision); "X DBA Y" still keeps only Y.
 - [ ] Sole proprietors' legal names on company views are personal names: keep as FMCSA publishes them?
-- [ ] CDL schools: link a school's own website only when the registry file lists one (owner decision 2026-12-16); no link otherwise, never a guessed or searched site. In progress.
+- [x] (2026-12-16) CDL schools: link a school's own website only when the registry file lists one (owner decision 2026-12-16); no link otherwise, never a guessed or searched site (branch `school-websites`: `webUrl()` in `build-schools.mjs`, `rel="nofollow ugc"` links on the school posts).
 - [ ] Google tag weight (186 KB gz first visit) vs a lighter option
 - [ ] Company view about 70 to 73 KB vs 65 KB budget: smaller carrier files (15 KB cap, about 2,400 more files) or accept
 - [ ] Search range files 35 KB vs 16 KB (about 2,000 more files, lighter typing)

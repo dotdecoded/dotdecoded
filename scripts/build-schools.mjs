@@ -9,11 +9,13 @@
 // Source and terms: the registry publishes the whole list as one public Excel file (a US government work,
 // public domain); no login, no scraping of search pages. Run it after build-data.mjs, before packing a
 // data release (build-data only replaces its own folders, so data/schools survives).
-// Privacy: the list carries phone numbers, emails, websites and street addresses. They are never read
-// into the output: only location name, provider name, city, state and the training-type flags are kept,
-// and the script fails if anything shaped like a phone number, email or URL reaches a name.
+// Privacy: the list carries phone numbers, emails, websites and street addresses. Phone, email, street and
+// ZIP are never read: only location name, provider name, city, state, the training-type flags and the
+// website (owner decision 2026-12-16: linked only when the registry lists one, cleaned by webUrl() below)
+// are kept, and any name shaped like a phone number, email or URL is dropped.
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
 import { STATE_NAMES } from '../assets/js/states.js';
 import { slugify, normKey } from '../assets/js/datalayout.js';
@@ -84,7 +86,7 @@ const GROUPS = ['Class A', 'Class B', 'Passenger', 'School Bus', 'Hazardous Mate
 const PARTS = ['Theory', 'Behind-the-Wheel Range', 'Behind-the-Wheel Public Road'];
 // Flags, one bit each, in this order (bit 0 first). Hazmat training is theory only by rule (49 CFR 380, Appendix E).
 export const FLAGS = ['aT', 'aR', 'aP', 'bT', 'bR', 'bP', 'pT', 'pR', 'pP', 'sT', 'sR', 'sP', 'hT'];
-const COL = { type: 0, priv: 1, where: 2, name: 4, provider: 5, status: 6, city: 11 }; // never 7 to 10 or 12 (phone, email, website, street, ZIP)
+const COL = { type: 0, priv: 1, where: 2, name: 4, provider: 5, status: 6, web: 9, city: 11 }; // never 7, 8, 10 or 12 (phone, email, street, ZIP)
 
 function checkLayout(rows) {
   const h = rows.findIndex((r) => r && r[0] === 'Location Type');
@@ -116,6 +118,48 @@ const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const afterDba = (s) => { const parts = s.split(/\bd\s*\/?\s*b\s*\/?\s*a\b[\s:.,-]*/i); return clean(parts[parts.length - 1]) || s; };
 const scrub = (s) => { s = afterDba(clean(s)); return CONTACT.test(s) || (s.match(/[A-Za-z]/g) || []).length < 3 ? null : s; };
 
+// ---------------------------------------------------------------- website (as the provider listed it)
+// Only what the registry's Website column says, never a guessed or searched site. Kept: http(s) URLs with a
+// real host name (letters, a dot, a 2+ letter top-level domain). Rejected: anything with "@" (emails typed
+// into the field, "http://name@gmail.com"), IP addresses, localhost, ports, placeholders ("N/A", "none",
+// "www", example.com), mail providers' home pages, anything shaped like a phone number, over 300 characters.
+// A social-media or site-builder page (facebook.com/..., sites.google.com/...) is kept: it is what the
+// provider listed as its website. Cleaned: trimmed, "https://" added when there is no scheme, host in lower
+// case, a lone trailing "/" and the #fragment dropped, ad-tracking parameters (utm_*, gclid, fbclid, ...)
+// removed. Returns [url, null] or [null, reason].
+const TRACKING = /^(utm_\w+|gclid|gclsrc|dclid|gbraid|wbraid|gad_\w+|fbclid|msclkid|mc_cid|mc_eid|_ga|_gl|yclid|igshid|srsltid)$/i;
+const PLACEHOLDER = /^(n\/?a|none|no|nil|null|tbd|tba|pending|unknown|www|http|https|na|not ?applicable|no ?website|coming soon|-+|\.+)$/i;
+const NOT_A_SITE = /^(www\.)?(example\.(com|org|net)|gmail\.com|yahoo\.com|hotmail\.com|outlook\.com|aol\.com|icloud\.com|live\.com|msn\.com|comcast\.net)$/;
+export function webUrl(raw) {
+  let s = clean(raw).replace(/^<|>$/g, '');
+  if (!s) return [null, null];
+  if (PLACEHOLDER.test(s)) return [null, 'placeholder'];
+  if (s.includes('@')) return [null, 'email'];
+  if (/\s/.test(s)) return [null, 'spaces'];
+  if (/^\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}$/.test(s)) return [null, 'phone'];
+  if (/^\/\//.test(s)) s = `https:${s}`;
+  else if (!/^[a-z][a-z0-9+.-]*:/i.test(s)) s = `https://${s}`;
+  let u;
+  try { u = new URL(s); } catch { return [null, 'not a URL']; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return [null, 'not http(s)'];
+  if (u.username || u.password) return [null, 'email'];
+  if (u.port) return [null, 'port'];
+  const host = u.hostname.toLowerCase().replace(/\.$/, '');
+  if (/^\[|^\d+(\.\d+){3}$/.test(host)) return [null, 'IP address'];
+  if (!/^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,24}|xn--[a-z0-9-]{1,59})$/.test(host)) return [null, 'no real host name'];
+  if (/^www\d*\.[a-z]+$/.test(host)) return [null, 'no real host name']; // "www.com"
+  if (NOT_A_SITE.test(host)) return [null, 'placeholder or mail host'];
+  for (const k of [...u.searchParams.keys()]) if (TRACKING.test(k)) u.searchParams.delete(k);
+  u.hash = '';
+  let out = `${u.protocol}//${host}${u.pathname}${u.search}`;
+  if (u.pathname === '/' && !u.search) out = out.slice(0, -1);
+  let plain = out;
+  try { plain = decodeURIComponent(out); } catch { /* keep the raw text */ }
+  if (/(?:\(\d{3}\)\s?|\b\d{3}[-.\s])\d{3}[-.\s]\d{4}\b/.test(plain)) return [null, 'phone'];
+  if (out.length > 300) return [null, 'too long'];
+  return [out, null];
+}
+
 // ---------------------------------------------------------------- state names in the list -> our codes
 const CODE = Object.fromEntries(Object.entries(STATE_NAMES).map(([k, v]) => [normKey(v), k]));
 Object.assign(CODE, { 'virgin islands u s': 'VI', 'u s virgin islands': 'VI', 'district of columbia': 'DC' });
@@ -139,8 +183,9 @@ async function main() {
   const { h, flagCols, asOf } = checkLayout(rows);
   const yes = (v) => v === 'Yes';
   const states = {};
-  const count = { rows: 0, active: 0, notActive: 0, online: { public: 0, private: 0 }, other: 0, dropped: 0, junk: 0, dupes: 0 };
-  const seen = new Set();
+  const count = { rows: 0, active: 0, notActive: 0, online: { public: 0, private: 0 }, other: 0, dropped: 0, junk: 0, dupes: 0, web: { listed: 0, kept: 0, rejected: {} } };
+  const rejectedWeb = [];
+  const seen = new Map(); // key -> row
   for (const r of rows.slice(h + 1)) {
     if (!r || !r[COL.type]) continue;
     count.rows++;
@@ -161,10 +206,16 @@ async function main() {
     if (JUNK.test(nm)) { count.junk++; continue; } // provider's own placeholder rows ("Do NOT Use - ...")
     const f = flagCols.reduce((a, c, i) => a | (yes(r[c]) ? 1 << i : 0), 0);
     const pv = prov && !sameProvider(nm, prov) ? prov : '';
+    const [web, why] = webUrl(r[COL.web]);
+    if (web) count.web.kept++;
+    if (why) { count.web.rejected[why] = (count.web.rejected[why] || 0) + 1; if (rejectedWeb.length < 12) rejectedWeb.push(`${why}: ${clean(r[COL.web])}`); }
+    if (web || why) count.web.listed++;
+    // The website is a last, optional column: left off when the registry lists none (keeps the files small).
     const row = kind === 'public' ? [nm, pv, city, f] : [nm, pv, f];
+    if (web) row.push(web);
     const key = `${st}|${kind}|${normKey(nm)}|${slugify(city)}|${f}`;
-    if (seen.has(key)) { count.dupes++; continue; }
-    seen.add(key);
+    if (seen.has(key)) { const first = seen.get(key); count.dupes++; if (web && first.length === row.length - 1) first.push(web); continue; } // a duplicate's website fills a gap
+    seen.set(key, row);
     s[kind].push(row);
   }
   // Write into a fresh folder, then swap it in.
@@ -177,7 +228,7 @@ async function main() {
   for (const s of Object.values(states).sort((a, b) => a.st.localeCompare(b.st))) {
     s.public.sort(byName);
     s.travel.sort((a, b) => a[0].localeCompare(b[0]));
-    const json = JSON.stringify({ st: s.st, asOf, flags: FLAGS, cols: ['name', 'provider', 'city', 'f'], rows: s.public, travelCols: ['name', 'provider', 'f'], travel: s.travel, counts: s.counts });
+    const json = JSON.stringify({ st: s.st, asOf, flags: FLAGS, cols: ['name', 'provider', 'city', 'f', 'web'], rows: s.public, travelCols: ['name', 'provider', 'f', 'web'], travel: s.travel, counts: s.counts });
     const gz = zlib.gzipSync(json, { level: 6 }).length;
     if (gz > MAX_FILE_GZ) throw new Error(`schools/${s.st}.json is ${(gz / 1024).toFixed(1)} KB gzipped, over the ${MAX_FILE_GZ / 1024} KB cap`);
     biggest = Math.max(biggest, gz);
@@ -195,7 +246,10 @@ async function main() {
   fs.renameSync(out, live);
   fs.rmSync(old, { recursive: true, force: true });
   log(`${name}, as of ${asOf}: ${count.rows} locations, ${count.active} active (${count.notActive} not active left out); online ${count.online.public} public + ${count.online.private} private; ${count.other} outside the 56 places; ${count.dropped} dropped (no usable name or city), ${count.junk} marked do not use; ${count.dupes} duplicates`);
+  log(`websites: ${count.web.kept} of ${count.web.listed} listed kept${rejectedWeb.length ? `; rejected ${JSON.stringify(count.web.rejected)}, e.g. ${rejectedWeb.join(' | ')}` : ''}`);
   log(`wrote ${Object.keys(summary).length} state files + meta.json to ${live}; largest ${(biggest / 1024).toFixed(1)} KB gz`);
 }
 
-main().catch((e) => { console.error('[schools] FAILED:', e.message); process.exit(1); });
+// Runs only as a script, so tests can import webUrl().
+const isMain = () => { try { return import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href; } catch { return false; } };
+if (isMain()) main().catch((e) => { console.error('[schools] FAILED:', e.message); process.exit(1); });
