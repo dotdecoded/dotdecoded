@@ -30,8 +30,8 @@ names appear only in supporting tables. Never write "Marten LLC is this and that
 ## URLs (clean paths only, since 2026-12-15)
 - Every page is a folder URL with a trailing slash, lowercase, never `.html`: `/about/`, `/search/`, `/compare/`, `/check/`, `/saved/`, `/glossary/`, `/learn/`, `/learn/<topic>/`, `/tools/`, `/tools/<tool>/`, `/violations/?st=`, `/new/?st=`, `/rankings/?st=&r=`, `/state/?st=` and `/city/?st=&city=` (interactive views, `live=1` keeps them), `/carrier/?dot=`.
 - Generated posts: `/` (home), `/states/`, `/state/<st>/`, `/state/<st>/<list>/`, `/state/<st>/new-this-week/`, `/us/<list>/`, `/city/<st>/<city>/`, `/city/<st>/<city>/safest/`. Path helpers: `assets/js/paths.js` (shared with the browser).
-- **Company views** (`/carrier/?dot=N`) are noindex lookups. Every link to one carries `rel="nofollow"`; they are never in the sitemap and no new single-company pages are made (that would need Cloudflare: the data is already ~785 MB of the 1 GB Pages limit).
-- `scripts/routes.mjs` is the one table of fixed pages: clean URL, old file name, source file, indexable. Add a row when adding a fixed page. Source files live at `<folder>/index.html` and carry `<base href="/">`, so their relative `assets/`, `data/` and links resolve from the root; write links root-absolute (`/learn/mc-number/`) and in-page anchors with the page path (`/about/#sources`), because `#x` alone resolves to `/#x` under that base. `history.replaceState` must use `location.pathname + '?...'` for the same reason.
+- **Company views** (`/carrier/?dot=N`) are noindex lookups. Every link to one carries `rel="nofollow"`; they are never in the sitemap and no new single-company pages are made (the data site is already ~795 MB of its own 1 GB Pages limit).
+- `scripts/routes.mjs` is the one table of fixed pages: clean URL, old file name, source file, indexable. Add a row when adding a fixed page. Source files live at `<folder>/index.html` and carry `<base href="/">`, so their relative `assets/` and links resolve from the root (data paths go through `dataUrl()`, see Data hosting); write links root-absolute (`/learn/mc-number/`) and in-page anchors with the page path (`/about/#sources`), because `#x` alone resolves to `/#x` under that base. `history.replaceState` must use `location.pathname + '?...'` for the same reason.
 - Old `<name>.html` addresses are tiny noindex stubs written at build time (`build-fixed.mjs`) with a canonical to the new URL and an immediate redirect that keeps query and hash. Never link to them.
 
 ## Posts: the page model (scripts/build-pages.mjs)
@@ -74,7 +74,7 @@ The look is a Bloomberg-terminal / Wall Street data desk (not a copy: no logos o
 - It repeats on ~3,900 pages: 3,153 bytes now (~0.9 KB gz), each 1 KB added costs ~4 MB of site. Every link must resolve (`check-pages.mjs` checks them); add only links to pages that exist.
 
 ## How it is built
-- Static site, no framework, no bundler. ES modules in `assets/js/`. `core.js`: shared layout (header, ticker, footer fallback via `footer.js`), `getMeta`, `getCarrier`, `searchNames`, `track()`. Page-only code loads lazily. `datalayout.js` is the single source of data file paths.
+- Static site, no framework, no bundler. ES modules in `assets/js/`. `core.js`: `DATA_BASE`/`dataUrl()` (where data is fetched from), shared layout (header, ticker, footer fallback via `footer.js`), `getJSON`, `getMeta`, `getCarrier`, `searchNames`, `track()`. Page-only code loads lazily. `datalayout.js` is the single source of data file paths.
 - Theme: `data-theme` on `<html>`, localStorage `dd-theme`; every page has the same head snippet (Google tag + consent defaults, color-scheme metas, inline theme script before the stylesheet).
 - Analytics: GTM `GTM-K33VF7V5` to GA4, Consent Mode v2 (denied by default in EEA/UK/CH), banner in `consent.js`, choice in localStorage `dd-consent`. Events via `track()`; `page_type` keeps the old names (`learn-mc-number`, `tool-hos`, `ranking`) so reports stay comparable.
 
@@ -84,18 +84,41 @@ The look is a Bloomberg-terminal / Wall Street data desk (not a copy: no logos o
 - Raw downloads and backups live OUTSIDE the site folder in `/Users/gradikayamba/dotdecoded-cache/`; never deploy it.
 - Coverage: 56 places (50 states, DC, PR, GU, VI, AS, MP).
 
+## Data hosting (since 2026-12-16): two Pages sites
+- The data files are NOT in the dotdecoded.com Pages artifact. They are served by a second Pages site, repo
+  `dotdecoded/dotdecoded-data`, at `https://data.dotdecoded.com/` (Cloudflare-proxied CNAME `data` -> `dotdecoded.github.io`;
+  fallback `https://dotdecoded.github.io/dotdecoded-data/`). Its layout mirrors `data/` without the prefix:
+  `data/meta.json` -> `https://data.dotdecoded.com/meta.json`. GitHub Pages sends `Access-Control-Allow-Origin: *`.
+  Its `release.txt` names the data release it serves. That repo holds only a README, `.nojekyll`, `.gitignore`, `CNAME`
+  and its workflow; never commit data there either.
+- Browser: every data fetch goes through `getJSON()` in `core.js`, which maps `data/...` to `DATA_BASE + ...` with
+  `dataUrl()`. `DATA_BASE` is the one setting (one line, single-quoted, ends in `/`; the deploy workflow and the
+  acceptance suite read it). New code fetching data must use `getJSON`, never a bare `fetch('data/...')`. Nothing
+  reads data same-origin (`assets/js/pack/reader.js` is an unwired spike with its own `configure({ base })`).
+- Build: the scripts still read the local `data/` (the deploy unpacks the release into `_site/data`), then the
+  deploy deletes `_site/data` before upload. Main artifact: ~125 MB (was ~920 MB).
+- Order: data site first, then the main site. A main site built from release X must not go live while the data site
+  serves an older release (or the reverse for long): pages and data would disagree.
+
 ## Build pipeline and deploy
 1. New data: build locally, `tar -czf data.tar.gz data`, publish a release `data-YYYYMMDD-...`.
-2. `.github/workflows/deploy.yml` (push to main, or `gh workflow run deploy.yml` after a data release): downloads the newest `data-*` release into `_site`, then `build-fixed.mjs _site` (fixed pages, assets, CNAME, old-name stubs), `build-pages.mjs _site`, `build-sitemaps.mjs _site`, `check-pages.mjs _site`, then fails the deploy if the site is over 1 GB.
-3. Sitemap `/sitemap.xml`: indexable fixed pages (routes.mjs) and the generated posts only; never query-string views, company pages or stubs.
-- Size (2026-12-15, after the footer): ~124 MB of posts, ~3,900 posts, 920 MB site in all by the deploy check's byte count (910 MB by `du -sh`). GitHub Pages: 1 GB site, ~100 GB/month bandwidth.
+2. Deploy the data site: `gh workflow run deploy.yml -R dotdecoded/dotdecoded-data` (optional `-f tag=data-...`;
+   default newest `data-*` release), wait for it to finish. It fails if over 1 GB.
+3. `.github/workflows/deploy.yml` (push to main, or `gh workflow run deploy.yml` after a data release): downloads the newest `data-*` release into `_site`, then `build-fixed.mjs _site` (fixed pages, assets, CNAME, old-name stubs), `build-pages.mjs _site`, `build-sitemaps.mjs _site`, `check-pages.mjs _site`, deletes `_site/data`, then fails the deploy if the site is over 1 GB. Before building it checks the
+   data site's `release.txt` equals the release it uses: if not, with a `DATA_DISPATCH_TOKEN` secret (fine-grained PAT,
+   dotdecoded-data, Contents read and write) it sends a `data-release` repository_dispatch there and waits up to 30 min;
+   without the token it fails with the manual command (step 2), and you re-run it after.
+4. Sitemap `/sitemap.xml`: indexable fixed pages (routes.mjs) and the generated posts only; never query-string views, company pages or stubs.
+- Size (2026-12-16): main site 125 MB by the deploy check's byte count (~124 MB of posts, ~3,900 posts; it was 920 MB with data/), data site 795 MB. GitHub Pages: 1 GB per site, ~100 GB/month bandwidth (soft) per site.
 
 ## Local preview and checks before reporting done
 - Build like deploy into a scratch folder with `data` symlinked:
   `mkdir -p /tmp/site && ln -s "$PWD/data" /tmp/site/data && node scripts/build-fixed.mjs /tmp/site && node scripts/build-pages.mjs /tmp/site && node scripts/build-sitemaps.mjs /tmp/site && node scripts/check-pages.mjs /tmp/site`
-  then `python3 -m http.server 8080 --bind 127.0.0.1` in that folder. (Serving the repo root also works for fixed pages, without posts or home.)
+  then remove the `data` symlink (as the deploy does) and run `python3 -m http.server 8080 --bind 127.0.0.1` in that folder. Pages fetch
+  data from the live data site (`DATA_BASE`), so a local preview shows the deployed data; to preview unreleased data, point
+  `DATA_BASE` at a local data server temporarily and never commit that. (Serving the repo root also works for fixed pages, without posts or home.)
 - `check-pages.mjs` must pass: unique titles/descriptions, self canonicals, JSON-LD parses with the types each kind needs, FAQ questions visible, no dashes, every internal link resolves, no `.html` links, sitemap only indexable existing pages.
-- `node scripts/tests/datalayout.test.mjs`; acceptance suite `PLAYWRIGHT_PATH=<playwright> node tests/acceptance.mjs --base http://127.0.0.1:8080 [--states GA,TX]` (budgets, data caps, privacy scan, typing test).
+- `node scripts/tests/datalayout.test.mjs`; acceptance suite `PLAYWRIGHT_PATH=<playwright> node tests/acceptance.mjs --base http://127.0.0.1:8080 [--states GA,TX] [--data-base <url>]` (data base defaults to the build's `DATA_BASE`) (budgets, data caps, privacy scan, typing test).
 - Load the real pages in a browser: both themes, 390 px and 1280 px, no page errors, no sideways scroll. In every browser test block `googletagmanager.com` and `google-analytics.com` and set localStorage `dd-consent`.
 
 ## Working conventions

@@ -1,6 +1,14 @@
 // DOTDecoded shared helpers: data loading, formatting, layout, lookup pop-up, tables.
 // datalayout.js (file paths and record decoding for both data layouts) is loaded on the first company
 // lookup or name search, so pages that never fetch a company don't download it. A failed load is retried.
+// Where the browser fetches data files: the dotdecoded/dotdecoded-data Pages site, which mirrors data/
+// (data/meta.json is served at DATA_BASE + 'meta.json'). The data is not in this site's Pages artifact.
+// Fallback if the custom domain fails: 'https://dotdecoded.github.io/dotdecoded-data/'. The deploy workflow and
+// tests/acceptance.mjs read this line: keep it one line with a single-quoted URL ending in '/'.
+export const DATA_BASE = 'https://data.dotdecoded.com/';
+/** 'data/x.json' -> DATA_BASE + 'x.json'; any other path is left alone. */
+export const dataUrl = (p) => (p.startsWith('data/') ? DATA_BASE + p.slice(5) : p);
+
 let dataLayout = null;
 const loadDataLayout = () => (dataLayout ||= import('./datalayout.js').catch((e) => { dataLayout = null; throw e; }));
 
@@ -13,7 +21,7 @@ export const params = new URLSearchParams(location.search);
 const cache = new Map();
 export function getJSON(path) {
   if (!cache.has(path)) {
-    cache.set(path, fetch(path).then((res) => {
+    cache.set(path, fetch(dataUrl(path)).then((res) => {
       if (!res.ok) throw Object.assign(new Error(`Could not load ${path} (HTTP ${res.status})`), { status: res.status });
       return res.json();
     }));

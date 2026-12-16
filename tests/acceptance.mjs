@@ -3,6 +3,10 @@
 //
 //   node tests/acceptance.mjs --base http://127.0.0.1:8080 [--states GA,CA] [--json out.json]
 //        [--only company,check] [--concurrency 4] [--max-shards 60] [--allow-404 data/viol/,…] [--quiet]
+//        [--data-base https://data.dotdecoded.com/]
+//
+// Data files are served from the data site (assets/js/core.js DATA_BASE, read from the build under test unless
+// --data-base is given); a data URL there is reported as 'data/<path>', the same as when data/ was same-origin.
 //
 // Needs Chrome and playwright (npm install in tests/, or PLAYWRIGHT_PATH=/abs/path/to/node_modules/playwright).
 // Sample companies are picked from the data under test, through the build's own assets/js/datalayout.js.
@@ -29,6 +33,20 @@ const QUIET = flag('quiet');
 // 404s under these prefixes are expected for this build (e.g. a pilot without data/viol/); listed, not failed.
 const ALLOW_404 = opt('allow-404', '') ? opt('allow-404').split(',').filter(Boolean) : [];
 const KB = 1024;
+// Set in main() from --data-base or the build's assets/js/core.js.
+let DATA = null;
+/** 'data/x' -> its URL on the data site; anything else under BASE. */
+const urlOf = (rel) => (DATA && rel.startsWith('data/') ? DATA + rel.slice(5) : BASE + rel);
+/** A URL from the site or the data site -> 'path' or 'data/path'; null for anything else. */
+const relOfUrl = (u) => (DATA && u.startsWith(DATA) ? 'data/' + u.slice(DATA.length) : u.startsWith(BASE) ? u.slice(BASE.length) : null);
+const ours = (u) => relOfUrl(u) !== null;
+async function findDataBase() {
+  const given = opt('data-base', '');
+  if (given) return given.replace(/\/+$/, '') + '/';
+  const src = await fetch(BASE + 'assets/js/core.js').then((r) => (r.ok ? r.text() : '')).catch(() => '');
+  const m = /DATA_BASE\s*=\s*'([^']+)'/.exec(src);
+  return m ? m[1] : BASE + 'data/';
+}
 
 // Budgets, gzip level 6. Raised 2 KB on 2026-12-15 for the shared static footer (owner decision). (ii) Total first-visit bytes per page (HTML + CSS + JS + data), by page type:
 const BUDGET = { company: 67, check: 47, compare: 77, city: 62, cargo: 77, ranking: 57, rankings: 47, state: 42, home: 37, search: 72, autocomplete: 77, new: 57, violations: 52 };
@@ -84,7 +102,7 @@ const gz = (buf) => zlib.gzipSync(buf, { level: 6 }).length;
 const kb = (n) => (n / KB).toFixed(1);
 
 async function getJSON(rel) {
-  const res = await fetch(BASE + rel);
+  const res = await fetch(urlOf(rel));
   if (!res.ok) { const e = new Error(`${rel}: HTTP ${res.status}`); e.status = res.status; throw e; }
   return res.json();
 }
@@ -333,13 +351,13 @@ async function measureThirdParty(chromium) {
   let aborted = 0;
   await ctx.route('**/*', (route) => {
     const u = route.request().url();
-    if (u.startsWith(BASE) || TAG_SCRIPT.test(u)) return route.continue();
+    if (ours(u) || TAG_SCRIPT.test(u)) return route.continue();
     aborted++; return route.abort();
   });
   const page = await ctx.newPage();
   const files = []; const pending = [];
   page.on('response', (r) => {
-    if (r.url().startsWith(BASE) || r.status() >= 300) return;
+    if (ours(r.url()) || r.status() >= 300) return;
     pending.push(r.body().then((b) => files.push({ url: r.url().split('?')[0], gz: gz(b) })).catch(() => {}));
   });
   await page.goto(BASE, { waitUntil: 'networkidle', timeout: 30000 }).catch(() => {});
@@ -403,8 +421,9 @@ async function typingRuns(browser) {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(BASE + box.url, { waitUntil: 'networkidle', timeout: 30000 }).catch((e) => errors.push(e.message));
     page.on('response', (r) => {
-      if (!r.url().includes('/data/search/') || r.status() !== 200) return;
-      pending.push(r.body().then((b) => files.push({ rel: r.url().slice(BASE.length), gz: gz(b) })).catch(() => {}));
+      const rel = relOfUrl(r.url());
+      if (!rel || !rel.startsWith('data/search/') || r.status() !== 200) return;
+      pending.push(r.body().then((b) => files.push({ rel, gz: gz(b) })).catch(() => {}));
     });
     let items = 0;
     try {
@@ -519,7 +538,7 @@ async function checkPage(browser, p, vp, scheme) {
   const errors = [], missing = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`console: ${m.text()}`); });
-  page.on('response', (r) => { if (r.status() >= 400) missing.push(`${r.status()} ${r.url().replace(BASE, '')}`); });
+  page.on('response', (r) => { if (r.status() >= 400) missing.push(`${r.status()} ${relOfUrl(r.url()) ?? r.url()}`); });
   const fails = [];
   let html = '';
   try {
@@ -595,8 +614,9 @@ async function weighPage(browser, p) {
     if (r.status() >= 300) return; // redirects and 4xx/5xx bodies are not page weight
     pending.push(r.body().then((buf) => {
       const url = r.url();
-      if (!url.startsWith(BASE)) return;
-      const rel = url.slice(BASE.length) || 'index.html';
+      const rel0 = relOfUrl(url);
+      if (rel0 === null) return;
+      const rel = rel0 || 'index.html';
       if (!files.has(rel)) files.set(rel, { rel, raw: buf.length, gz: gz(buf), data: rel.startsWith('data/') });
     }).catch(() => {}));
   });
@@ -617,7 +637,7 @@ async function weighPage(browser, p) {
   const entries = await page.evaluate(() => [...performance.getEntriesByType('navigation'), ...performance.getEntriesByType('resource')]
     .filter((e) => e.transferSize > 0).map((e) => ({ name: e.name, transfer: e.transferSize, body: e.encodedBodySize }))).catch(() => []);
   await ctx.close();
-  const relOf = (u) => (u.startsWith(BASE) ? u.slice(BASE.length).split('#')[0] || 'index.html' : null);
+  const relOf = (u) => { const r = relOfUrl(u.split('#')[0]); return r === null ? null : r || 'index.html'; };
   let repeatGz = 0, refetched = 0, revalidated = 0;
   const repeatFiles = [];
   for (const e of entries) {
@@ -649,9 +669,10 @@ async function pool(items, n, fn) {
 async function main() {
   const t0 = Date.now();
   const { chromium } = await loadPlaywright();
-  const meta = await getJSON('data/meta.json').catch((e) => { console.error(`Cannot read ${BASE}data/meta.json: ${e.message}`); process.exit(2); });
+  DATA = await findDataBase();
+  const meta = await getJSON('data/meta.json').catch((e) => { console.error(`Cannot read ${urlOf('data/meta.json')}: ${e.message}`); process.exit(2); });
   const states = (opt('states', '') || meta.states.map((s) => s.st).join(',')).split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
-  log(`DOTDecoded acceptance · ${BASE} · states ${states.join(', ')} · built ${meta.builtAt}`);
+  log(`DOTDecoded acceptance · ${BASE} · data ${DATA} · states ${states.join(', ')} · built ${meta.builtAt}`);
 
   const samples = await pickSamples(states);
   for (const [st, s] of Object.entries(samples.states)) {
@@ -686,7 +707,7 @@ async function main() {
   const caps = dataCaps(meta.fileCap ? meta : { ...meta, ...(await getJSON('data/build.json').catch(() => ({}))) });
   const budgets = meta.layout === 2 ? { ...BUDGET, ...BUDGET_V2 } : BUDGET;
   // Violations data not served on this build: the violations page can only show its error state, so its source/date check is skipped.
-  const violMissing = await fetch(BASE + 'data/viol/meta.json').then((r) => r.status === 404).catch(() => false);
+  const violMissing = await fetch(urlOf('data/viol/meta.json')).then((r) => r.status === 404).catch(() => false);
   const skipped = [];
   const report = pages.map((p, pi) => {
     const views = results.filter((r) => r.pi === pi && r.kind === 'view');

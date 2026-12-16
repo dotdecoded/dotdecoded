@@ -2,6 +2,11 @@
 # The code comes from this repository; the generated data is NOT in git (plan rule) — it comes from
 # the newest GitHub Release whose tag starts with "data-", as one data.tar.gz file that unpacks to data/.
 # Runs on every push to main, or by hand (Actions → Deploy site → Run workflow) after publishing a new data release.
+# The data files themselves are NOT in this site: the build reads data/ to write the pages, then drops it;
+# browsers fetch data from the dotdecoded/dotdecoded-data Pages site (DATA_BASE in assets/js/core.js).
+# Order: data site first, then this site. The "data site" step below checks that the data site serves the same
+# release (its release.txt); if not, it sends that repo a repository_dispatch (needs the DATA_DISPATCH_TOKEN
+# secret) and waits for it, or fails without the token: run Deploy data in dotdecoded-data, then re-run this.
 # (Not on the release event: GitHub Pages only accepts deploys from main, and a release runs on its tag.)
 name: Deploy site
 
@@ -22,7 +27,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -43,6 +48,27 @@ jobs:
           mkdir -p _site
           tar -xzf /tmp/data.tar.gz -C _site
           test -f _site/data/meta.json
+          echo "DATA_TAG=$tag" >> "$GITHUB_ENV"
+
+      - name: Data site serves the same release (deploy it first)
+        env:
+          DISPATCH_TOKEN: ${{ secrets.DATA_DISPATCH_TOKEN }}
+        run: |
+          base=$(sed -n "s/^export const DATA_BASE = '\([^']*\)'.*/\1/p" assets/js/core.js)
+          [ -n "$base" ] || { echo "DATA_BASE not found in assets/js/core.js"; exit 1; }
+          live() { curl -fsS --max-time 20 "${base}release.txt?t=$(date +%s)" 2>/dev/null | tr -d '[:space:]'; }
+          now=$(live || true)
+          echo "data site $base serves '${now}', this build uses '$DATA_TAG'"
+          [ "$now" = "$DATA_TAG" ] && exit 0
+          if [ -z "$DISPATCH_TOKEN" ]; then
+            echo "::error::The data site is not on $DATA_TAG. Run 'gh workflow run deploy.yml -R dotdecoded/dotdecoded-data', wait for it, then re-run this deploy (or add a DATA_DISPATCH_TOKEN secret so this step does it)."
+            exit 1
+          fi
+          curl -fsS -X POST -H "Authorization: Bearer $DISPATCH_TOKEN" -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/dotdecoded/dotdecoded-data/dispatches \
+            -d "{\"event_type\":\"data-release\",\"client_payload\":{\"tag\":\"$DATA_TAG\"}}"
+          for i in $(seq 1 60); do sleep 30; now=$(live || true); echo "waiting: '$now'"; [ "$now" = "$DATA_TAG" ] && exit 0; done
+          echo "::error::The data site did not reach $DATA_TAG within 30 minutes"; exit 1
 
       - uses: actions/setup-node@v4
         with:
@@ -56,6 +82,8 @@ jobs:
           node scripts/build-pages.mjs _site https://dotdecoded.com
           node scripts/build-sitemaps.mjs _site https://dotdecoded.com
           node scripts/check-pages.mjs _site https://dotdecoded.com
+          # The data is served by the data site, not this one: drop it from the artifact once the pages are built.
+          rm -rf _site/data
           echo "files: $(find _site -type f | wc -l)  size: $(du -sh _site | cut -f1)"
           # GitHub Pages refuses sites over 1 GB: fail here, with the number, rather than at upload.
           bytes=$(find _site -type f -print0 | xargs -0 stat -c %s | awk '{s+=$1} END {print s}')
