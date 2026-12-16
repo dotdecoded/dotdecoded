@@ -5,12 +5,15 @@ The short checklist. Features, their data and the book's warnings are in docs/RO
 commit, and new work gets an item here before it starts. Updated 2026-12-16.
 
 ## Work in progress (helpers' branches; each is ticked here with its date when the coordinator merges it)
-- [ ] `revoked-week`: #21 trucking authority revoked or inactive this week, national and state posts (Motus AuthHist `p9yb-q9bt`)
-- [ ] `page-weight`: acceptance budget failures (check and company views over budget because of the carrier shard; built assets served without comment lines)
+- [x] (2026-12-16) `revoked-week` (merged in `release-7`): #21 trucking authority revoked or inactive this week, national and state posts (Motus AuthHist `p9yb-q9bt`)
+- [x] (2026-12-16) `page-weight` (merged in `release-7`): acceptance budget failures (check and company views over budget because of the carrier shard; built assets served without comment lines)
 - [x] (2026-12-16) `city-cargo`: #6 city x cargo posts, merged (1,551 posts, tighter bar chosen by the owner)
-- [ ] `crash-posts`: #14 crash pages by state and county, #31 crash conditions
-- [ ] `insurance-history`: #18 insurance on file and cancellation history (Motus Complete Insur `6w58-hmdi`, InsHist `8smm-x75n`)
-- [ ] `driver-lists`: #22 done as "Fleets with their own CDL training" (`/us/company-cdl-training/` + 48 state posts, registry providers tied to carriers by name, `scripts/trainers.mjs`, `scripts/driver-lists.mjs`); #9 lease-on lists declined, the census cannot tell owner-operator leases from rented trucks (ROADMAP #9). Goes live with the first data release whose `data/schools/` has `providers.json`; then `--record` the 49 new paths
+- [x] (2026-12-16) `crash-posts` (merged in `release-7`): #14 crash pages by state and county, #31 crash conditions
+- [x] (2026-12-16) `insurance-history` (merged in `release-7`): #18 insurance on file and cancellation history (Motus Complete Insur `6w58-hmdi`, InsHist `8smm-x75n`)
+- [x] (2026-12-16) `driver-lists` (merged in `release-7`): #22 done as "Fleets with their own CDL training" (`/us/company-cdl-training/` + 48 state posts, registry providers tied to carriers by name, `scripts/trainers.mjs`, `scripts/driver-lists.mjs`); #9 lease-on lists declined, the census cannot tell owner-operator leases from rented trucks (ROADMAP #9). Goes live with the first data release whose `data/schools/` has `providers.json`
+  - [ ] Company CDL training posts go live: after the first release with `schools/providers.json`, `build-pages.mjs <site> --record` and commit `scripts/published.json` for the 49 new paths
+- [x] (2026-12-16) `release-7`: `source-lines`, `towing`, `revoked-week`, `crash-posts`, `driver-lists`, `insurance-history` and `page-weight` merged into one branch; every visible source line in the merged features uses `sourceText`; city x cargo query views forward through `pages.json` (`cityCargo`). Full build, unit tests, one-shot vs staged (VT, DE), tables and acceptance run on `data-20261216-all56`
+  - [ ] Revoked-this-week posts go live: after the first release with `states/*-revoked.json`, `build-pages.mjs <site> --record` and commit `scripts/published.json`
 - [ ] Manual staged data cycle `stage-man-20261216` (`weekly-data.yml -f mode=staged -f parallel=4`, 4 fetch jobs a run): publishes the first data release with Motus authority and CDL schools; then record new post dates (`--record`, `scripts/published.json`)
 
 ## Done
@@ -98,6 +101,8 @@ commit, and new work gets an item here before it starts. Updated 2026-12-16.
 
 ## Owner decisions
 - [ ] **Hosting before any money**: GitHub Pages terms do not allow running an online business; the book recommends Cloudflare Pages before ads, job listings, featured spots or lawyer ads.
+- [ ] Blog layer: crash posts and revoked-this-week posts have no blog topic, so they are not in `/blog/`, the topic hubs or `/feed.xml` (built in parallel with the blog). Add them (a `crashes` topic; revoked under `new-companies` or its own)?
+- [ ] Two one-shot vs staged equivalence tests now exist (`oneshot-staged.test.mjs` from crash-posts, `staged-oneshot.test.mjs` from insurance-history; both pass on VT, DE): keep both or fold into one
 - [ ] Single-company pages: stay on hold (current rule) or reopen for big fleets
 - [ ] Badge rule (10+ trucks, 20+ driver and vehicle inspections, both OOS rates at or below national, no OOS order, not Unsatisfactory)
 - [x] (2026-12-16) CDL schools: one-person schools are shown under the name FMCSA publishes, a person's name included (owner decision); "X DBA Y" still keeps only Y.
