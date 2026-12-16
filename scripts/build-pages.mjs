@@ -1285,7 +1285,7 @@ ${natLists.length || schoolsLi || newUsLi ? section('National lists', `<ul class
 // ---------------------------------------------------------------- home page: the whole country at a glance
 // Pre-rendered at build time like the state pages. Skipped when building into the repo itself (".") so the
 // tracked index.html source (the no-data fallback) is never overwritten.
-const TAGLINE = 'U.S. trucking safety data by state and city, in plain English.'; // owner pick 2026-12-15, for everybody
+const TAGLINE = 'Who’s hauling America, and how safely.'; // owner pick 2026-12-16 (replaced the 2026-12-15 'safety data ... in plain English' line)
 const HOME_STATE_MIN = 1000; // carriers, for "per carrier" comparisons (tiny territories would swing them)
 {
   const p = '/';

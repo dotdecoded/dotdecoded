@@ -460,7 +460,7 @@ ${section('Other topics', `<ul class="linklist">${topics.filter((o) => o !== t).
 <title>DOTDecoded</title>
 <link>${ORIGIN}${BLOG}</link>
 <atom:link href="${ORIGIN}${FEED}" rel="self" type="application/rss+xml"/>
-<description>U.S. trucking safety data by state and city, in plain English. Posts built from FMCSA public data.</description>
+<description>Who’s hauling America, and how safely. Posts built from FMCSA public data.</description>
 <language>en-us</language>
 <lastBuildDate>${rfc822(BUILT)}</lastBuildDate>
 ${items.join('\n')}
