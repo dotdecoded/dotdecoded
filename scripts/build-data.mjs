@@ -22,8 +22,9 @@
  *          BUILD_ANCHOR=<ISO time>  the moment every date of the build comes from (24-month window,
  *                               mileage cutoff year, "new companies" windows, meta.builtAt). Default: now.
  *          BUILD_PHASE=global|state|assemble  a staged build (scripts/stage-data.mjs), in resumable parts:
- *                               global   national averages, OOS orders, dataset dates and pending Motus
- *                                        suspension notices, into <BUILD_PARTS_DIR>/global/
+ *                               global   national averages, OOS orders, dataset dates, pending Motus
+ *                                        suspension notices and the Motus insurance files (insurance.json),
+ *                                        into <BUILD_PARTS_DIR>/global/
  *                               state    one part per place in STATES, into <BUILD_PARTS_DIR>/data-<ST>/
  *                                        (needs the global part there)
  *                               assemble everything across places (national lists, the national new-this-week
@@ -55,6 +56,8 @@ import { fileURLToPath } from 'node:url';
 import { encodeCarrier, carrierShardPath, mcShardPath, CARRIER_FIELDS, normKey, slugify as layoutSlug, cityHash, NEW_WEEK_PART_ROWS, usNewWeekPath } from '../assets/js/datalayout.js';
 import { createSodaFetch } from './soda-fetch.mjs';
 import { AUTH_SOURCES, fetchSuspensions, fetchStateAuthority, buildAuthority } from './authority.mjs';
+import { INS_SOURCES, fetchInsurance, insuranceIndex, buildInsurance, monthsBefore } from './insurance.mjs';
+import { insurancePath, insuranceFileText, packInsurance } from '../assets/js/datalayout-insurance.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.join(ROOT, 'data');
@@ -68,7 +71,7 @@ if (!['', 'global', 'state', 'assemble'].includes(PHASE)) throw new Error('BUILD
 // Staged parts live here (stage-data.mjs); a one-shot build keeps its parts in a temp folder beside OUT.
 const PARTS_DIR = PHASE ? path.resolve(process.env.BUILD_PARTS_DIR || '') : `${FINAL_OUT}.parts`;
 if (PHASE && !process.env.BUILD_PARTS_DIR) throw new Error('BUILD_PHASE needs BUILD_PARTS_DIR');
-const OWNED = ['carriers', 'cities', 'rankings', 'states', 'search', 'mc']; // + meta.json
+const OWNED = ['carriers', 'cities', 'rankings', 'states', 'search', 'mc', 'insurance']; // + meta.json
 const CACHE_DIR = process.env.CACHE_DIR || '';
 const MAX_FILES = Number(process.env.MAX_FILES || 18000); // the host allows 20,000 files for the whole site
 const HISTORY = path.join(ROOT, 'snapshots'); // gitignored; history/ in git holds only the weekly summaries (build-history.mjs)
@@ -91,6 +94,7 @@ const MAX_FILE_GZ = envInt('MAX_FILE_GZ_KB', 35) * 1024;        // default cap (
 const FOLDER_CAP_GZ = {
   carriers: envInt('CARRIER_FILE_GZ_KB', 20) * 1024,             // company, check, compare, saved pages
   mc: envInt('MC_FILE_GZ_KB', 20) * 1024,                        // MC-number lookups
+  insurance: envInt('INSURANCE_FILE_GZ_KB', 20) * 1024,          // company view insurance card, job-offer check (on scroll)
   search: envInt('SEARCH_FILE_GZ_KB', 35) * 1024,                // one or two per search
 };
 const capFor = (folder) => FOLDER_CAP_GZ[folder] || MAX_FILE_GZ;
@@ -255,14 +259,17 @@ async function getJSON(url, tries) {
   return data;
 }
 
-/** Fetch every row matching params, paging through the SODA API. */
-async function soda(id, params, label = id) {
+/**
+ * Fetch every row matching params, paging through the SODA API. map (optional) turns each row into what
+ * is kept as its page arrives (null drops it), so a big pull never holds every full row at once.
+ */
+async function soda(id, params, label = id, map = null) {
   const rows = [];
   for (let offset = 0; ; offset += PAGE) {
     const qs = new URLSearchParams({ ...params, $order: ':id', $limit: String(PAGE), $offset: String(offset) });
     const page = await getJSON(`${PORTAL}/resource/${id}.json?${qs}`);
     checkPrivate(page, id);
-    for (const r of page) rows.push(r);
+    for (const r of page) { const x = map ? map(r) : r; if (x != null) rows.push(x); }
     log(`  ${label}: ${rows.length.toLocaleString()} rows`);
     if (page.length < PAGE) return rows;
   }
@@ -514,6 +521,32 @@ const writers = {
         await writeJSON(mcShardPath(j, layoutMeta).replace(/^data\//, ''), json);
       }
       return { files: n, gzMax };
+    },
+  },
+  insurance: {
+    write(dot, rec) { if (LAYOUT === 2) sink.add(`insurance/s${pad(dot % 16, 2)}`, [dot, packInsurance(rec)]); }, // packed, names in place
+    /**
+     * v2: insurance/<k>.json, k = USDOT % insShards (datalayout-insurance.js), the smallest count whose
+     * biggest file fits the cap, like the MC files. head: { asOf, since, src } written into every file.
+     */
+    async finish(layoutMeta, head) {
+      const recs = new Map();
+      for (const name of await listTmp('insurance')) for (const [dot, rec] of await readLines(path.join(TMP, 'insurance', name))) recs.set(dot, rec);
+      if (LAYOUT !== 2 || !recs.size || !head) return { files: 0, carriers: 0, gzMax: 0 };
+      const keys = [...recs.keys()].sort((a, b) => a - b);
+      // Size once each name is a 2 or 3 digit index into the file's table (the table itself is small).
+      const named = (docks) => docks.reduce((t, [, cur, ev]) => t + (cur || []).reduce((a, p) => a + p[1].length, 0) + (ev || []).reduce((a, e) => a + e[2].length, 0), 0);
+      const lens = keys.map((k) => { const r = recs.get(k); return JSON.stringify(r).length - named(r) + String(k).length + 4; });
+      const groupText = (n, j) => insuranceFileText(keys.filter((k) => k % n === j).map((k) => [k, recs.get(k)]), head);
+      const n = chooseModulus(keys, lens, groupText, targetFor('insurance'));
+      layoutMeta.insShards = n;
+      let gzMax = 0;
+      for (const [j, idx] of groupByModulus(keys, n).entries()) {
+        const json = insuranceFileText(idx.map((i) => [keys[i], recs.get(keys[i])]), head);
+        gzMax = Math.max(gzMax, gzLen(json));
+        await writeJSON(insurancePath(j, layoutMeta).replace(/^data\//, ''), json);
+      }
+      return { files: n, carriers: keys.length, gzMax };
     },
   },
   search: {
@@ -973,8 +1006,26 @@ async function buildState(st, national, sharedOos, ctx) {
   carriers.sort((a, b) => b.pu - a.pu || a.dot - b.dot);
   log(`${st}: ${carriers.length.toLocaleString()} carriers, ${insp.size.toLocaleString()} inspected, ${crash.size.toLocaleString()} with crashes`);
 
+  // --- insurance on file and ended in the last 24 months (scripts/insurance.mjs), by USDOT and docket
+  const insRecs = new Map();
+  const insStats = { carriers: 0, withOnFile: 0, withCancel: 0, cancellations: 0, listedEvents: 0, unlisted: 0 };
+  for (const c of carriers) {
+    const rec = buildInsurance(ctx.insurance, c.dot, c.auth.map((a) => a.docket), ctx.insHead.asOf, ctx.insHead.since);
+    if (!rec) continue;
+    insRecs.set(c.dot, rec);
+    insStats.carriers++;
+    if (rec.dockets.some((d) => d.cur.length)) insStats.withOnFile++;
+    const cancels = rec.dockets.reduce((a, d) => a + (d.counts.cancel || 0), 0);
+    if (cancels) { insStats.withCancel++; insStats.cancellations += cancels; }
+    for (const d of rec.dockets) {
+      insStats.listedEvents += d.ev.length;
+      insStats.unlisted += Object.values(d.counts).reduce((a, b) => a + b, 0) - d.ev.filter((e) => e.end <= ctx.insHead.asOf).length;
+    }
+  }
+  log(`${st}: insurance for ${insStats.carriers.toLocaleString()} carriers (${insStats.withOnFile.toLocaleString()} with a filing on file, ${insStats.withCancel.toLocaleString()} with a cancellation in 24 months)`);
+
   // --- authority coverage (build.json): rows per file, and how many carriers have any Motus entry.
-  const authCoverage = { ...authStats, carriersWithAuth: carriers.filter((c) => c.auth.length).length };
+  const authCoverage = { ...authStats, carriersWithAuth: carriers.filter((c) => c.auth.length).length, insurance: insStats };
   log(`${st}: authority for ${authCoverage.carriersWithAuth.toLocaleString()} carriers (${authStats.fromOfficial.toLocaleString()} authorities from the official Motus file, ${authStats.fromComplete.toLocaleString()} from the complete file, ${authStats.suspended} pending suspension notices)`);
 
   // --- cross-state outputs go to the sink (finalized in main). Called at the end, after
@@ -984,6 +1035,7 @@ async function buildState(st, national, sharedOos, ctx) {
     for (const c of carriers) {
       writers.carriers.write(c, layoutMeta);
       for (const a of c.auth) { const m = /^MC(\d+)$/.exec(a.docket); if (m) writers.mc.write(num(m[1]), c.dot); }
+      if (insRecs.has(c.dot)) writers.insurance.write(c.dot, insRecs.get(c.dot));
       writers.search.write(c, st);
     }
   };
@@ -1171,13 +1223,14 @@ async function buildState(st, national, sharedOos, ctx) {
 // ---------------------------------------------------------------- main
 
 /** Turn the temporary NDJSON files into the final carrier shards, MC lookups and search files. */
-async function finalize(layoutMeta, patches) {
+async function finalize(layoutMeta, patches, insHead) {
   await sink.flush();
   const carriers = await writers.carriers.finish(layoutMeta, patches);
   const mc = await writers.mc.finish(layoutMeta);
+  const insurance = await writers.insurance.finish(layoutMeta, insHead);
   const search = await writers.search.finish();
   await rm(TMP, { recursive: true, force: true });
-  return { ...carriers, mc, search };
+  return { ...carriers, mc, insurance, search };
 }
 
 // ---------------------------------------------------------------- parts (one-shot and staged builds)
@@ -1212,15 +1265,22 @@ function checkAnchor(id, part) {
   if (JSON.stringify(part.window) !== JSON.stringify(WINDOW)) throw new Error(`${id}: part is for another 24-month window`);
 }
 
-/** Global part: national averages, OOS orders, dataset dates and pending suspension notices (authority.mjs). */
+/**
+ * Global part: national averages, OOS orders, dataset dates, pending suspension notices (authority.mjs)
+ * and the two Motus insurance files (insurance.mjs; their rows in insurance.json beside global.json,
+ * read only by the state phase).
+ */
 async function fetchGlobal() {
   const start = new Date().toISOString();
-  const [national, oosRows, updated, susp] = await Promise.all([
+  const [national, oosRows, updated, susp, insUpdated] = await Promise.all([
     nationalAverages(),
     soda(DATASETS.oosOrders.id, { $select: 'dot_number,oos_date,oos_reason', $where: 'rescind_date IS NULL' }, 'OOS orders'),
     Promise.all(Object.entries(DATASETS).map(async ([k, d]) => [k, await datasetUpdated(d.id)])),
     fetchSuspensions(soda, ymd(now)),
+    Promise.all(Object.entries(INS_SOURCES).map(async ([k, d]) => [k, await datasetUpdated(d.id)])),
   ]);
+  // After the others: the insurance pulls are the biggest (about 28 pages) and keep their own order.
+  const insRows = await fetchInsurance(soda, WINDOW.start);
   const oos = new Map();
   for (const r of oosRows) {
     const dot = num(r.dot_number);
@@ -1230,16 +1290,33 @@ async function fetchGlobal() {
     if (!prev || date > prev.date) oos.set(dot, { date, reason: clean(r.oos_reason) });
   }
   const fetch = { start, end: new Date().toISOString() };
-  await writePart('global', (dir) => writeFile(path.join(dir, 'global.json'),
-    JSON.stringify({ v: 2, anchor: now.toISOString(), window: WINDOW, fetch, national, updated, susp, oos: [...oos] })));
-  log(`Global part: ${oos.size.toLocaleString()} OOS orders, ${susp.length.toLocaleString()} pending suspension notices`);
+  // What every insurance file repeats in its head: the data date, the start of its 24 months, the sources.
+  const insUpd = Object.fromEntries(insUpdated);
+  const ins = {
+    asOf: ymd(now), since: monthsBefore(ymd(now)), fetchedSince: insRows.since,
+    src: Object.fromEntries(Object.entries(INS_SOURCES).map(([k, d]) => [k, { id: d.id, name: d.name, url: `${PORTAL}/d/${d.id}`, updated: insUpd[k] || null }])),
+    rows: { cur: insRows.cur.length, hist: insRows.hist.length, insurers: insRows.insurers.length, duplicatesDropped: insRows.dropped },
+  };
+  await writePart('global', async (dir) => {
+    await writeFile(path.join(dir, 'global.json'),
+      JSON.stringify({ v: 3, anchor: now.toISOString(), window: WINDOW, fetch, national, updated, susp, ins, oos: [...oos] }));
+    await writeFile(path.join(dir, 'insurance.json'), JSON.stringify(insRows));
+  });
+  log(`Global part: ${oos.size.toLocaleString()} OOS orders, ${susp.length.toLocaleString()} pending suspension notices, ${ins.rows.cur.toLocaleString()} insurance filings on file and ${ins.rows.hist.toLocaleString()} ended since ${insRows.since}`);
 }
 
 async function loadGlobal() {
   const g = JSON.parse(await readFile(path.join(partDir('global'), 'global.json'), 'utf8'));
   checkAnchor('global', g);
-  if (g.v !== 2) throw new Error('global: part is from an older build (no Motus suspension notices); fetch it again');
+  if (g.v !== 3) throw new Error('global: part is from an older build (no Motus insurance files); fetch it again');
   return { ...g, oos: new Map(g.oos) };
+}
+
+/** The global part's insurance rows, indexed once per process (state phase only). */
+let insIndex = null;
+async function loadInsurance() {
+  insIndex ||= insuranceIndex(JSON.parse(await readFile(path.join(partDir('global'), 'insurance.json'), 'utf8')));
+  return insIndex;
 }
 
 /**
@@ -1254,7 +1331,7 @@ async function buildStatePart(st, g) {
     try {
       Object.assign(scrubbed, ZERO_SCRUB());
       writers.search.top = [];
-      const ctx = { layoutMeta: newLayoutMeta(), suspensions: g.susp, nationalPool: [], nationalStats: { sized: 0 } };
+      const ctx = { layoutMeta: newLayoutMeta(), suspensions: g.susp, insurance: await loadInsurance(), insHead: g.ins, nationalPool: [], nationalStats: { sized: 0 } };
       const result = await buildState(st, g.national, g.oos, ctx);
       const top = writers.search.top;
       top.sort((a, b) => b[5] - a[5] || a[0] - b[0]);
@@ -1385,8 +1462,8 @@ async function main() {
     await writeJSON('states/US.json', { st: 'US', name: 'United States', national: true, states: STATES, rankings: index });
   }
   if (nationalLists) await writeUsNewWeek();
-  const fin = await finalize(layoutMeta, patches);
-  log(`Finalized: ${fin.shards.toLocaleString()} carrier shards (largest ${Math.round(fin.biggestShard / 1024)} KB raw${fin.gzMax ? `, ${(fin.gzMax / 1024).toFixed(1)} KB gz; median ${(fin.gzMedian / 1024).toFixed(1)} KB gz` : ''}), ${fin.mc.files} MC files, ${fin.search.files} search files${fin.search.biggest ? ` (largest ${Math.round(fin.search.biggest / 1024)} KB)` : ''}, ${patches.size} carriers with national ranks`);
+  const fin = await finalize(layoutMeta, patches, g.ins);
+  log(`Finalized: ${fin.shards.toLocaleString()} carrier shards (largest ${Math.round(fin.biggestShard / 1024)} KB raw${fin.gzMax ? `, ${(fin.gzMax / 1024).toFixed(1)} KB gz; median ${(fin.gzMedian / 1024).toFixed(1)} KB gz` : ''}), ${fin.mc.files} MC files, ${fin.insurance.files} insurance files (${fin.insurance.carriers.toLocaleString()} carriers, largest ${(fin.insurance.gzMax / 1024).toFixed(1)} KB gz), ${fin.search.files} search files${fin.search.biggest ? ` (largest ${Math.round(fin.search.biggest / 1024)} KB)` : ''}, ${patches.size} carriers with national ranks`);
   const fileCap = LAYOUT === 2 ? await checkFileCap() : null;
   log(`Privacy scrub: cut a phone number, email or ID-like number from ${scrubbed.n.toLocaleString()} names/DBAs; dropped ${scrubbed.digits.toLocaleString()} with no letters, ${scrubbed.short.toLocaleString()} left with under 3 letters after a cut, and ${scrubbed.handles.toLocaleString()} that were only a social handle`);
   if (process.env.SCRUB_SAMPLES) await writeFile(process.env.SCRUB_SAMPLES, `${scrubbed.samples.map(([a, b]) => `${a}  ->  ${b || '(dropped)'}`).join('\n')}\n`);
@@ -1403,6 +1480,7 @@ async function main() {
       layout: 2,
       carrierShards: layoutMeta.carrierShards,
       mcShards: layoutMeta.mcShards,
+      ...(layoutMeta.insShards ? { insShards: layoutMeta.insShards } : {}),
       maxFileGzKb: MAX_FILE_GZ / 1024, // default; build.json has the per-folder caps
       search: { index: 'data/search/index.json' },
       nationalRankings: nationalIndex ? 'US' : null,
@@ -1438,6 +1516,12 @@ async function main() {
         rule: 'one entry per docket; for each docket and authority type the official Motus row wins, the complete file fills the rest; susp = an involuntary suspension notice effective after the data date on an active authority',
         suspensionNotices: g.susp.length,
         perState: Object.fromEntries(states.map((x) => [x.st, x.authCoverage])),
+      },
+      insurance: {
+        sources: Object.fromEntries(Object.entries(INS_SOURCES).map(([k, d]) => [k, d.id])),
+        rule: 'joined by USDOT number, and by authority docket for rows without one; every filing on file; ended filings newest first, INS_SHOW per docket plus any ending after the data date; counts of every filing that ended between since and asOf, by reason',
+        asOf: g.ins.asOf, since: g.ins.since, fetchedSince: g.ins.fetchedSince, rows: g.ins.rows,
+        files: fin.insurance.files, carriers: fin.insurance.carriers, gzMaxKb: +(fin.insurance.gzMax / 1024).toFixed(1),
       },
     },
     build: { seconds: Math.round((Date.now() - t0) / 1000), perState: Object.fromEntries(states.map((x) => [x.st, x.seconds])) },

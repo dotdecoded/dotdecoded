@@ -216,6 +216,7 @@ function render(c, meta) {
 
   const months = meta.window.months;
   const badgeOk = qualifiesForBadge(c, meta, vV, dV);
+  const insOk = c.auth.length && meta.insShards;
   const ranks = rankLines(c.rank, c.st);
   const chartSrc = `Source: FMCSA Vehicle Inspection File, ${windowText}. Data built ${date(meta.builtAt.slice(0, 10))}.`;
 
@@ -317,6 +318,8 @@ function render(c, meta) {
       </section>
     </div>
 
+    ${insOk ? '<section class="card" id="insurance"></section>' : ''}
+
     ${badgeOk ? '<section class="card badge-card pending" id="badge-slot" aria-label="Show this on your website"></section>' : ''}
 
     <p class="src print-only">Printed from DOTDecoded. Charts and the full record are on the web page for USDOT ${c.dot}. Always confirm the live record on FMCSA SAFER (address at the top of this page).</p>
@@ -352,6 +355,7 @@ function render(c, meta) {
     saveBtn.title = on ? 'Remove from your saved companies' : 'Save to your list on this device (see /saved/)';
   };
   if (saveBtn) { paint(); saveBtn.addEventListener('click', () => { track(toggleSaved(c.dot) ? 'company_save' : 'company_unsave', { dot: c.dot }); paint(); }); }
+  if (insOk) whenNear($('#insurance'), () => import('./insurance.js').then((m) => m.mount($('#insurance'), c, meta, saferUrl(c.dot))));
   if (badgeOk) whenNear($('#badge-slot'), () => import('./carrier-badge.js')
     .then((m) => m.renderBadge($('#badge-slot'), c, meta, vV, dV, windowText, saferUrl))
     .catch(() => $('#badge-slot').remove()));
