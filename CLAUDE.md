@@ -194,6 +194,10 @@ GitHub Pages serves `/assets/` with a 4 hour max-age and the file names carry no
    data site's `release.txt` equals the release it uses: if not, with a `DATA_DISPATCH_TOKEN` secret (fine-grained PAT,
    dotdecoded-data, Contents read and write) it sends a `data-release` repository_dispatch there and waits up to 30 min;
    without the token it fails with the manual command (step 2), and you re-run it after.
+   Upload and deploy (hardened 2026-12-16): the artifact is named `github-pages-<run_attempt>`, a step polls
+   `actions/runs/<id>/artifacts?name=...` (up to 3 min, needs `actions: read`) until it is listed, then
+   `deploy-pages` runs with `continue-on-error` and, if it failed, once more after 30 s. See Pitfalls "deploy-pages
+   cannot find the artifact".
 4. Sitemap `/sitemap.xml`: indexable fixed pages (routes.mjs) and the generated posts only; never query-string views, company pages or stubs.
 - Size (2026-12-16): main site about 130 MB by the deploy check's byte count (129.6 MB after the blog layer, ~3,900 posts; it was 920 MB with data/), data site 795 MB. GitHub Pages: 1 GB per site, ~100 GB/month bandwidth (soft) per site.
 
@@ -433,6 +437,7 @@ FMCSA only shows today's numbers, so the site saves a small summary every week; 
 - [ ] TODO.md ticked `[x] (YYYY-MM-DD)`, docs/ROADMAP.md status and this file updated, in the same commit as the change.
 
 ## Pitfalls learned so far
+- **deploy-pages cannot find the artifact (2026-12-16).** `actions/deploy-pages@v4` lists the run's artifacts once, about 0.5 s after `upload-pages-artifact` finalizes; the list API lags the upload, so it sometimes saw "Found 0 artifact(s)" (runs 49918564210, 49928506965 attempt 1; the artifact's `created_at` is the same second). `gh run rerun --failed` then re-ran the whole single job, uploaded a second `github-pages` artifact (the list covers every attempt) and failed with "Multiple artifacts ... count is 2". Fix in `deploy.yml`: per-attempt artifact name `github-pages-${{ github.run_attempt }}` passed to `deploy-pages` as `artifact_name`, a bounded wait until the list shows it, and one retry of `deploy-pages`. Keep `upload-pages-artifact@v3` (v4 drops dotfiles such as `.nojekyll` by default). If it still fails, `gh run rerun --failed` is now safe.
 - **FMCSA froze the legacy licensing file on 2026-05-14.** `6eyk-hxee` still shows a fresh "updated" date on Socrata (metadata), but its rows stopped changing; read a dataset's description, not only its date. Authority comes from Motus now ("Operating authority (Motus)"). The Motus datasets come in pairs: "Motus X" (official, partial so far) and "Motus Complete X" (every record, validation label); each has a daily-difference file and an "All With History" file, and the suspension file writes dockets with a hyphen (`MC-1221486`): compare dockets through `normDocket()`.
 - **GitHub Pages 1 GB limit.** The site reached about 920 MB, nearly all of it data: carrier shards about 420 MB, search files about 175 MB, city files about 135 MB, violations about 30 MB; posts are only about 125 MB. That is why single-company pages were never added and why data moves to `data.dotdecoded.com`. Every 1 KB added to the shared footer costs about 4 MB across the site.
 - **Query-string pages are not posts.** The interactive views (`/state/?st=`, `/city/?st=&city=`, `/rankings/?st=&r=`) are one HTML shell for every query, so Google saw them as thin duplicates. They are noindex, never in the sitemap, and send visitors on to the pre-rendered path page when one exists (`goToPage` in `paths.js`; `live=1` keeps the view).
