@@ -34,7 +34,7 @@ const T = {
   MAX_BYTES: num('MAX_BYTES', 1_000_000_000),   // GitHub Pages refuses a site over 1 GB
 };
 const CODES = Object.keys(STATE_NAMES);
-const OWNED = ['carriers', 'cities', 'rankings', 'states', 'search', 'mc'];
+const OWNED = ['carriers', 'cities', 'rankings', 'states', 'search', 'mc', 'insurance'];
 const problems = [];
 const bad = (m) => problems.push(m);
 const readJSON = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
@@ -67,6 +67,12 @@ if (meta) {
   if (rev.length && rev.length < CODES.length) bad(`states/<ST>-revoked.json exists for ${rev.length} of ${CODES.length} places (missing: ${CODES.filter((st) => !rev.includes(st)).join(', ')})`);
   if (rev.length && !fs.existsSync(path.join(DIR, 'states', 'US-revoked-week.json'))) bad('states/US-revoked-week.json missing (the places have -revoked.json)');
   if (!(meta.national?.totalInsp > 0)) bad('meta.national.totalInsp is empty');
+  // Insurance filings (ROADMAP #18): one file per USDOT % insShards, every one present.
+  if (!(Number.isInteger(meta.insShards) && meta.insShards > 0)) bad(`meta.insShards is ${meta.insShards}: no insurance files`);
+  else {
+    const n = fs.existsSync(path.join(DIR, 'insurance')) ? fs.readdirSync(path.join(DIR, 'insurance')).filter((f) => f.endsWith('.json')).length : 0;
+    if (n !== meta.insShards) bad(`insurance/ has ${n} files, meta.insShards says ${meta.insShards}`);
+  }
 }
 try { readJSON(path.join(DIR, 'build.json')); } catch (e) { bad(`build.json missing or unreadable: ${e.message}`); }
 for (const f of OWNED) {

@@ -232,13 +232,13 @@ const PRIV_TEXT = [
 ];
 const PRIV_DIGITS = /\d{9,}/;
 
-/** Read data files across carriers, mc, search, cities, rankings and states for the states under test; fail on personal data. */
+/** Read data files across carriers, mc, insurance, search, cities, rankings and states for the states under test; fail on personal data. */
 async function privacyScan(samples) {
   const { meta } = samples;
   const L = await loadLayout();
   const decode = (rec, dot) => (L.decodeCarrier ? L.decodeCarrier(rec, meta, dot) : rec);
   const testedStates = new Set(Object.keys(samples.states));
-  const lists = { carriers: [], mc: [], search: [], cities: [], rankings: [], states: [] };
+  const lists = { carriers: [], mc: [], insurance: [], search: [], cities: [], rankings: [], states: [] };
   const push = (k, rel) => { if (rel && !lists[k].includes(rel)) lists[k].push(rel); };
   const spread = (n, take) => { const out = []; const step = Math.max(1, n / take); for (let x = 0; x < n && out.length < take; x += step) out.push(Math.floor(x)); return out; };
   const citySlugs = {}; // st -> Set of that state's city slugs, from the state's own city list
@@ -271,6 +271,11 @@ async function privacyScan(samples) {
   // mc shards
   const mcCount = Number.isInteger(meta.mcShards) ? meta.mcShards : 100; // old layout: 100 files
   if (mcCount && L.mcShardPath) for (const i of spread(mcCount, 12)) push('mc', L.mcShardPath(i, meta));
+  // insurance files (releases since 2026-12-16, datalayout-insurance.js): insurer names and dates only
+  if (Number.isInteger(meta.insShards) && meta.insShards > 0) {
+    const w = Math.max(2, String(meta.insShards - 1).length);
+    for (const i of spread(meta.insShards, 12)) push('insurance', `data/insurance/${String(i).padStart(w, '0')}.json`);
+  }
   // carriers: fill to the minimum, spread across the range
   const shardCount = meta.layout === 2 && Number.isInteger(meta.carrierShards) ? meta.carrierShards : 1000;
   const shardPath = (i) => (L.carrierShardPath ? L.carrierShardPath(i, meta) : `data/carriers/${String(i % 1000).padStart(3, '0')}.json`);

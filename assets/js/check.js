@@ -165,7 +165,9 @@ function result(c, p, via = p.type === 'mc' ? 'mc' : 'dot') {
       <a class="btn secondary" href="/compare/?a=${c.dot}">Compare with another offer</a>
     </div>
     <p class="src">From our copy of FMCSA data, built ${date(meta.builtAt.slice(0, 10))}. Status can change daily; SAFER shows the current record.</p>
-  </section>`;
+  </section>${mcs.length && meta.insShards ? '<section class="card" id="check-ins"></section>' : ''}`;
+  const ins = $('#check-ins');
+  if (ins) new IntersectionObserver((e, io) => e[0].isIntersecting && (io.disconnect(), import('./insurance.js').then((m) => m.mount(ins, c, meta, saferDot(c.dot), 1))), { rootMargin: '200px' }).observe(ins);
 }
 
 /** Shared wording for carriers the licensing file doesn't cover yet (c.authUnknown, set by the build). */
