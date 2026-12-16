@@ -10,7 +10,9 @@
 //   and city/<st>/<city>/cdl-schools/ (when data/schools/ exists, from scripts/build-schools.mjs), the city x cargo posts
 //   city/<st>/<city>/cargo-<cargo>/ (scripts/city-cargo.mjs, above CITY_CARGO_MIN), the towing posts us/, state/<st>/ and
 //   city/<st>/<city>/towing-companies/ (scripts/towing.mjs), us/revoked-this-week/ and state/<st>/revoked-this-week/
-//   (when the release has states/*-revoked.json; scripts/revoked-pages.mjs), 404.html, and pages.json (every path + lastmod,
+//   (when the release has states/*-revoked.json; scripts/revoked-pages.mjs), the truck crash posts us/truck-crashes/,
+//   state/<st>/truck-crashes/ and state/<st>/truck-crashes/<county>/ (scripts/crash-pages.mjs, when data/crashes/ exists),
+//   404.html, and pages.json (every path + lastmod,
 //   read by build-sitemaps.mjs and check-pages.mjs). Add --record to save new pages' first-publish dates.
 // Every number on a page comes from the data. A missing figure drops its sentence; nothing is padded.
 import fs from 'node:fs';
@@ -30,6 +32,8 @@ import { buildBlog, BLOG, FEED } from './blog.mjs';
 import { createCityCargo, CITY_CARGO_MIN } from './city-cargo.mjs';
 import { createTowing } from './towing.mjs';
 import { revokedPosts, REVOKED_US_PATH } from './revoked-pages.mjs';
+import { loadCrashes, crashPages } from './crash-pages.mjs';
+import { crashPagePath } from '../assets/js/paths.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = path.resolve(process.argv[2] || '.');
@@ -247,7 +251,7 @@ const US_LIST_LABELS = { safest: 'Safest U.S. fleets', biggest: 'Biggest U.S. fl
 let footerCache = null;
 const footer = () => (footerCache ||= footerHtml({
   stateHref: (st) => (statePagesBuilt.has(st) ? statePagePath(st) : `/state/?st=${st}`),
-  lists: [...Object.entries(US_LIST_LABELS).filter(([slug]) => natSlugs.has(slug)).map(([slug, label]) => [label, rankingPagePath('US', slug)]), ['New companies this week', NEW_US ? NEW_US_PATH : '/#new'], ['All posts (blog)', BLOG]],
+  lists: [...Object.entries(US_LIST_LABELS).filter(([slug]) => natSlugs.has(slug)).map(([slug, label]) => [label, rankingPagePath('US', slug)]), ['New companies this week', NEW_US ? NEW_US_PATH : '/#new'], ...(CRASH.us && CRASH.posts.size ? [['Truck crashes by state', crashPagePath('US')]] : []), ['All posts (blog)', BLOG]],
   asOf: longDate(BUILT), year: YEAR,
 }));
 
@@ -511,7 +515,7 @@ function newAdvice(where, week, inter, intra, solo, inspected, home = where) {
 // ---------------------------------------------------------------- output
 const out = [];      // [path, lastmod]
 let bytes = 0;
-const counts = { state: 0, ranking: 0, newWeek: 0, newUs: 0, revokedWeek: 0, revokedUs: 0, national: 0, city: 0, cityList: 0, hub: 0, home: 0, schools: 0, schoolsCity: 0, schoolsHub: 0, question: 0, blog: 0, blogTopic: 0, cityCargo: 0, towingUs: 0, towing: 0, towingCity: 0 };
+const counts = { state: 0, ranking: 0, newWeek: 0, newUs: 0, revokedWeek: 0, revokedUs: 0, national: 0, city: 0, cityList: 0, hub: 0, home: 0, schools: 0, schoolsCity: 0, schoolsHub: 0, question: 0, blog: 0, blogTopic: 0, cityCargo: 0, towingUs: 0, towing: 0, towingCity: 0, crash: 0, crashCounty: 0, crashUs: 0 };
 function emit(p, html, kind, lastmod = BUILT) {
   const file = path.join(SITE, p.endsWith('/') ? `${p}index.html` : p);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -941,7 +945,7 @@ function stateHub(st, s, cities, lists, extra, stateRank) {
   const linksHtml = GROUPS.map(([g, label]) => {
     const items = lists.filter((r) => r.group === g);
     return items.length ? `<h3>${label}</h3><ul class="linklist lists-one-col">${items.map((r) => `<li><a href="${rankingPagePath(st, r.slug)}">${esc(r.title)} <span>${int(r.count)}</span></a></li>`).join('')}</ul>` : '';
-  }).join('') + (schoolPages[st] ? `<h3>Driver training</h3><ul class="linklist lists-one-col"><li><a href="${schoolsPagePath(st)}">CDL schools in ${W} <span>${int(schoolData[st].rows.length)}</span></a></li></ul>` : '') + TW.hubLinks(st) + newLinks(st, extra) + REVK.hubLinks(st);
+  }).join('') + (CRASH.posts.has(st) ? `<h3>Crashes</h3><ul class="linklist lists-one-col"><li><a href="${crashPagePath(st)}">Truck crashes in ${W} <span>${int(CRASH.data[st].total.n)}</span></a></li></ul>` : '') + (schoolPages[st] ? `<h3>Driver training</h3><ul class="linklist lists-one-col"><li><a href="${schoolsPagePath(st)}">CDL schools in ${W} <span>${int(schoolData[st].rows.length)}</span></a></li></ul>` : '') + TW.hubLinks(st) + newLinks(st, extra) + REVK.hubLinks(st);
   const method = `<p class="muted"><b>How we pick the best.</b> The lowest combined out-of-service rate over 24 months of roadside inspections, among fleets with at least ${SAFE.minPowerUnits} trucks, ${SAFE.minDriverInsp} driver and ${SAFE.minVehicleInsp} vehicle inspections, no Unsatisfactory rating and no active out-of-service order. Bus and charter companies are listed separately. A fact from public records, not a verdict. <a href="/about/">The full method</a>.</p>`;
   const body = `${tiles(sum, { chg: placeChanges(st, sum) })}${censusLine(st)}
 ${prose(ps)}
@@ -1187,6 +1191,9 @@ const hubNames = {};
 // Authority that went inactive this week (#21): which posts exist is known now, the posts are written after the state loop.
 const REVK = revokedPosts({ DATA, states, meta, read, esc, nice, int, pct, plural, list3, ordinal, longDate, isoDay, placeName, page, section, prose, advice,
   article, itemList, ORIGIN, carrierUrl, statePagePath, cityPagePath, slugify, STATES_HUB, statePagesBuilt, hubNames, statePages, MIN_ROWS, cut, LINK, noDash });
+// Truck crash posts (scripts/crash-pages.mjs): which exist is known before the first page, for the footer and hub links.
+const CRASH = loadCrashes(DATA, (st) => statePagesBuilt.has(st));
+Object.assign(cut, CRASH.cut);
 
 for (const st of states) {
   if (!statePagesBuilt.has(st)) continue;
@@ -1273,6 +1280,10 @@ if (SCH && schoolRank.length) {
     for (const c of schoolData[st].cities) if (schoolPages[st].cities.has(c.slug)) { const cp = schoolsCityPage(st, c); emit(schoolsCityPath(st, c.slug), cp.html, 'schoolsCity', cp.modified); }
   }
 }
+// Truck crash posts (after the state loop: breadcrumbs link to the state hubs that were built)
+for (const x of crashPages({ page, section, prose, advice, article, esc, int, pct, plural, longDate, list3, noDash, ordinal, ORIGIN, YEAR, BUILT, meta, ORG, isoDay, LINK,
+  hubName: (st) => hubNames[st] }, CRASH)) emit(x.p, x.html, x.kind);
+const crashLi = CRASH.us && CRASH.posts.size ? `<li><a href="${crashPagePath('US')}">Truck crashes by state <span>${int(CRASH.posts.size)}</span></a></li>` : '';
 const schoolsLi = SCH && schoolRank.length ? `<li><a href="${schoolsPagePath('US')}">CDL schools by state <span>${int(schoolRank.length)}</span></a></li>` : '';
 // Towing posts, after the state loop (every state's city posts are decided); the national list entry goes next to the schools one.
 for (const [tp, html, kind] of TW.pages()) emit(tp, html, kind);
@@ -1341,7 +1352,7 @@ const lo = ranked[0], hi = ranked[ranked.length - 1];
   const body = `${prose([`Pick a state to see how its trucking companies do at roadside inspections, how it compares with its neighbors, its cities, and its safest and biggest fleets. Nationally, ${pct(NAT.vehicleOosRate)} of vehicle inspections and ${pct(NAT.driverOosRate)} of driver inspections ended out of service between ${WIN_FROM} and ${WIN_TO}.`])}
 ${section('How do the states compare?', OOS_NOTE_ARROWS + allStatesTable('Trucking companies by state'))}
 ${categorySection()}
-${natLists.length || schoolsLi || newUsLi || revokedUsLi || towLi ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}${newUsLi}${revokedUsLi}${schoolsLi}${towLi}</ul>`) : ''}`;
+${natLists.length || schoolsLi || newUsLi || revokedUsLi || towLi || crashLi ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}${newUsLi}${revokedUsLi}${schoolsLi}${towLi}${crashLi}</ul>`) : ''}`;
   const faq = [
     ['Which state has the lowest truck out-of-service rate?', lo ? `${esc(placeName(lo))}, at ${pct(vrOf(lo))} of vehicle inspections, among the ${ranked.length} states and territories with a page here.` : ''],
     ['What is the national truck out-of-service rate?', `${pct(NAT.vehicleOosRate)} of ${int(NAT.vehicleInsp)} vehicle inspections between ${WIN_FROM} and ${WIN_TO}.`],
@@ -1376,7 +1387,7 @@ const HOME_STATE_MIN = 1000; // carriers, for "per carrier" comparisons (tiny te
     lo && hi ? section('Which states have the safest trucks?', `<p>Lowest share of vehicle inspections ending out of service, against ${pct(NAT.vehicleOosRate)} nationally:</p>${li(ranked.slice(0, 5).map((st) => `${stateLink(st)}: ${pct(vrOf(st))}`))}<p>Highest: ${list3(ranked.slice(-3).reverse().map((st) => `${stateLink(st)} (${pct(vrOf(st))})`))}.</p>`, 'safest-states') : '',
     newBy.length ? section('Where are the most new trucking companies this week?', `${li(newBy.slice(0, 5).map((st) => `${newLink(st)}: ${plural(weekCounts[st].week, 'new carrier')}`))}<p class="muted">Registrations with FMCSA in the 7 days to ${esc(longDate(weekCounts[newBy[0]].asOf))}.</p>${newUs ? `<p class="tbl-foot"><a href="${NEW_US_PATH}">Every state and all ${int(newUs.total)} new companies</a></p>` : ''}`, 'new') : '',
     allCities.length ? section('What are the biggest trucking cities?', li(allCities.slice(0, 10).map((x) => `${cityA(x)}: ${int(x.c.summary.carriers)} carriers`)), 'cities') : '',
-    crashBy.length ? section('Which states have the most crashes per carrier?', `<p>Reportable crashes in 24 months per 1,000 active carriers, among states with ${int(HOME_STATE_MIN)}+ carriers. Crash reports do not show who was at fault.</p>${li(crashBy.slice(0, 5).map((st) => `${stateLink(st)}: ${crashRate(st).toFixed(1)}`))}<p>Fewest: ${list3(crashBy.slice(-3).reverse().map((st) => `${stateLink(st)} (${crashRate(st).toFixed(1)})`))}.</p>`, 'crashes') : '',
+    crashBy.length ? section('Which states have the most crashes per carrier?', `<p>Reportable crashes in 24 months per 1,000 active carriers, among states with ${int(HOME_STATE_MIN)}+ carriers. Crash reports do not show who was at fault.</p>${li(crashBy.slice(0, 5).map((st) => `${stateLink(st)}: ${crashRate(st).toFixed(1)}`))}<p>Fewest: ${list3(crashBy.slice(-3).reverse().map((st) => `${stateLink(st)} (${crashRate(st).toFixed(1)})`))}.</p>${crashLi ? `<p class="tbl-foot"><a href="${crashPagePath('US')}">Where truck crashes happen, state by state</a></p>` : ''}`, 'crashes') : '',
     drvBy.length ? section('Where are drivers put out of service least?', li(drvBy.slice(0, 5).map((st) => `${stateLink(st)}: ${pct(rate(heads[st].summary.do, heads[st].summary.di))} of driver inspections`)) + `<p class="muted">National: ${pct(NAT.driverOosRate)}.</p>`, 'drivers') : '',
   ].filter(Boolean);
   const hero = `<form class="searchbar" role="search" action="/search/"><label class="sr-only" for="hero-q">Company name, USDOT or MC number</label><input id="hero-q" name="q" autocomplete="off" placeholder="Look up a company: name, USDOT or MC number"><button class="btn lookup">Search</button></form>`;
@@ -1386,7 +1397,7 @@ ${prose([`Inspectors ran ${int(NAT.totalInsp)} roadside inspections between ${WI
 ${categorySection()}
 ${placeAdvice({ national: true, where: 'US', sum: usSum, nSafe: natLists.find((l) => l.slug === 'safest')?.count ?? -1, safeHref: natSlugs.has('safest') ? rankingPagePath('US', 'safest') : null, bigHref: null })}
 ${section('How do all the states compare?', OOS_NOTE_ARROWS + allStatesTable('All states and territories'), 'states')}
-${natLists.length || schoolsLi || newUsLi || revokedUsLi || towLi ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}${newUsLi}${revokedUsLi}${schoolsLi}${towLi}</ul>`) : ''}`;
+${natLists.length || schoolsLi || newUsLi || revokedUsLi || towLi || crashLi ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}${newUsLi}${revokedUsLi}${schoolsLi}${towLi}${crashLi}</ul>`) : ''}`;
   const desc = noDash(`${int(US_CARRIERS)} active US trucking companies from FMCSA data: the state with the most (${placeName(top)}), safest and riskiest states, new companies this week and the biggest trucking cities (${YEAR}).`);
   const faq = [
     ['How many trucking companies are there in the US?', `${int(US_CARRIERS)} active trucking and bus companies are registered with FMCSA across ${states.length} states and territories, as of ${esc(longDate(BUILT))}.`],

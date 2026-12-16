@@ -46,6 +46,9 @@ const NEED = {
   towingUs: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
   towing: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
   towingCity: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
+  crash: ['Article', 'BreadcrumbList', 'FAQPage', 'Dataset', 'ItemList'],
+  crashCounty: ['Article', 'BreadcrumbList', 'FAQPage', 'Dataset'],
+  crashUs: ['Article', 'BreadcrumbList', 'FAQPage', 'Dataset', 'ItemList'],
 };
 const fails = [];
 const IN_REPO = SITE === path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

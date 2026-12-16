@@ -73,6 +73,11 @@ for (const f of OWNED) {
   const d = path.join(DIR, f);
   if (!fs.existsSync(d) || !fs.readdirSync(d).length) bad(`${f}/ is missing or empty`);
 }
+// Crash posts (data/crashes/<ST>.json): a warning, not a failure, so a staged cycle whose parts were fetched
+// before the crash pull existed still publishes; the page build skips places without a file.
+const C = path.join(DIR, 'crashes');
+const noCrash = CODES.filter((st) => !fs.existsSync(path.join(C, `${st}.json`)));
+if (noCrash.length) console.log(`::warning::crashes/ has no file for ${noCrash.length} places (${noCrash.slice(0, 10).join(', ')}${noCrash.length > 10 ? ', ...' : ''}): no crash posts for them this week`);
 const V = path.join(DIR, 'viol');
 for (const f of ['meta.json', 'US.json', ...CODES.map((st) => `${st}.json`)]) if (!fs.existsSync(path.join(V, f))) bad(`viol/${f} missing`);
 if (!fs.existsSync(path.join(V, 'carriers')) || !fs.readdirSync(path.join(V, 'carriers')).length) bad('viol/carriers/ is missing or empty');

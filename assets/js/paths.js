@@ -21,6 +21,9 @@ export const schoolsCityPath = (st, slug) => `${cityPagePath(st, slug)}cdl-schoo
 export const cityCargoPagePath = (st, slug, cargo) => `${cityPagePath(st, slug)}cargo-${cargo}/`;
 /** Authority that went inactive this week (ROADMAP #21): /us/revoked-this-week/, /state/<st>/revoked-this-week/. */
 export const revokedPagePath = (st) => rankingPagePath(st, 'revoked-this-week');
+/** Truck crash posts (crashes where they happened, ROADMAP #14): /us/truck-crashes/, /state/<st>/truck-crashes/, /state/<st>/truck-crashes/<county>/. */
+export const crashPagePath = (st) => rankingPagePath(st, 'truck-crashes');
+export const crashCountyPath = (st, slug) => `${crashPagePath(st)}${slug}/`;
 
 /** True when the old page was opened with ?live=1 (the interactive view, linked from the article pages). */
 export const wantsLive = () => new URLSearchParams(location.search).get('live') === '1';
