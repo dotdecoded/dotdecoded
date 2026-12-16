@@ -1368,6 +1368,26 @@ if (SITE !== ROOT) {
   console.log(`near me: ${placed} city pages with coordinates, ${unplaced} without (run scripts/build-city-coords.mjs after a data release)`);
 }
 
+// Which pre-rendered pages each place has, for the old query-string views (paths.js placePages): they forward to a
+// page only when it is listed here, so they never ask for a page that does not exist (GitHub Pages answers 404).
+// /state/<st>/pages.json for every covered place (also those without a hub page), /us/pages.json for the national lists.
+{
+  const places = Object.fromEntries([...states, 'US'].map((st) => [st, { hub: st === 'US', lists: [], cities: [] }]));
+  for (const [p] of out) {
+    let m = /^\/state\/([a-z]{2})\/(?:([^/]+)\/)?$/.exec(p);
+    if (m && places[m[1].toUpperCase()]) { const pl = places[m[1].toUpperCase()]; if (m[2]) pl.lists.push(m[2]); else pl.hub = true; continue; }
+    m = /^\/city\/([a-z]{2})\/([^/]+)\/$/.exec(p);
+    if (m && places[m[1].toUpperCase()]) { places[m[1].toUpperCase()].cities.push(m[2]); continue; }
+    m = /^\/us\/([^/]+)\/$/.exec(p);
+    if (m) places.US.lists.push(m[1]);
+  }
+  for (const [st, pl] of Object.entries(places)) {
+    const dir = path.join(SITE, st === 'US' ? 'us' : `state/${st.toLowerCase()}`);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'pages.json'), JSON.stringify(pl));
+  }
+}
+
 // Cache busting and the version (scripts/stamp.mjs), last, once every page and asset is in the site folder.
 if (SITE !== ROOT) {
   const st = stampSite(SITE, ROOT);

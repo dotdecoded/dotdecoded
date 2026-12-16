@@ -120,9 +120,14 @@ async function loadLayout() {
   const res = await fetch(BASE + 'assets/js/datalayout.js');
   if (!res.ok) return { legacy: true };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-acc-'));
-  const file = path.join(dir, 'datalayout.mjs');
-  fs.writeFileSync(file, await res.text());
-  return import(pathToFileURL(file).href);
+  // datalayout.js may re-export sibling modules (datapaths.js since 2026-12-16): fetch those beside it, as .mjs.
+  const save = async (name, src) => {
+    const deps = [...src.matchAll(/\bfrom\s*'\.\/([\w-]+)\.js'/g)].map((m) => m[1]);
+    fs.writeFileSync(path.join(dir, `${name}.mjs`), src.replace(/(\bfrom\s*'\.\/[\w-]+)\.js'/g, "$1.mjs'"));
+    for (const d of deps) if (!fs.existsSync(path.join(dir, `${d}.mjs`))) await save(d, await fetch(`${BASE}assets/js/${d}.js`).then((r) => r.text()));
+  };
+  await save('datalayout', await res.text());
+  return import(pathToFileURL(path.join(dir, 'datalayout.mjs')).href);
 }
 
 const suspectSize = (pu, drv, insp) => (pu >= 100 && pu > 20 * Math.max(drv, 1)) || (pu >= 1000 && !insp); // same rule as suspectSize() in assets/js/safety.js
@@ -566,8 +571,11 @@ async function checkPage(browser, p, vp, scheme) {
   let html = '';
   try {
     const resp = await page.goto(BASE + p.url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    html = resp ? await resp.text() : '';
+    // A query URL that forwards to its pre-rendered post (paths.js goToPage) can leave before its body is read:
+    // then the head checks run on the page it forwarded to.
+    html = resp ? await resp.text().catch(() => null) : '';
     await settle(page);
+    if (html === null) html = await page.content();
     const actErr = await runAct(page, p.act);
     if (actErr) fails.push(['autocomplete', actErr]);
   } catch (e) { fails.push(['load', e.message]); }

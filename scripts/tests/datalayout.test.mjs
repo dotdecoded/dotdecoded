@@ -109,3 +109,39 @@ console.log('path and search tests ok');
   assert.equal(L.carrierShardPath(4000123, { layout: 2, carrierShards: 3317 }), `data/carriers/${String(4000123 % 3317).padStart(4, '0')}.json`);
   console.log('v2 layout path tests ok');
 }
+
+// ---- two-level search index (searchPlanTree): the same plans as the flat index, for any group size
+{
+  const treeOf = (keys, group, extra = {}) => {
+    const groups = [], parts = [];
+    for (let g = 0; g * group < keys.length; g++) { groups.push(keys[g * group]); parts.push(keys.slice(g * group, (g + 1) * group)); }
+    let read = new Set(); // distinct group files per plan (the page's getJSON cache serves repeats)
+    return { tree: { v: 3, name: 'r', digits: 4, group, files: keys.length, groups, ...extra }, load: async (g) => { read.add(g); return parts[g]; }, reset: () => { read = new Set(); }, reads: () => read.size };
+  };
+  const check = async (keys, queries, extra = {}) => {
+    const flat = { v: 2, name: 'r', digits: 4, files: keys, ...extra };
+    for (const group of [1, 2, 3, 5, 64]) {
+      const t = treeOf(keys, group, extra);
+      for (const q of queries) {
+        t.reset();
+        assert.deepEqual(await L.searchPlanTree(q, t.tree, t.load), L.searchPlan(q, flat), `${q} (group ${group})`);
+        assert.ok(t.reads() <= 2, `${q} (group ${group}) reads at most 2 group files`);
+      }
+    }
+  };
+  const small = index.files.map((x) => x[1]);
+  await check(small, ['Werner Enterprises', 'kelly', 'B&H heavy haul', 'john smith', 'john m', 'john', 'b', 'johnny', '  ', 'a', 'zz', '0', 'b and', 'jo', 'k']);
+  await check(small, ['john', 'b'], { quick: 'top-s' });
+  // A bigger random index: sorted distinct keys of letters, digits and spaces.
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789 ';
+  const word = (n) => Array.from({ length: n }, () => chars[Math.floor(rnd() * (rnd() < 0.5 ? 6 : chars.length))]).join('').trim();
+  const keys = ['', ...[...new Set(Array.from({ length: 900 }, () => word(1 + Math.floor(rnd() * 9))))].filter(Boolean).sort()];
+  const queries = Array.from({ length: 300 }, () => `${word(1 + Math.floor(rnd() * 5))} ${rnd() < 0.4 ? word(1 + Math.floor(rnd() * 4)) : ''}`);
+  await check(keys, queries, { quick: 'top-s' });
+  assert.equal(L.searchTreePath({ search: { index: 'data/search/index.json', tree: 'data/search/ix.json' } }), 'data/search/ix.json');
+  assert.equal(L.searchTreePath({ search: { index: 'data/search/index.json' } }), null);
+  assert.equal(L.searchGroupPath(12), 'data/search/ix/12.json');
+  console.log('two-level search index tests ok');
+}

@@ -1,10 +1,13 @@
 import { $, $$, params, layout, fail, getMeta, getState, getJSON, esc, int, nice, plural } from './core.js';
-import { suspectSize } from './safety.js';
-import { ROW } from './carrier-row.js';
-import { cityDirectPath, cityFilePath, cityFromFile, cityCargoPath, cityWithCargo, stateIsHead } from './datalayout.js';
-import { compareRates } from './charts.js';
-import { sortTable, carrierCols, sourceLine } from './lists.js';
-import { goToPage, cityPagePath } from './paths.js';
+import { goToPage } from './paths.js';
+
+// Modules load in two steps, so a visit that forwards to a pre-rendered city post or ends at "City not found"
+// downloads only what it uses: the data paths to find the city, then the view's modules once it is found.
+let suspectSize, ROW, cityDirectPath, cityFilePath, cityFromFile, cityCargoPath, cityWithCargo, stateIsHead, compareRates, sortTable, carrierCols, sourceLine;
+const loadPaths = () => import('./datapaths.js').then((m) => ({ cityDirectPath, cityFilePath, cityFromFile, cityCargoPath, cityWithCargo, stateIsHead } = m));
+const loadView = () => Promise.all([import('./safety.js'), import('./carrier-row.js'), import('./charts.js'), import('./lists.js')]).then(([a, b, d, e]) => {
+  ({ suspectSize } = a); ({ ROW } = b); ({ compareRates } = d); ({ sortTable, carrierCols, sourceLine } = e);
+});
 
 layout('state');
 main().catch(fail);
@@ -15,15 +18,17 @@ const shortLabel = (l) => l.replace(/ \(.*\)$/, '');
 const HEADING = { movers: 'Moving', passengers: 'Bus and passenger', 'car-haulers': 'Car hauling and tow-away', log: 'Log and lumber', 'grain': 'Grain, feed and hay', 'dump': 'Dump truck and construction', 'garbage': 'Garbage and refuse', 'tanker': 'Tanker', 'flatbed': 'Flatbed freight', 'intermodal': 'Intermodal container' };
 
 async function main() {
-  const st = (params.get('st') || 'GA').toUpperCase();
+  const st = (params.get('st') || 'GA').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2);
   const slug = (params.get('city') || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
-  if (/^[A-Z]{2}$/.test(st) && slug && !params.get('cargo') && await goToPage(cityPagePath(st, slug))) return;
-  const meta = await getMeta();
+  if (slug && !params.get('cargo') && await goToPage(st, { city: slug })) return;
+  const [meta] = await Promise.all([getMeta(), loadPaths()]);
   const c = await loadCity(meta, st, slug).catch(() => null);
   if (!c) {
+    document.title = 'City not found | DOTDecoded';
     $('#main').innerHTML = `<h1>City not found</h1><p>We list cities with at least 3 active carriers. <a href="/state/?st=${st}">See all ${st} cities</a>.</p>`;
     return;
   }
+  await loadView();
   const city = nice(c.name), sum = c.summary, nat = meta.national;
   const fine = (r) => !suspectSize(r[ROW.pu], r[ROW.drv], r[ROW.vi] + r[ROW.di]);
   const biggest = c.biggest.filter(fine);
@@ -119,7 +124,7 @@ async function main() {
 
 /** A city's first screen. Layout 2 keeps small cities in shared bundles: the state file says which. */
 async function loadCity(meta, st, slug) {
-  if (!slug) return null;
+  if (!slug || !meta.states.some((x) => x.st === st)) return null; // a place we do not cover has no state file
   if (meta.layout !== 2) return cityFromFile(await getJSON(cityDirectPath(st, slug)), slug);
   const s = await getState(st);
   if (stateIsHead(s)) return cityFromFile(await getJSON(cityFilePath(st, slug, s)), slug);

@@ -1,6 +1,7 @@
 // DOTDecoded shared helpers: data loading, formatting, layout, lookup pop-up, tables.
-// datalayout.js (file paths and record decoding for both data layouts) is loaded on the first company
-// lookup or name search, so pages that never fetch a company don't download it. A failed load is retried.
+// datalayout.js (carrier files and record decoding for both data layouts) is loaded on the first company
+// lookup, datapaths.js (search files) on the first name search, so pages that never fetch a company or
+// search don't download them. A failed load is retried.
 // Where the browser fetches data files: the dotdecoded/dotdecoded-data Pages site, which mirrors data/
 // (data/meta.json is served at DATA_BASE + 'meta.json'). The data is not in this site's Pages artifact.
 // Fallback if the custom domain fails: 'https://dotdecoded.github.io/dotdecoded-data/'. The deploy workflow and
@@ -13,8 +14,10 @@ const SCRIPT_V = 'dev';
 /** An asset path -> its stamped URL from the page's import map (scripts/stamp.mjs). */
 export const asset = (p) => { try { return import.meta.resolve(p); } catch { return p; } };
 
-let dataLayout = null;
+let dataLayout = null, dataPaths = null;
 const loadDataLayout = () => (dataLayout ||= import('./datalayout.js').catch((e) => { dataLayout = null; throw e; }));
+// Search needs only the paths half of the layout (datapaths.js, re-exported by datalayout.js).
+const loadDataPaths = () => (dataPaths ||= import('./datapaths.js').catch((e) => { dataPaths = null; throw e; }));
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -89,8 +92,8 @@ const norm = (s) => (s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-
 export async function searchNames(q, limit = 60) {
   const nq = norm(q);
   if (!nq) return [];
-  const [meta, { searchPlan, searchRow, searchIndexPath }] = await Promise.all([getMeta(), loadDataLayout()]);
-  const indexPath = searchIndexPath(meta);
+  const [meta, { searchPlan, searchPlanTree, searchRow, searchIndexPath, searchTreePath, searchGroupPath }] = await Promise.all([getMeta(), loadDataPaths()]);
+  const indexPath = searchIndexPath(meta), treePath = searchTreePath(meta);
   const tokens = nq.split(' ');
   if (!indexPath) {
     // Old layout: one file per first letter, sorted by fleet size.
@@ -107,8 +110,9 @@ export async function searchNames(q, limit = 60) {
     scored.sort((a, b) => a[0] - b[0]); // stable: keeps fleet-size order within a score
     return scored.slice(0, limit).map((x) => x[1]);
   }
-  // New layout: names sorted alphabetically and cut into equal-size files; read one or two of them.
-  const plan = searchPlan(q, await getJSON(indexPath));
+  // New layout: names sorted alphabetically and cut into equal-size files; read one or two of them. The
+  // two-level index (newer builds) costs a query about 1 to 2 KB of index instead of the whole flat list.
+  const plan = treePath ? await searchPlanTree(q, await getJSON(treePath), (g) => getJSON(searchGroupPath(g))) : searchPlan(q, await getJSON(indexPath));
   const files = await Promise.all(plan.files.map((f) => getJSON(f).catch((e) => { if (e.status === 404) return []; throw e; })));
   const seen = new Set(), scored = [];
   for (const raw of files.flat()) {

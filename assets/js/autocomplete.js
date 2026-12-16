@@ -4,7 +4,7 @@
 // its getJSON cache means repeated keystrokes don't refetch). On the new layout the dropdown answers
 // short queries from the search index's top file (the biggest fleets) before reading a range file.
 import { searchNames, getJSON, getMeta, esc, int, nice, parseQuery, track } from './core.js';
-import { searchIndexPath } from './datalayout.js';
+import { searchIndexPath, searchTreePath } from './datapaths.js';
 import { recentLookups, rememberLookup } from './recent.js';
 
 // ---------------------------------------------------------------- matching
@@ -65,7 +65,8 @@ export async function suggest(q, limit = 8, { quick = false } = {}) {
  * word of the name or DBA, as [dot, name, dba, city, pu, st]. null on the old layout.
  */
 async function topMatches(tokens) {
-  const indexPath = searchIndexPath(await getMeta());
+  const meta = await getMeta();
+  const indexPath = searchTreePath(meta) || searchIndexPath(meta); // both name the top files
   if (!indexPath) return null;
   const index = await getJSON(indexPath);
   // index.quick: an optional smaller top file meant for the dropdown; else the full top file.

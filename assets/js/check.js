@@ -37,6 +37,7 @@ async function main() {
   const dot = params.get('dot'), q = params.get('q');
   if (dot && /^\d{1,8}$/.test(dot)) await showDot(Number(dot));
   else if (q) { input.value = q; await run(q); }
+  else out.replaceChildren(); // the page ships "Loading" until the data source line is in
 }
 
 /** Source line: census, every authority file in meta.sources (Motus since 2026-12-16; older releases name the legacy file and Motus only when used), OOS orders. */
