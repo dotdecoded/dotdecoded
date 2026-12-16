@@ -17,6 +17,8 @@ export const STATES_HUB = '/states/';
 /** CDL school posts (Training Provider Registry): /us/cdl-schools/, /state/<st>/cdl-schools/, /city/<st>/<city>/cdl-schools/. */
 export const schoolsPagePath = (st) => rankingPagePath(st, 'cdl-schools');
 export const schoolsCityPath = (st, slug) => `${cityPagePath(st, slug)}cdl-schools/`;
+/** City x cargo posts (scripts/city-cargo.mjs): /city/<st>/<city>/cargo-<cargo>/, e.g. cargo-reefer. Built only above CITY_CARGO_MIN. */
+export const cityCargoPagePath = (st, slug, cargo) => `${cityPagePath(st, slug)}cargo-${cargo}/`;
 
 /** True when the old page was opened with ?live=1 (the interactive view, linked from the article pages). */
 export const wantsLive = () => new URLSearchParams(location.search).get('live') === '1';
