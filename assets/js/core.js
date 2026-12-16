@@ -8,6 +8,10 @@
 export const DATA_BASE = 'https://data.dotdecoded.com/';
 /** 'data/x.json' -> DATA_BASE + 'x.json'; any other path is left alone. */
 export const dataUrl = (p) => (p.startsWith('data/') ? DATA_BASE + p.slice(5) : p);
+// Build version, set in the built site by scripts/stamp.mjs (keep this exact line).
+const SCRIPT_V = 'dev';
+/** An asset path -> its stamped URL from the page's import map (scripts/stamp.mjs). */
+export const asset = (p) => { try { return import.meta.resolve(p); } catch { return p; } };
 
 let dataLayout = null;
 const loadDataLayout = () => (dataLayout ||= import('./datalayout.js').catch((e) => { dataLayout = null; throw e; }));
@@ -204,6 +208,7 @@ export function layout(active) {
   const track = pre && $('.tk-track');
   if (track && !$('.tk-dup', track)) track.insertAdjacentHTML('beforeend', `<span class="tk-dup" aria-hidden="true">${track.innerHTML}</span>`);
   setupThemeToggle();
+  setupVersion();
   const cmd = document.getElementById('cmd-q');
   if (cmd) document.addEventListener('keydown', (e) => {
     if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
@@ -223,6 +228,7 @@ export function layout(active) {
   // root in a local preview), add the same markup, with the data date once meta.json is in.
   if (!$('.site-footer')) import('./footer.js').then(({ footerHtml, dataLine }) => {
     $('.lookup-fab').insertAdjacentHTML('beforebegin', footerHtml());
+    addColorPick();
     getMeta().then((m) => { $('#built-at').textContent = dataLine(date(m.builtAt.slice(0, 10))); }).catch(() => {});
   }).catch(() => {});
   setupLookup();
@@ -242,7 +248,8 @@ export function layout(active) {
   }
 }
 
-/** Header light/dark switch. Overrides the system setting and is remembered in localStorage ('dd-theme'). */
+/** Light/dark switch ('dd-theme') and the footer colour theme picker ('dd-color'); meta theme-color follows. */
+const THEME_COLOR = { market: ['#f6f6f9', '#0b0d18'], terminal: ['#f1ede4', '#08090b'] };
 function setupThemeToggle() {
   const root = document.documentElement, btn = $('.theme-toggle');
   const mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -251,15 +258,42 @@ function setupThemeToggle() {
     const next = current() === 'dark' ? 'light' : 'dark';
     $('span', btn).textContent = next;
     btn.setAttribute('aria-label', `Switch to ${next} theme`);
-    if (root.dataset.theme) $$('meta[name="theme-color"]').forEach((m) => { m.content = root.dataset.theme === 'dark' ? '#08090b' : '#f1ede4'; });
+    const [light, dark] = THEME_COLOR[root.dataset.color] || THEME_COLOR.market;
+    $$('meta[name="theme-color"]').forEach((m) => { m.content = (root.dataset.theme || (/dark/.test(m.media) ? 'dark' : 'light')) === 'dark' ? dark : light; });
   };
   btn.addEventListener('click', () => {
     root.dataset.theme = current() === 'dark' ? 'light' : 'dark';
     try { localStorage.setItem('dd-theme', root.dataset.theme); } catch { /* private mode: lasts for this page only */ }
     paint();
   });
+  document.addEventListener('change', (e) => {
+    if (e.target.id !== 'color-pick') return;
+    root.dataset.color = e.target.value;
+    try { localStorage.setItem('dd-color', e.target.value); } catch { /* private mode */ }
+    paint();
+    track('dd_color', { color_theme: e.target.value });
+  });
   mq.addEventListener('change', paint);
+  addColorPick();
   paint();
+}
+
+// Colour theme picker after "Cookie settings" (added here: no page bytes).
+function addColorPick() {
+  const c = document.getElementById('cookie-settings');
+  if (!c || document.getElementById('color-pick')) return;
+  const cur = document.documentElement.dataset.color === 'terminal' ? 'terminal' : 'market';
+  c.insertAdjacentHTML('afterend', `<label class="ft-color" for="color-pick">Colors <select id="color-pick">${['market', 'terminal'].map((v) => `<option value="${v}"${v === cur ? ' selected' : ''}>${v[0].toUpperCase()}${v.slice(1)}</option>`).join('')}</select></label>`);
+}
+
+// Version watermark (CLAUDE.md "Cache busting and version"); warning tint if page and script builds differ.
+function setupVersion() {
+  const pageV = document.querySelector('meta[name="dd-version"]')?.content;
+  const wrap = $('.site-header .wrap');
+  if (!pageV || !wrap) return;
+  let wm = $('.ver-wm', wrap);
+  if (!wm) { wrap.insertAdjacentHTML('beforeend', '<span class="ver-wm" aria-hidden="true"><span></span></span>'); wm = $('.ver-wm', wrap); wm.firstChild.textContent = pageV; }
+  if (SCRIPT_V !== pageV) { wm.classList.add('ver-warn'); wm.firstChild.textContent = `page ${pageV} / script ${SCRIPT_V}`; }
 }
 
 /**
@@ -318,7 +352,7 @@ const clean = (v, n = 80) => clip(v, n).replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[em
 
 function setupTracking(active) {
   const q = new URLSearchParams(location.search);
-  const ctx = { page_type: document.body.dataset.page || pageType(location.pathname), nav_section: active || 'other', theme: document.documentElement.dataset.theme || 'auto' };
+  const ctx = { page_type: document.body.dataset.page || pageType(location.pathname), nav_section: active || 'other', theme: document.documentElement.dataset.theme || 'auto', color_theme: document.documentElement.dataset.color || 'market' };
   for (const k of ['st', 'city', 'cargo', 'r', 'dot', 'a', 'b', 'q']) if (q.get(k)) ctx[`page_${k}`] = clean(q.get(k));
   track('dd_page', ctx);
 

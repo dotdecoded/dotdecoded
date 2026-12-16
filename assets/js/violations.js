@@ -2,7 +2,7 @@
 //   renderViolations(host, carrier, meta)
 // Fetches only data/viol/meta.json and the carrier's own shard. Fails quietly: if the
 // data is missing, host is left empty (carrier.js keeps an empty slot hidden).
-import { getJSON, esc, int, pct, plural, month, date } from './core.js';
+import { getJSON, esc, int, pct, plural, month, date, asset } from './core.js';
 import { STATE_NAMES } from './states.js';
 import { coveragePhrase } from './coverage.js';
 
@@ -40,9 +40,8 @@ export const minPlaceInsp = (vmeta) => vmeta?.minInspForStateRate || 1000;
 /** Make sure violations.css is on the page (/carrier/ doesn't link it). */
 export function ensureStyles() {
   if (document.querySelector('link[data-viol-css]')) return;
-  const base = new URL('../css/violations.css', import.meta.url);
   const l = document.createElement('link');
-  l.rel = 'stylesheet'; l.href = base.href; l.dataset.violCss = '';
+  l.rel = 'stylesheet'; l.href = asset('/assets/css/violations.css'); l.dataset.violCss = '';
   document.head.append(l);
 }
 

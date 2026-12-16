@@ -15,6 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STATE_NAMES } from '../assets/js/states.js';
 import { footerHtml } from '../assets/js/footer.js';
+import { stampSite } from './stamp.mjs';
 import { FIXED } from './routes.mjs';
 import { sortableTables } from './table-markup.mjs';
 import { cityHasPage, cityPagePath, statePagePath, rankingPagePath, schoolsPagePath, schoolsCityPath, CITY_PAGE_MIN, STATES_HUB } from '../assets/js/paths.js';
@@ -255,9 +256,9 @@ ${noindex ? '' : `<meta property="og:type" content="${p === '/' ? 'website' : 'a
 <meta property="og:site_name" content="DOTDecoded">
 `}${ICON}
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f1ede4" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#08090b" media="(prefers-color-scheme: dark)">
-<script>try{var t=localStorage.getItem('dd-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<meta name="theme-color" content="#f6f6f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d18" media="(prefers-color-scheme: dark)">
+<script>try{var l=localStorage,d=document.documentElement,t=l.getItem('dd-theme');if(t==='light'||t==='dark')d.dataset.theme=t;d.dataset.color=l.getItem('dd-color')==='terminal'?'terminal':'market'}catch(e){}</script>
 <link rel="stylesheet" href="/assets/css/site.css">
 <link rel="stylesheet" href="/assets/css/lists.css">
 <script type="module" src="/assets/js/static-page.js"></script>
@@ -1342,6 +1343,11 @@ if (SITE !== ROOT) {
   console.log(`near me: ${placed} city pages with coordinates, ${unplaced} without (run scripts/build-city-coords.mjs after a data release)`);
 }
 
+// Cache busting and the version (scripts/stamp.mjs), last, once every page and asset is in the site folder.
+if (SITE !== ROOT) {
+  const st = stampSite(SITE, ROOT);
+  console.log(`stamp: ${st.version}; ${st.assets} assets by content hash, ${st.pages} pages stamped, biggest import map ${st.mapMax} bytes`);
+}
 fs.writeFileSync(path.join(SITE, 'pages.json'),JSON.stringify({ builtAt: meta.builtAt, pages: out.map(([p, l]) => [p, l]), kinds: Object.fromEntries(out.map(([p, , k]) => [p, k])) }));
 // First-publish dates: --record writes this build's new paths into scripts/published.json (commit it).
 if (newlyPublished.length) {

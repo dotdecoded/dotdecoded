@@ -2,18 +2,18 @@
 // (state size and weight limits, G.O.A.L.), and the entry points of the axle-fix helper (driver-axle.js)
 // and "Near me" (driver-near.js). Its stylesheet and the limits file (assets/driver/truck-limits.json)
 // load here too, so pages where nobody opens them pay nothing.
-import { $, $$, esc, int, date, track } from './core.js';
+import { $, $$, esc, int, date, track, asset } from './core.js';
 
 const KEY = 'dd-driver-st';
 let cssP = null;
 /** driver.css, once; resolves when loaded (or failed) so a dialog never opens unstyled. */
 export const loadCss = () => (cssP ||= new Promise((res) => {
-  const l = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/assets/css/driver.css' });
+  const l = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: asset('/assets/css/driver.css') });
   l.onload = l.onerror = res;
   document.head.append(l);
 }));
 let limitsP = null;
-export const getLimits = () => (limitsP ||= fetch('/assets/driver/truck-limits.json').then((r) => {
+export const getLimits = () => (limitsP ||= fetch(asset('/assets/driver/truck-limits.json')).then((r) => {
   if (!r.ok) throw new Error(`Could not load the state limits (HTTP ${r.status})`);
   return r.json();
 }).catch((e) => { limitsP = null; throw e; }));

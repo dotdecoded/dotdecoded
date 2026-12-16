@@ -27,6 +27,7 @@ Where the book and a later owner decision disagree, the decision wins. Read "Dec
 | e | **Driver tools** (in progress on branch `driver-tools`): a left drawer with official state size and weight limits (never the fleet card figures), a G.O.A.L. (Get Out And Look) card, an axle-fix helper, and "Near me" (closest city page, computed in the browser from Census Gazetteer coordinates). | Adds tools the book does not list; extends the axle weight calculator (part 12). |
 | f | **Hosting: still GitHub Pages.** | The book says GitHub Pages terms do not allow running an online business there and recommends Cloudflare Pages once ads or money start. **Open owner decision: must be settled before adding ads, paid listings, featured spots or any income.** |
 | g | **Tables**: every data table sorts by clicking its column headers; on small screens tables never hide columns, they scroll sideways in their own box with the first column and the header row kept in view (2026-12-15, **done**, branch `sortable-tables`). | The book's phone tables that drop secondary columns. |
+| h | **Colour themes (2026-12-16)**: the default palette is "market", a finance-portal look (white, deep violet accent, market green and red), with a dark variant; the amber terminal palette stays as the alternative, picked in the footer. Colours only: no other site's name, logo or fonts. | Decision c: the look stays a data desk (ticker, mono figures, dense tables); amber is no longer the default. |
 
 ## Open owner decisions
 

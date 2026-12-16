@@ -8,10 +8,15 @@
 // - every page (generated and fixed): every data table in a .table-wrap sorts and gets the sticky header,
 //   i.e. <table ... data-sort>, a <button> in every header cell, the wrap focusable with a label, and the
 //   page loads a module that imports assets/js/core.js (which loads sortable.js and sticky-head.js)
+// - every page that uses assets (scripts/stamp.mjs): every /assets/ src and href carries ?v=<content hash>
+//   of a file that exists, and the page has the version meta and an import map whose stamped URLs match
+//   every importable file under assets/ (skipped when checking the repo folder itself, which is unstamped)
 // - sitemap.xml lists only pages that exist and are indexable
 import fs from 'node:fs';
 import path from 'node:path';
 import { FIXED } from './routes.mjs';
+import { fileURLToPath } from 'node:url';
+import { assetStamps, moduleGraph, pageModules } from './stamp.mjs';
 
 const SITE = path.resolve(process.argv[2] || '.');
 const ORIGIN = (process.argv[3] || 'https://dotdecoded.com').replace(/\/+$/, '');
@@ -31,6 +36,10 @@ const NEED = {
   schoolsHub: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
 };
 const fails = [];
+const IN_REPO = SITE === path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const STAMPS = IN_REPO ? {} : assetStamps(SITE);
+const GRAPH = IN_REPO ? new Map() : moduleGraph(SITE, STAMPS);
+let stampedN = 0;
 const fail = (p, msg) => { if (fails.length < 200) fails.push(`${p}: ${msg}`); else if (fails.length === 200) fails.push('... more'); };
 const fileOf = (p) => path.join(SITE, p.endsWith('/') ? `${p}index.html` : p);
 const exists = new Map();
@@ -64,6 +73,26 @@ const loadsCore = (html) => [...html.matchAll(/<script type="module" src="([^"]+
   return coreMods.get(f);
 });
 let tableN = 0;
+// Cache busting (CLAUDE.md "Cache busting and version").
+function checkAssets(p, html) {
+  if (IN_REPO || !/(?:src|href)="\/assets\//.test(html)) return;
+  stampedN++;
+  for (const [, u] of html.matchAll(/\b(?:src|href)="(\/assets\/[^"]*)"/g)) {
+    const [, file, v] = u.match(/^([^?#]+)(?:\?v=([0-9a-f]{8}))?$/) || [];
+    if (!v) fail(p, `asset without a stamp: ${u}`);
+    else if (!STAMPS[file]) fail(p, `stamped asset missing: ${u}`);
+    else if (STAMPS[file] !== v) fail(p, `stale stamp: ${u} (file is ${STAMPS[file]})`);
+  }
+  if (!/<meta name="dd-version" content="v[^"]+">/.test(html)) fail(p, 'no dd-version meta');
+  const m = html.match(/<script type="importmap">([^<]*)<\/script>/);
+  let map = null;
+  try { map = m && JSON.parse(m[1]).imports; } catch { /* reported below */ }
+  if (!map) { if (/<script type="module"/.test(html)) fail(p, 'no import map'); return; }
+  if (html.search(/<script type="module"/) < m.index) fail(p, 'import map after a module script');
+  const need = pageModules(html.replace(/(src="\/assets\/[^"?]+)\?v=[0-9a-f]{8}"/g, '$1"'), GRAPH);
+  for (const f of need) if (map[f] !== `${f}?v=${STAMPS[f]}`) fail(p, `import map: ${f} -> ${map[f] || 'missing'}`);
+  for (const f of Object.keys(map)) if (!need.includes(f)) fail(p, `import map: ${f} is not used by the page`);
+}
 function checkTables(p, html) {
   let n = 0;
   for (const m of html.matchAll(/<div class="table-wrap"([^>]*)>\s*<table\b([^>]*)>([\s\S]*?)<\/table>/g)) {
@@ -106,19 +135,20 @@ for (const [p] of pages) {
   for (const t of NEED[kind] || []) if (!types.includes(t)) fail(p, `missing ${t} JSON-LD (has ${types.join(', ')})`);
   checkLinks(p, html);
   checkTables(p, html);
+  checkAssets(p, html);
 }
 let fixedN = 0;
 for (const [url, old, src] of FIXED) {
-  if (src && fs.existsSync(path.join(SITE, src)) && !(url === '/' && kinds['/'])) { const h = fs.readFileSync(path.join(SITE, src), 'utf8'); checkLinks(url, h); checkTables(url, h); fixedN++; }
+  if (src && fs.existsSync(path.join(SITE, src)) && !(url === '/' && kinds['/'])) { const h = fs.readFileSync(path.join(SITE, src), 'utf8'); checkLinks(url, h); checkTables(url, h); checkAssets(url, h); fixedN++; }
   if (old !== src && !fs.existsSync(path.join(SITE, old))) fail(old, 'old-name redirect stub missing');
 }
-if (fs.existsSync(path.join(SITE, '404.html'))) checkLinks('/404.html', fs.readFileSync(path.join(SITE, '404.html'), 'utf8'));
+if (fs.existsSync(path.join(SITE, '404.html'))) { const h = fs.readFileSync(path.join(SITE, '404.html'), 'utf8'); checkLinks('/404.html', h); checkAssets('/404.html', h); }
 const sm = fs.existsSync(path.join(SITE, 'sitemap.xml')) ? fs.readFileSync(path.join(SITE, 'sitemap.xml'), 'utf8') : '';
 const locs = [...sm.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1].slice(ORIGIN.length));
 for (const l of locs) {
   if (!has(l)) fail(l, 'in sitemap but no file');
   else if (/noindex/.test(fs.readFileSync(fileOf(l), 'utf8').slice(0, 6000))) fail(l, 'in sitemap but noindex');
 }
-console.log(`check-pages: ${pages.length} generated pages, ${fixedN} fixed pages, ${tableN} sortable tables, ${locs.length} sitemap URLs; JSON-LD ${JSON.stringify(typeCount)}`);
+console.log(`check-pages: ${pages.length} generated pages, ${fixedN} fixed pages, ${tableN} sortable tables, ${IN_REPO ? 'stamps not checked (repo folder)' : `${stampedN} pages with stamped assets`}, ${locs.length} sitemap URLs; JSON-LD ${JSON.stringify(typeCount)}`);
 if (fails.length) { console.log(`FAIL (${fails.length})\n${fails.join('\n')}`); process.exit(1); }
 console.log('check-pages: all passed');
