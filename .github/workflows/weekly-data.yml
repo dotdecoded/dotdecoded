@@ -1,36 +1,48 @@
 # Weekly data: rebuilds the FMCSA data for all 56 places, publishes it as a new data-YYYYMMDD-all56 release,
-# then deploys the data site and this site, and saves the week's history. Replaces the old build-data.yml
-# (which committed data into git: never again). See CLAUDE.md "Build pipeline and deploy".
+# then deploys the data site and this site, and saves the week's history. Data is never committed.
+# See CLAUDE.md "Build pipeline and deploy" and "Staged weekly data".
 #
-# When:
-#   - Mondays 08:00 UTC (FMCSA refreshes its files over the weekend; Tuesday's weekly-history.yml is the safety net).
-#   - January 1, 06:00 UTC: fresh data dated in the new year, so every "(YEAR)" title, h1, description,
-#     JSON-LD headline, og:title and sitemap lastmod flips to the new year that day (build-pages.mjs takes YEAR
-#     from the data date, meta.builtAt). January 2 is a retry that runs only if no release of the new year exists.
-#   - By hand: Actions -> Weekly data -> Run workflow (inputs below).
+# Two ways to build, one publish path (the `publish` job below, used by both):
+#   staged (default, no Socrata token needed; owner decision 2026-12-16): the build is cut into 114 resumable
+#     parts (global, data-<ST> and viol-<ST> for each of the 56 places, schools; scripts/stage-data.mjs).
+#     Every run fetches a few parts on a fresh runner and keeps each finished part as an asset of a DRAFT
+#     release stage-<cycle> (never data-*: nothing that reads data releases sees it). When every required part
+#     is in, the run assembles them into exactly the data/ a one-shot build writes and publishes it.
+#   oneshot: one job builds everything (fast with SODA_APP_TOKEN). Scheduled runs use it automatically when the
+#     SODA_APP_TOKEN secret is set; by hand: -f mode=oneshot.
 #
-# Steps (one job; data/ lives only on the runner, never committed):
-#   1. build-data.mjs (STATES=ALL), build-violations.mjs and build-schools.mjs (not fatal), with SODA_APP_TOKEN when set (slower without).
-#   2. Guard, before anything is published: check-data-release.mjs (all 56 places, no empty or broken file,
-#      carrier and inspection counts vs the previous release, under 1 GB), datalayout test, and a full page
-#      build + check-pages.mjs on the new data exactly like deploy.yml. Any failure: nothing is published.
-#   3. tar -czf data.tar.gz data (same layout as the earlier releases: one top folder data/), uploaded to a DRAFT
-#      release, size checked, then published and marked Latest. Drafts are invisible to every reader.
-#   4. weekly-history.yml is dispatched with the new tag (deploy=false): history/<week>.json + snap-<week>.
-#   5. Data site first: repository_dispatch "data-release" to dotdecoded/dotdecoded-data (needs the secret
-#      DATA_DISPATCH_TOKEN), wait until its release.txt names the new tag. Then deploy.yml for this site.
-#   6. Prune: keep the newest KEEP_DATA_RELEASES data-* releases (never snap-*, never the one the data site serves).
+# When (UTC). Exactly one scheduled path publishes per window; a run with nothing to do ends in seconds.
+#   - Weekly window Saturday 00:00 to Tuesday 06:00, hourly at :17. The first run starts the cycle (its moment is
+#     the data date, meta.builtAt), later runs fetch more parts, the run that completes it publishes. A week whose
+#     ISO week already has a data release is skipped (history keeps one file per ISO week). The 06:17 Tuesday run
+#     fails loudly if the week was not published by the deadline; the previous release then stays live.
+#   - New Year window January 1 00:00 to January 3 00:00, every 20 minutes with 4 parallel fetch jobs, so the
+#     data dated January 1 (every "(YEAR)" title flips with it) is published on New Year's Day.
+#   - By hand: gh workflow run weekly-data.yml [-f mode=staged|oneshot] [-f force=true] [-f publish=false]
+#     [-f deploy=false] [-f restart=true]. Outside a window, a staged run by hand works on a cycle man-YYYYMMDD
+#     (run it again to fetch more parts).
+#
+# Publish (both ways): guard (check-data-release.mjs vs the previous release, datalayout test, full page build +
+# check-pages), data.tar.gz (top folder data/) to a draft release, size check, Latest; then weekly-history.yml
+# (deploy=false), the data site (needs DATA_DISPATCH_TOKEN), this site, and pruning (newest 4 data-*; staging
+# drafts a week after their deadline).
 name: Weekly data
 
 on:
   schedule:
-    - cron: '0 8 * * 1' # Mondays 08:00 UTC
-    - cron: '0 6 1 1 *' # January 1: titles say the new year from New Year's Day
-    - cron: '0 6 2 1 *' # January 2: retry, skipped when a release of the new year already exists
+    - cron: '17 * * * 6,0,1'    # Saturday, Sunday, Monday hourly: the weekly window
+    - cron: '17 0-6 * * 2'      # Tuesday up to the 06:00 deadline, plus the 06:17 run that reports a missed week
+    - cron: '3,23,43 * 1,2 1 *' # January 1 and 2, every 20 minutes: the New Year window
+    - cron: '17 0 3 1 *'        # January 3: reports a missed New Year cycle
   workflow_dispatch:
     inputs:
+      mode:
+        description: 'auto: staged, or oneshot when SODA_APP_TOKEN is set'
+        type: choice
+        options: [auto, staged, oneshot]
+        default: auto
       force:
-        description: 'Skip the comparison with the previous release (structural checks still run)'
+        description: 'Skip the comparison with the previous release (structural checks still run); staged: assemble a cycle whose guard failed'
         type: boolean
         default: false
       publish:
@@ -41,9 +53,13 @@ on:
         description: 'Deploy the data site and this site, and save history, after publishing'
         type: boolean
         default: true
+      restart:
+        description: 'Staged: drop this cycle''s parts and start it again with a new data date'
+        type: boolean
+        default: false
 
 permissions:
-  contents: write   # create the data-* release, delete old ones
+  contents: write   # releases: data-*, stage-* drafts, delete old ones
   actions: write    # start weekly-history.yml and deploy.yml (GITHUB_TOKEN events do not start workflows otherwise)
 
 concurrency:
@@ -53,91 +69,212 @@ concurrency:
 env:
   KEEP_DATA_RELEASES: 4
   DATA_REPO: dotdecoded/dotdecoded-data
+  # Staged runs (scripts/stage-lib.mjs runSettings): parallel fetch jobs, parts per job, minutes after which a
+  # job starts no new part, and the hard limit for one part.
+  STAGE_PARALLEL: 1
+  STAGE_PARTS: 6
+  STAGE_BUDGET_MIN: 40
+  STAGE_NY_PARALLEL: 4
+  STAGE_NY_PARTS: 10
+  STAGE_NY_BUDGET_MIN: 15
+  STAGE_PART_TIMEOUT_MIN: 100
 
 jobs:
-  data:
+  plan:
     runs-on: ubuntu-latest
-    # The hard limit for a GitHub-hosted job is 360. The two Socrata steps have their own limits (below) so a
-    # slow anonymous run fails there, before anything is published, and never gets killed in the publish/deploy
-    # tail (guard + page build ~15 min, pack + upload ~5 min, data site wait up to 30 min: ~55 min with margin).
-    timeout-minutes: 355
+    timeout-minutes: 120   # may fetch the global part (a few minutes; up to STAGE_PART_TIMEOUT_MIN when throttled)
+    outputs:
+      action: ${{ steps.plan.outputs.action }}
+      tag: ${{ steps.plan.outputs.tag }}
+      work: ${{ steps.plan.outputs.work }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      budget: ${{ steps.plan.outputs.budget }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-
-      - name: Plan (skip a scheduled run whose data already exists)
+      - name: Plan (what this run does; starts a cycle and fetches its global part)
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          newest() { gh release list --limit 100 --json tagName,isDraft,publishedAt \
-            --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("data-"))] | sort_by(.publishedAt) | last | .tagName // ""'; }
-          prev=$(newest)
-          echo "Newest data release: ${prev:-none}"
-          echo "prev=$prev" >> "$GITHUB_OUTPUT"
-          skip=false
-          if [ "${{ github.event_name }}" = schedule ]; then
-            today=$(date -u +%Y%m%d)
-            # Same-day duplicate (January 1 on a Monday), or the January 2 retry after a good January 1.
-            case "$prev" in "data-$today-"*) skip=true;; esac
-            if [ "$(date -u +%m%d)" = 0102 ]; then case "$prev" in "data-$(date -u +%Y)"*) skip=true;; esac; fi
-          fi
-          echo "skip=$skip" >> "$GITHUB_OUTPUT"
-          echo "Skip: $skip"; df -h . | tail -1
+          EVENT: ${{ github.event_name }}
+          MODE: ${{ inputs.mode || 'auto' }}
+          TOKEN_SET: ${{ secrets.SODA_APP_TOKEN != '' && '1' || '0' }}
+          RESTART: ${{ inputs.restart || false }}
+          FORCE: ${{ inputs.force || false }}
+          SODA_APP_TOKEN: ${{ secrets.SODA_APP_TOKEN }}
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: node scripts/stage-data.mjs plan
+      - name: Prune staging drafts a week past their deadline
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/stage-data.mjs prune
 
+  fetch:
+    needs: plan
+    if: needs.plan.outputs.action == 'fetch' && needs.plan.outputs.work == 'true'
+    runs-on: ubuntu-latest
+    # Budget (no new part after it) + one part's hard limit + upload margin.
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch parts (job ${{ matrix.shard }})
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          PARTS: ${{ matrix.parts }}
+          STAGE_BUDGET_MIN: ${{ needs.plan.outputs.budget }}
+          SODA_APP_TOKEN: ${{ secrets.SODA_APP_TOKEN }}
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: node scripts/stage-data.mjs fetch "$TAG" $PARTS
+
+  oneshot:
+    needs: plan
+    if: needs.plan.outputs.action == 'oneshot'
+    runs-on: ubuntu-latest
+    # The two Socrata steps have their own limits (below), so a slow anonymous run fails there.
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Build data (all 56 places)
-        if: steps.plan.outputs.skip != 'true'
-        # ~500 Socrata requests. About 1.5 h anonymous when not throttled (requests 0.5 s apart, waits on 429/503
-        # with Retry-After: scripts/soda-fetch.mjs), much less with the token. 180 min allows for heavy throttling.
+        # ~500 Socrata requests. About 1.5 h anonymous when not throttled, much less with the token.
         timeout-minutes: 180
         env:
           STATES: ALL
           NODE_OPTIONS: --max-old-space-size=6144   # the runner has 16 GB; all 56 places in one process
           SODA_APP_TOKEN: ${{ secrets.SODA_APP_TOKEN }}
         run: |
-          [ -n "$SODA_APP_TOKEN" ] || echo "::warning::No SODA_APP_TOKEN secret: Socrata throttles anonymous calls from shared runner IPs, so the build paces itself and waits out 429/503 (much slower; can hit the step limit on a bad day). Add the secret."
+          [ -n "$SODA_APP_TOKEN" ] || echo "::warning::No SODA_APP_TOKEN secret: Socrata throttles anonymous calls from shared runner IPs, so a one-shot build is slow and can hit the step limit. The staged mode (default without the token) avoids that."
           node scripts/build-data.mjs
-
       - name: Build violations (all 56 places, full refetch)
-        if: steps.plan.outputs.skip != 'true'
-        # ~3,100 requests, 4 at a time: ~25 min locally, at least 26 min anonymous (0.5 s apart) plus throttle waits.
+        # ~3,100 requests, 4 at a time. Same anchor as the data build (window and viol/meta.json builtAt).
         timeout-minutes: 100
         env:
           SODA_APP_TOKEN: ${{ secrets.SODA_APP_TOKEN }}
-        # STATES defaults to the places in data/meta.json (all 56); parts live in the temp folder and are dropped.
-        run: node --max-old-space-size=1024 scripts/build-violations.mjs
-
+        run: BUILD_ANCHOR=$(node -p "require('./data/meta.json').builtAt") node --max-old-space-size=1024 scripts/build-violations.mjs
       - name: Build CDL schools (FMCSA Training Provider Registry)
-        if: steps.plan.outputs.skip != 'true'
-        # Public "Download all Training Locations" file, writes data/schools/. Not fatal: if the registry is down
-        # or changed its columns, the release ships without data/schools and build-pages skips the school pages
-        # that week (they come back with the next good run). The warning shows in the run summary.
+        # Not fatal: without it the release ships without data/schools (the school pages are skipped that week).
         continue-on-error: true
         run: |
           if ! node scripts/build-schools.mjs data; then
             echo "::warning::build-schools failed: this release has no data/schools, so the CDL school pages are skipped until the next good run"
             rm -rf data/schools
           fi
+      - name: Pack data.tar.gz
+        run: tar -czf "$RUNNER_TEMP/data.tar.gz" data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: data
+          path: ${{ runner.temp }}/data.tar.gz
+          compression-level: 0
+          retention-days: 2
 
-      - name: Previous release's meta.json (for the guard)
-        if: steps.plan.outputs.skip != 'true' && steps.plan.outputs.prev != ''
+  assemble:
+    needs: [plan, fetch]
+    # After the fetch jobs (even if one failed: what is in, is in), or straight away when every part was in.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.plan.outputs.action == 'fetch' || needs.plan.outputs.action == 'assemble') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      built: ${{ steps.pack.outputs.built }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Every required part in?
+        id: status
         env:
           GH_TOKEN: ${{ github.token }}
-          PREV: ${{ steps.plan.outputs.prev }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: node scripts/stage-data.mjs status "$TAG"
+      - name: Assemble the parts into data/
+        if: steps.status.outputs.complete == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          NODE_OPTIONS: --max-old-space-size=6144
+        # Downloads every part (sha256 checked), then build-data's assembly (national lists, carrier shards, MC,
+        # search, meta.json), the violations combine (no refetch) and schools. Same files as a one-shot build.
+        run: node scripts/stage-data.mjs assemble "$TAG" data
+      - name: Pack data.tar.gz
+        id: pack
+        if: steps.status.outputs.complete == 'true'
         run: |
+          tar -czf "$RUNNER_TEMP/data.tar.gz" data
+          echo "built=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.status.outputs.complete == 'true'
+        with:
+          name: data
+          path: ${{ runner.temp }}/data.tar.gz
+          compression-level: 0
+          retention-days: 2
+
+  publish:
+    needs: [plan, oneshot, assemble]
+    if: ${{ !cancelled() && (needs.oneshot.result == 'success' || needs.assemble.outputs.built == 'true') }}
+    runs-on: ubuntu-latest
+    # Guard + page build ~15 min, pack check + upload ~5 min, data site wait up to 30 min.
+    timeout-minutes: 120
+    env:
+      STAGE_TAG: ${{ needs.plan.outputs.tag }}
+      STAGED: ${{ needs.plan.outputs.action != 'oneshot' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: data
+          path: ${{ runner.temp }}
+      - name: Unpack the new data
+        run: |
+          # Same layout as every earlier release: one top folder data/ with meta.json in it.
+          [ "$(tar -tzf "$RUNNER_TEMP/data.tar.gz" | cut -d/ -f1 | sort -u)" = data ] || { echo "::error::Unexpected top folder in data.tar.gz"; exit 1; }
+          tar -xzf "$RUNNER_TEMP/data.tar.gz"
+          test -f data/meta.json
+          node -p "const m=require('./data/meta.json'); 'data date ' + m.builtAt + ', fetched ' + JSON.stringify(m.fetched || null)"
+
+      - name: Previous release's meta.json (for the guard)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prev=$(gh release list --limit 100 --json tagName,isDraft,publishedAt \
+            --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("data-"))] | sort_by(.publishedAt) | last | .tagName // ""')
+          echo "Newest data release: ${prev:-none}"
+          [ -n "$prev" ] || exit 0
           mkdir -p "$RUNNER_TEMP/prev"
-          gh release download "$PREV" --pattern 'data.tar.gz' --dir "$RUNNER_TEMP/prev"
+          gh release download "$prev" --pattern 'data.tar.gz' --dir "$RUNNER_TEMP/prev"
           tar -xzf "$RUNNER_TEMP/prev/data.tar.gz" -C "$RUNNER_TEMP/prev" data/meta.json
           rm "$RUNNER_TEMP/prev/data.tar.gz"
           echo "PREV_META=$RUNNER_TEMP/prev/data/meta.json" >> "$GITHUB_ENV"
 
       - name: Guard (nothing is published if this fails)
-        if: steps.plan.outputs.skip != 'true'
+        id: guard
         env:
           FORCE: ${{ inputs.force }}
         run: |
@@ -153,8 +290,13 @@ jobs:
           node scripts/check-pages.mjs "$site" https://dotdecoded.com
           rm -rf "$site"
 
-      - name: Pack data.tar.gz and name the release
-        if: steps.plan.outputs.skip != 'true'
+      - name: Staged cycle - remember the failed guard (no hourly re-assembly)
+        if: failure() && steps.guard.outcome == 'failure' && env.STAGED == 'true' && env.STAGE_TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/stage-data.mjs mark "$STAGE_TAG" guard-failed "run ${{ github.run_id }}"
+
+      - name: Name the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -162,26 +304,22 @@ jobs:
           base="data-${day//-/}-all56"; tag="$base"; n=1
           # A second run on the same data date gets -2, -3 (an existing release is never overwritten).
           while gh release view "$tag" >/dev/null 2>&1 || git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; do n=$((n + 1)); tag="$base-$n"; done
-          tar -czf "$RUNNER_TEMP/data.tar.gz" data
-          # Same layout as every earlier release: one top folder data/ with meta.json in it.
-          [ "$(tar -tzf "$RUNNER_TEMP/data.tar.gz" | cut -d/ -f1 | sort -u)" = data ] || { echo "::error::Unexpected top folder in data.tar.gz"; exit 1; }
-          tar -tzf "$RUNNER_TEMP/data.tar.gz" | grep -qx 'data/meta.json'
           rm -rf data   # free the runner disk; everything below reads the tar or the release
-          ls -l "$RUNNER_TEMP/data.tar.gz"
           { echo "TAG=$tag"; echo "DAY=$day"; } >> "$GITHUB_ENV"
           echo "Release tag: $tag"
 
       - name: Publish the release (draft first, then Latest)
-        if: steps.plan.outputs.skip != 'true' && (github.event_name == 'schedule' || inputs.publish)
+        if: github.event_name == 'schedule' || inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # "Dec 2024 to Nov 2026", as in the notes of the earlier releases.
           win=$(node -p "const [a,b]=require('$RUNNER_TEMP/check.json').summary.window.split('-'); const f=(s)=>new Date(Date.UTC(+s.slice(0,4),+s.slice(4,6)-1,1)).toLocaleString('en-US',{month:'short',year:'numeric',timeZone:'UTC'}); f(a)+' to '+f(b)")
           us=$(node -p "require('$RUNNER_TEMP/check.json').summary.usCarriers")
+          how="one job"; [ "$STAGED" = true ] && how="staged parts ($STAGE_TAG)"
           gh release create "$TAG" "$RUNNER_TEMP/data.tar.gz" --draft --target "$GITHUB_SHA" \
             --title "Data $DAY (all 56 places)" \
-            --notes "All 50 states, DC and 5 U.S. territories; national rankings and US violations view. Window ${win}. ${us} carriers in meta.states. Built by weekly-data.yml run ${{ github.run_id }}."
+            --notes "All 50 states, DC and 5 U.S. territories; national rankings and US violations view. Window ${win}. ${us} carriers in meta.states. Built by weekly-data.yml run ${{ github.run_id }} from ${how}."
           want=$(stat -c %s "$RUNNER_TEMP/data.tar.gz")
           got=$(gh release view "$TAG" --json assets --jq '.assets[] | select(.name == "data.tar.gz") | .size')
           if [ "$got" != "$want" ]; then
@@ -191,6 +329,9 @@ jobs:
           gh release edit "$TAG" --draft=false --latest
           echo "PUBLISHED=true" >> "$GITHUB_ENV"
           echo "Published $TAG ($want bytes) as Latest"
+          if [ "$STAGED" = true ] && [ -n "$STAGE_TAG" ]; then
+            node scripts/stage-data.mjs mark "$STAGE_TAG" published "$TAG" || echo "::warning::Could not mark $STAGE_TAG as published; later runs of this window still skip it (the week has a release)"
+          fi
 
       - name: Save this week's history (weekly-history.yml)
         if: env.PUBLISHED == 'true' && (github.event_name == 'schedule' || inputs.deploy)
@@ -224,7 +365,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run deploy.yml --ref main
 
-      - name: Prune old data releases (keep the newest few; never snap-*)
+      - name: Prune old data releases (keep the newest few; never snap-*, never stage-*)
         if: env.PUBLISHED == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
