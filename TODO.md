@@ -15,6 +15,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 - [x] (2026-12-15) Posts with advice, visible FAQ, Article / FAQPage / ItemList / Dataset schema, honest dates from `scripts/published.json` (00c6fd6)
 - [x] (2026-12-15) National home page with stat tiles and the all-states table (00c6fd6)
 - [x] (2026-12-15) Financial-terminal redesign: ticker, mono figures, light and dark (00c6fd6)
+- [x] (2026-12-16) Colour themes (owner request): default "market" palette (white, violet accent, market green/red, plus a navy dark variant), amber "terminal" kept as the alternative; `data-color` + localStorage `dd-color` set before first paint, footer "Colors" picker, every colour from custom properties, AA contrast measured in all 4 variants (branch `market-theme`)
 - [x] (2026-12-15) One shared footer on every page; Lookup button in the header on phones (f73b288)
 - [x] (2026-12-15) `check-pages.mjs` in the deploy (titles, canonicals, schema, FAQ, dashes, links, sitemap)
 - [x] (2026-12-15) Acceptance budgets +2 KB for the footer (d2727d0)

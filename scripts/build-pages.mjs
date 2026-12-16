@@ -255,9 +255,9 @@ ${noindex ? '' : `<meta property="og:type" content="${p === '/' ? 'website' : 'a
 <meta property="og:site_name" content="DOTDecoded">
 `}${ICON}
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f1ede4" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#08090b" media="(prefers-color-scheme: dark)">
-<script>try{var t=localStorage.getItem('dd-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<meta name="theme-color" content="#f6f6f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d18" media="(prefers-color-scheme: dark)">
+<script>try{var l=localStorage,d=document.documentElement,t=l.getItem('dd-theme');if(t==='light'||t==='dark')d.dataset.theme=t;d.dataset.color=l.getItem('dd-color')==='terminal'?'terminal':'market'}catch(e){}</script>
 <link rel="stylesheet" href="/assets/css/site.css">
 <link rel="stylesheet" href="/assets/css/lists.css">
 <script type="module" src="/assets/js/static-page.js"></script>

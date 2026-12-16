@@ -223,6 +223,7 @@ export function layout(active) {
   // root in a local preview), add the same markup, with the data date once meta.json is in.
   if (!$('.site-footer')) import('./footer.js').then(({ footerHtml, dataLine }) => {
     $('.lookup-fab').insertAdjacentHTML('beforebegin', footerHtml());
+    addColorPick();
     getMeta().then((m) => { $('#built-at').textContent = dataLine(date(m.builtAt.slice(0, 10))); }).catch(() => {});
   }).catch(() => {});
   setupLookup();
@@ -242,7 +243,12 @@ export function layout(active) {
   }
 }
 
-/** Header light/dark switch. Overrides the system setting and is remembered in localStorage ('dd-theme'). */
+/**
+ * Header light/dark switch (overrides the system setting, localStorage 'dd-theme') and the footer colour
+ * theme picker (market, the default, or terminal; localStorage 'dd-color'). The head script sets both
+ * before the first paint; this keeps meta theme-color on the active variant.
+ */
+const THEME_COLOR = { market: ['#f6f6f9', '#0b0d18'], terminal: ['#f1ede4', '#08090b'] };
 function setupThemeToggle() {
   const root = document.documentElement, btn = $('.theme-toggle');
   const mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -251,15 +257,32 @@ function setupThemeToggle() {
     const next = current() === 'dark' ? 'light' : 'dark';
     $('span', btn).textContent = next;
     btn.setAttribute('aria-label', `Switch to ${next} theme`);
-    if (root.dataset.theme) $$('meta[name="theme-color"]').forEach((m) => { m.content = root.dataset.theme === 'dark' ? '#08090b' : '#f1ede4'; });
+    const [light, dark] = THEME_COLOR[root.dataset.color] || THEME_COLOR.market;
+    $$('meta[name="theme-color"]').forEach((m) => { m.content = (root.dataset.theme || (/dark/.test(m.media) ? 'dark' : 'light')) === 'dark' ? dark : light; });
   };
   btn.addEventListener('click', () => {
     root.dataset.theme = current() === 'dark' ? 'light' : 'dark';
     try { localStorage.setItem('dd-theme', root.dataset.theme); } catch { /* private mode: lasts for this page only */ }
     paint();
   });
+  document.addEventListener('change', (e) => {
+    if (e.target.id !== 'color-pick') return;
+    root.dataset.color = e.target.value;
+    try { localStorage.setItem('dd-color', e.target.value); } catch { /* private mode */ }
+    paint();
+    track('dd_color', { color_theme: e.target.value });
+  });
   mq.addEventListener('change', paint);
+  addColorPick();
   paint();
+}
+
+/** The colour theme picker, after "Cookie settings" in the footer (added here, so it costs the pages no bytes). */
+function addColorPick() {
+  const c = document.getElementById('cookie-settings');
+  if (!c || document.getElementById('color-pick')) return;
+  const cur = document.documentElement.dataset.color === 'terminal' ? 'terminal' : 'market';
+  c.insertAdjacentHTML('afterend', `<label class="ft-color" for="color-pick">Colors <select id="color-pick">${['market', 'terminal'].map((v) => `<option value="${v}"${v === cur ? ' selected' : ''}>${v[0].toUpperCase()}${v.slice(1)}</option>`).join('')}</select></label>`);
 }
 
 /**
@@ -318,7 +341,7 @@ const clean = (v, n = 80) => clip(v, n).replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[em
 
 function setupTracking(active) {
   const q = new URLSearchParams(location.search);
-  const ctx = { page_type: document.body.dataset.page || pageType(location.pathname), nav_section: active || 'other', theme: document.documentElement.dataset.theme || 'auto' };
+  const ctx = { page_type: document.body.dataset.page || pageType(location.pathname), nav_section: active || 'other', theme: document.documentElement.dataset.theme || 'auto', color_theme: document.documentElement.dataset.color || 'market' };
   for (const k of ['st', 'city', 'cargo', 'r', 'dot', 'a', 'b', 'q']) if (q.get(k)) ctx[`page_${k}`] = clean(q.get(k));
   track('dd_page', ctx);
 
