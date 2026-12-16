@@ -19,6 +19,7 @@ import path from 'node:path';
 import { FIXED } from './routes.mjs';
 import { fileURLToPath } from 'node:url';
 import { assetStamps, moduleGraph, pageModules } from './stamp.mjs';
+import { TOW_NOTE } from './towing.mjs';
 
 const SITE = path.resolve(process.argv[2] || '.');
 const ORIGIN = (process.argv[3] || 'https://dotdecoded.com').replace(/\/+$/, '');
@@ -40,6 +41,9 @@ const NEED = {
   blog: ['Blog', 'BreadcrumbList'],
   blogTopic: ['CollectionPage', 'BreadcrumbList', 'ItemList'],
   cityCargo: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
+  towingUs: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
+  towing: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
+  towingCity: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
 };
 const fails = [];
 const IN_REPO = SITE === path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -140,6 +144,8 @@ for (const [p] of pages) {
     if ((o['@type'] === 'Article' || o['@type'] === 'BlogPosting') && (!o.datePublished || !o.dateModified || o.datePublished > o.dateModified)) fail(p, `Article dates: ${o.datePublished} / ${o.dateModified}`);
   }
   for (const t of NEED[kind] || []) if (!types.includes(t)) fail(p, `missing ${t} JSON-LD (has ${types.join(', ')})`);
+  // Towing posts pick companies by name: each one must say so in its intro note and its method line.
+  if (/^towing/.test(kind) && (!html.includes('class="muted tow-note"') || !html.includes(TOW_NOTE) || !html.includes('<a rel="nofollow" href="/carrier/?dot='))) fail(p, 'towing post without its by-name note, method line or nofollow company links');
   checkLinks(p, html);
   checkTables(p, html);
   checkAssets(p, html);
