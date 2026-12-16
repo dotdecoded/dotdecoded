@@ -25,7 +25,7 @@ function build() {
     const p = parseQuery(input.value);
     if (!input.value.trim()) return;
     if (p.type === 'name') {
-      out.innerHTML = `<p>That looks like a company name. <a href="search.html?q=${encodeURIComponent(p.q)}">Search for “${esc(p.q)}”</a>.</p>`;
+      out.innerHTML = `<p>That looks like a company name. <a href="/search/?q=${encodeURIComponent(p.q)}">Search for “${esc(p.q)}”</a>.</p>`;
       return;
     }
     out.innerHTML = '<p class="loading">Looking it up…</p>';
@@ -61,6 +61,6 @@ function miniCard(c, meta) {
       <div><b>${d.rate == null ? '–' : pct(d.rate)}</b><span>Driver out of service</span></div>
       <div><b>${int(c.crash?.n || 0)}</b><span>Crashes (24 mo)</span></div>
     </div>
-    <a class="btn" href="carrier.html?dot=${c.dot}">Full report</a>
+    <a class="btn" rel="nofollow" href="/carrier/?dot=${c.dot}">Full report</a>
   </div>`;
 }

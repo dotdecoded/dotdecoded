@@ -15,11 +15,11 @@ async function main() {
   if (/^[A-Z]{2}$/.test(st) && await goToPage(st === 'US' ? STATES_HUB : statePagePath(st))) return;
   const [meta, s] = await Promise.all([getMeta(), getState(st).catch(() => null)]);
   if (!s) {
-    $('#main').innerHTML = `<h1>State not covered yet</h1><p>We currently cover ${meta.states.map((x) => `<a href="state.html?st=${x.st}">${x.st}</a>`).join(', ')}.</p>`;
+    $('#main').innerHTML = `<h1>State not covered yet</h1><p>We currently cover ${meta.states.map((x) => `<a href="/state/?st=${x.st}">${x.st}</a>`).join(', ')}.</p>`;
     return;
   }
-  // states/US.json is the national lists index, not a state: its page is ranking.html?st=US.
-  if (s.national || !s.summary) { location.replace('ranking.html?st=US'); return; }
+  // states/US.json is the national lists index, not a state: its page is /rankings/?st=US.
+  if (s.national || !s.summary) { location.replace('/rankings/?st=US'); return; }
   const name = STATE_NAMES[st] || st;
   document.title = `${name} trucking companies: safety data | DOTDecoded`;
   const sum = s.summary, nat = meta.national;
@@ -31,7 +31,7 @@ async function main() {
   const months = meta.window.months;
 
   $('#main').innerHTML = `
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Home</a> › ${esc(name)}</nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › ${esc(name)}</nav>
     <h1>${esc(name)} trucking companies</h1>
     <p class="muted">Active carriers based in ${esc(name)}, with their inspections and crashes from ${month(months[0])} to ${month(months[23])}.</p>
     <div class="tiles">
@@ -58,22 +58,22 @@ async function main() {
 
     <div class="grid two">
       <section class="card">
-        <h2>Rankings <small><a href="ranking.html?st=${st}">All ${int(s.rankings.length)} lists</a></small></h2>
-        <ul class="linklist lists-one-col">${s.rankings.filter((r) => r.group !== 'cargo' && r.count).map((r) => `<li><a href="ranking.html?st=${st}&r=${r.slug}">${esc(/stay in \w+$/.test(r.title) ? r.title : r.title.replace(` in ${st}`, ''))} <span>${int(r.count)}</span></a></li>`).join('')}</ul>
+        <h2>Rankings <small><a href="/rankings/?st=${st}">All ${int(s.rankings.length)} lists</a></small></h2>
+        <ul class="linklist lists-one-col">${s.rankings.filter((r) => r.group !== 'cargo' && r.count).map((r) => `<li><a href="/rankings/?st=${st}&r=${r.slug}">${esc(/stay in \w+$/.test(r.title) ? r.title : r.title.replace(` in ${st}`, ''))} <span>${int(r.count)}</span></a></li>`).join('')}</ul>
       </section>
       <div class="lists-stack">
       ${s.newCompanies ? `<section class="card">
         <h2>New companies</h2>
         <p class="muted">Carriers based in ${esc(name)} added to the FMCSA company census.</p>
         <div class="tiles lists-tiles-tight">
-          <a class="tile lists-tile-link" href="new.html?st=${st}"><div class="label">Last 7 days</div><div class="value">${int(s.newCompanies.week)}</div><div class="note">See the list</div></a>
-          <a class="tile lists-tile-link" href="new.html?st=${st}&span=month"><div class="label">Last 30 days</div><div class="value">${int(s.newCompanies.month)}</div><div class="note">See the list</div></a>
+          <a class="tile lists-tile-link" href="/new/?st=${st}"><div class="label">Last 7 days</div><div class="value">${int(s.newCompanies.week)}</div><div class="note">See the list</div></a>
+          <a class="tile lists-tile-link" href="/new/?st=${st}&span=month"><div class="label">Last 30 days</div><div class="value">${int(s.newCompanies.month)}</div><div class="note">See the list</div></a>
         </div>
         <p class="src">Built ${date(meta.builtAt.slice(0, 10))}, counting back from that day. Source: <a href="${meta.sources.census.url}">${esc(meta.sources.census.name)}</a>.</p>
       </section>` : ''}
       <section class="card">
         <h2>Inspections</h2>
-        <a class="result" href="violations.html?st=${st}"><b>What inspectors write up in ${esc(name)}</b><span class="meta">Most common violations and which ones put trucks out of service</span></a>
+        <a class="result" href="/violations/?st=${st}"><b>What inspectors write up in ${esc(name)}</b><span class="meta">Most common violations and which ones put trucks out of service</span></a>
       </section>
       </div>
     </div>
@@ -113,7 +113,7 @@ async function main() {
   bars($('#sizes'), { caption: 'Carriers by fleet size', rows: s.sizes.map((x) => ({ label: `${x.label} truck${x.label === '1' ? '' : 's'}`, value: x.carriers })) });
   bars($('#cargo'), {
     caption: 'Carriers by cargo type',
-    rows: [...s.cargo].sort((a, b) => b.carriers - a.carriers).map((x) => ({ label: x.label.replace(/ \(.*\)$/, ''), value: x.carriers, href: `ranking.html?st=${st}&r=cargo-${x.slug}` })),
+    rows: [...s.cargo].sort((a, b) => b.carriers - a.carriers).map((x) => ({ label: x.label.replace(/ \(.*\)$/, ''), value: x.carriers, href: `/rankings/?st=${st}&r=cargo-${x.slug}` })),
   });
 
   const list = $('#cities');
@@ -123,7 +123,7 @@ async function main() {
     const source = allCities || s.cities;
     const all = source.filter((c) => !nf || c.name.toLowerCase().includes(nf));
     const rows = showAll || nf ? all : all.slice(0, allCities === s.cities ? 48 : 10);
-    list.innerHTML = rows.map((c) => `<li><a href="city.html?st=${st}&city=${c.slug}">${esc(nice(c.name))} <span>${int(c.carriers)}</span></a></li>`).join('') || '<li class="nodata">No cities match.</li>';
+    list.innerHTML = rows.map((c) => `<li><a href="/city/?st=${st}&city=${c.slug}">${esc(nice(c.name))} <span>${int(c.carriers)}</span></a></li>`).join('') || '<li class="nodata">No cities match.</li>';
     $('#more-cities')?.remove();
     if (!nf && !showAll && rows.length < cityCount) {
       list.insertAdjacentHTML('afterend', `<p id="more-cities"><button class="btn secondary" type="button">Show all ${int(cityCount)} cities</button></p>`);

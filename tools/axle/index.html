@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- Google tag, with Consent Mode v2: denied by default in the EEA, UK and Switzerland, granted elsewhere; a saved choice from the banner overrides both -->
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  (function () {
+    var no = { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied' };
+    var yes = { ad_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted', analytics_storage: 'granted' };
+    gtag('consent', 'default', Object.assign({ region: ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH'], wait_for_update: 500 }, no));
+    gtag('consent', 'default', yes);
+    var c = null; try { c = localStorage.getItem('dd-consent'); } catch (e) {}
+    if (c === 'granted') gtag('consent', 'update', yes);
+    if (c === 'denied') gtag('consent', 'update', no);
+  })();
+  gtag('js', new Date());
+</script>
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-K33VF7V5"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="/">
+<title>Axle weight and tandem slide calculator | DOTDecoded</title>
+<meta name="description" content="Type your scale ticket: see which tandems are over the federal 34,000 lb limit, gross vs 80,000 lb, and about how many holes to slide your trailer tandems.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%222%22 fill=%22%2308090b%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-family=%22Arial%22 font-weight=%22bold%22 font-size=%2216%22 text-anchor=%22middle%22 fill=%22%23f59a1b%22%3EDD%3C/text%3E%3C/svg%3E">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f1ede4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#08090b" media="(prefers-color-scheme: dark)">
+<script>try{var t=localStorage.getItem('dd-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/tools.css">
+<script type="module" src="/assets/js/tools/axle.js"></script>
+</head>
+<body>
+<main id="main" class="wrap narrow tool">
+  <p class="crumbs"><a href="/tools/">Driver tools</a> / Axle weights</p>
+  <h1>Axle weights and tandem slide</h1>
+  <form class="card tool-form" id="form" novalidate>
+    <p class="muted form-note">Type the three weights from your scale ticket (5-axle tractor-trailer).</p>
+    <div class="fields">
+      <div class="field"><label for="steer">Steer axle (lb)</label><input id="steer" inputmode="numeric" autocomplete="off" placeholder="12000"></div>
+      <div class="field"><label for="drives">Drive tandems (lb)</label><input id="drives" inputmode="numeric" autocomplete="off" placeholder="34000"></div>
+      <div class="field"><label for="trailer">Trailer tandems (lb)</label><input id="trailer" inputmode="numeric" autocomplete="off" placeholder="34000"></div>
+      <div class="field"><label for="perhole">Pounds per hole</label><input id="perhole" inputmode="numeric" autocomplete="off" placeholder="250" aria-describedby="ph-hint"><small id="ph-hint">Rule of thumb; varies by trailer. Blank = 250.</small></div>
+    </div>
+  </form>
+  <section id="out" class="tool-out" aria-live="polite"></section>
+  <section class="card">
+    <h2>Limits this uses</h2>
+    <ul>
+      <li><b>80,000 lb gross</b>, or less where the bridge formula sets a lower limit. <small>23 CFR 658.17(b)</small></li>
+      <li><b>20,000 lb on any one axle</b>, including any one axle in a group. A tandem scale ticket doesn’t show single axles. <small>658.17(c)</small></li>
+      <li><b>34,000 lb on a tandem.</b> <small>658.17(d)</small></li>
+      <li><b>Steer axle:</b> it’s a single axle, so the federal 20,000 lb limit applies. Your tire and axle ratings and state rules usually set a lower limit; check yours.</li>
+      <li><b>Not checked:</b> the federal bridge formula (axle spacing), permits, and the extra allowance for idle-reduction units.</li>
+    </ul>
+    <div class="alert info"><strong>Check your state, re-weigh after sliding</strong>These are the federal limits for the Interstate System. States can differ off the Interstate and on permits, steer limits and tolerances. The slide estimate is a guide: pounds per hole varies by trailer and load, so re-weigh after you slide.</div>
+    <p class="src">Rules checked on <span class="checked"></span> against <a href="https://www.ecfr.gov/current/title-23/chapter-I/subchapter-G/part-658/section-658.17">23 CFR 658.17 on eCFR</a>.</p>
+  </section>
+</main>
+</body>
+</html>

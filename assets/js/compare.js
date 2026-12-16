@@ -75,7 +75,7 @@ async function load(side, raw) {
 function sync(push = true) {
   const q = new URLSearchParams();
   for (const s of SIDES) if (state[s] && !(state[s].missing && state[s].kind === 'mc')) q.set(s, state[s].dot);
-  const url = q.toString() ? `?${q}` : location.pathname;
+  const url = q.toString() ? `${location.pathname}?${q}` : location.pathname;
   if (push) history.replaceState(null, '', url);
   $('#tools').hidden = !(state.a || state.b);
   $('#copy-msg').textContent = '';
@@ -231,7 +231,7 @@ function head(side) {
   const tag = `<span class="side-tag">${side.toUpperCase()}</span>`;
   if (!st) return `${tag} <span class="muted">Pick a company above</span>`;
   if (st.missing) return `${tag} ${st.kind === 'mc' ? 'MC' : 'USDOT'} ${st.dot}`;
-  return `${tag} <a href="carrier.html?dot=${st.dot}">${esc(carrierName(st.c))}</a><small class="cell-note">USDOT ${st.dot}${st.c.dba ? ` · ${esc(nice(st.c.name))}` : ''}</small>`;
+  return `${tag} <a rel="nofollow" href="/carrier/?dot=${st.dot}">${esc(carrierName(st.c))}</a><small class="cell-note">USDOT ${st.dot}${st.c.dba ? ` · ${esc(nice(st.c.name))}` : ''}</small>`;
 }
 
 function missingNote(side) {
@@ -252,7 +252,7 @@ function render() {
     out.innerHTML = `<section class="card compare-empty">
       <h2>How to use it</h2>
       <p>Type a company name, or the USDOT or MC number from the job offer, into each box and pick it from the list. You can share the page link with anyone.</p>
-      <p>Example: <a href="compare.html?a=21800&b=29124">UPS vs Saia LTL Freight</a></p>
+      <p>Example: <a href="/compare/?a=21800&b=29124">UPS vs Saia LTL Freight</a></p>
     </section>`;
     return;
   }
@@ -295,7 +295,7 @@ function render() {
     if (rows.length) compareRates(chart, { caption: 'Share of inspections that ended out of service, compared with the national average', rows });
     else chart.closest('.card').remove();
   }
-  $$('.cmp a[href^="carrier.html"]').forEach((a) => a.addEventListener('click', () => {
+  $$('.cmp a[href^="/carrier/"]').forEach((a) => a.addEventListener('click', () => {
     const s = state[SIDES.find((x) => String(state[x]?.dot) === new URL(a.href).searchParams.get('dot'))];
     if (s?.c) rememberLookup(s.c);
   }));

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- Google tag, with Consent Mode v2: denied by default in the EEA, UK and Switzerland, granted elsewhere; a saved choice from the banner overrides both -->
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  (function () {
+    var no = { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied' };
+    var yes = { ad_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted', analytics_storage: 'granted' };
+    gtag('consent', 'default', Object.assign({ region: ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH'], wait_for_update: 500 }, no));
+    gtag('consent', 'default', yes);
+    var c = null; try { c = localStorage.getItem('dd-consent'); } catch (e) {}
+    if (c === 'granted') gtag('consent', 'update', yes);
+    if (c === 'denied') gtag('consent', 'update', no);
+  })();
+  gtag('js', new Date());
+</script>
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-K33VF7V5"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="/">
+<title>Compare two trucking companies | DOTDecoded</title>
+<meta name="description" content="Put two trucking companies side by side: size, drivers, out-of-service rates, crashes, authority, insurance and registration, from public FMCSA records.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%222%22 fill=%22%2308090b%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-family=%22Arial%22 font-weight=%22bold%22 font-size=%2216%22 text-anchor=%22middle%22 fill=%22%23f59a1b%22%3EDD%3C/text%3E%3C/svg%3E">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f1ede4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#08090b" media="(prefers-color-scheme: dark)">
+<script>try{var t=localStorage.getItem('dd-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/tools-search.css">
+<script type="module" src="/assets/js/compare.js"></script>
+</head>
+<body>
+<main id="main" class="wrap">
+  <h1>Compare two companies</h1>
+  <p class="lede">Weighing two job offers? Put the companies side by side. These are public FMCSA records, shown as numbers. Which one fits you is your call.</p>
+
+  <div class="pickers" role="group" aria-label="Companies to compare">
+    <form class="picker" id="pick-a" data-side="a" novalidate>
+      <label for="in-a"><span class="side-tag">A</span> First company</label>
+      <div class="searchbar">
+        <input id="in-a" name="a" autocomplete="off" placeholder="Name, USDOT or MC">
+        <button class="btn secondary" type="button" data-clear hidden aria-label="Clear company A">Clear</button>
+      </div>
+      <p class="picker-msg" aria-live="polite"></p>
+    </form>
+    <button class="btn secondary swap" type="button" id="swap" aria-label="Swap A and B" title="Swap A and B">⇄</button>
+    <form class="picker" id="pick-b" data-side="b" novalidate>
+      <label for="in-b"><span class="side-tag">B</span> Second company</label>
+      <div class="searchbar">
+        <input id="in-b" name="b" autocomplete="off" placeholder="Name, USDOT or MC">
+        <button class="btn secondary" type="button" data-clear hidden aria-label="Clear company B">Clear</button>
+      </div>
+      <p class="picker-msg" aria-live="polite"></p>
+    </form>
+  </div>
+  <div class="compare-tools" id="tools" hidden>
+    <button class="btn secondary" type="button" id="copy-link">Copy link to this comparison</button>
+    <span class="muted" id="copy-msg" role="status"></span>
+  </div>
+
+  <div id="compare" aria-live="polite"><p class="loading">Loading</p></div>
+</main>
+</body>
+</html>

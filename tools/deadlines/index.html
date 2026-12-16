@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- Google tag, with Consent Mode v2: denied by default in the EEA, UK and Switzerland, granted elsewhere; a saved choice from the banner overrides both -->
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  (function () {
+    var no = { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied' };
+    var yes = { ad_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted', analytics_storage: 'granted' };
+    gtag('consent', 'default', Object.assign({ region: ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH'], wait_for_update: 500 }, no));
+    gtag('consent', 'default', yes);
+    var c = null; try { c = localStorage.getItem('dd-consent'); } catch (e) {}
+    if (c === 'granted') gtag('consent', 'update', yes);
+    if (c === 'denied') gtag('consent', 'update', no);
+  })();
+  gtag('js', new Date());
+</script>
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-K33VF7V5"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="/">
+<title>Trucking deadlines calendar: IFTA, Form 2290, MCS-150, UCR | DOTDecoded</title>
+<meta name="description" content="Upcoming owner-operator due dates: IFTA quarterly returns, Form 2290 heavy vehicle use tax, your MCS-150 update, UCR and your medical card, each with its official source.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%222%22 fill=%22%2308090b%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-family=%22Arial%22 font-weight=%22bold%22 font-size=%2216%22 text-anchor=%22middle%22 fill=%22%23f59a1b%22%3EDD%3C/text%3E%3C/svg%3E">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f1ede4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#08090b" media="(prefers-color-scheme: dark)">
+<script>try{var t=localStorage.getItem('dd-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/tools.css">
+<script type="module" src="/assets/js/tools/deadlines.js"></script>
+</head>
+<body>
+<main id="main" class="wrap narrow tool">
+  <p class="crumbs"><a href="/tools/">Driver tools</a> / Deadlines</p>
+  <h1>Trucking deadlines</h1>
+  <div class="alert warn notice"><strong>A reminder aid, not legal or tax advice</strong>Dates are figured from the rules below as of <span class="checked"></span>. Confirm each one with the agency before you rely on it.</div>
+  <form class="card tool-form" id="form" novalidate>
+    <div class="fields">
+      <div class="field"><label for="dot">USDOT number (optional)</label><input id="dot" inputmode="numeric" autocomplete="off" placeholder="e.g. 1234521"></div>
+      <div class="field"><label for="med">Medical card expires (optional)</label><input id="med" type="date"></div>
+    </div>
+  </form>
+  <section id="out" class="tool-out" aria-live="polite"></section>
+  <section class="card">
+    <h2>Where each date comes from</h2>
+    <ul>
+      <li><b>IFTA fuel tax returns</b> are due the last day of the month after each calendar quarter: April 30, July 31, October 31 and January 31. Annual filers (with base-state approval) file by January 31. <small><a href="https://www.iftach.org/manual2020.php">IFTA Articles of Agreement</a> R254, R960</small></li>
+      <li><b>Form 2290</b> (heavy vehicle use tax, 55,000 lb and up): the tax year runs July 1 to June 30. File by the last day of the month after the month the truck is first used on a public highway, so trucks on the road in July file by August 31. <small><a href="https://www.irs.gov/instructions/i2290">IRS Instructions for Form 2290</a></small></li>
+      <li><b>Weekends and holidays.</b> For IFTA and Form 2290, a due date on a Saturday, Sunday or legal holiday moves to the next business day. We move dates for weekends and the federal holidays in 5 U.S.C. 6103(a) on their actual dates. State holidays and observed days are not counted, so your base state may allow a day more. The rule date is shown too; filing by it is always safe.</li>
+      <li><b>MCS-150</b> is due every two years by the last day of a month set by your USDOT number. That rule has no next-business-day clause. <small><a href="/tools/mcs150/">MCS-150 checker</a>, 49 CFR 390.19T(b)</small></li>
+      <li><b>UCR</b> isn’t a fixed rule we can compute. The UCR Plan announces each year’s dates: 2027 registration opened October 1, 2026, and the UCR Board recommends states begin 2027 enforcement on January 1, 2027. <small><a href="https://plan.ucr.gov/">plan.ucr.gov</a></small></li>
+      <li><b>Medical card:</b> you may not drive if you haven’t been examined and certified within the past 24 months, and your examiner can set a shorter period. Use the date printed on your card. <small><a href="https://www.ecfr.gov/current/title-49/subtitle-B/chapter-III/subchapter-B/part-391/subpart-E/section-391.45">49 CFR 391.45(b)</a></small></li>
+    </ul>
+    <p class="src"><b>Not included:</b> the Drug and Alcohol Clearinghouse annual query (the rule, 49 CFR 382.701(b), says “at least once per year” and doesn’t set a date we can compute), state registration (IRP) and permit renewals, which vary by state. Rules checked on <span class="checked"></span>. Nothing you type leaves your phone; your entries are saved on this device only.</p>
+  </section>
+</main>
+</body>
+</html>

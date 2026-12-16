@@ -21,7 +21,7 @@ async function main() {
   const meta = await getMeta();
   const c = await loadCity(meta, st, slug).catch(() => null);
   if (!c) {
-    $('#main').innerHTML = `<h1>City not found</h1><p>We list cities with at least 3 active carriers. <a href="state.html?st=${st}">See all ${st} cities</a>.</p>`;
+    $('#main').innerHTML = `<h1>City not found</h1><p>We list cities with at least 3 active carriers. <a href="/state/?st=${st}">See all ${st} cities</a>.</p>`;
     return;
   }
   const city = nice(c.name), sum = c.summary, nat = meta.national;
@@ -43,7 +43,7 @@ async function main() {
   let cargo = cargoLists.find((k) => k.slug === params.get('cargo')) || null;
 
   $('#main').innerHTML = `
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Home</a> › <a href="state.html?st=${st}">${st}</a> › ${esc(city)}</nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › <a href="/state/?st=${st}">${st}</a> › ${esc(city)}</nav>
     <h1 id="title"></h1>
     <div class="tiles">
       <div class="tile"><div class="label">Active carriers</div><div class="value">${int(sum.carriers)}</div><div class="note">${int(sum.inspected)} inspected in 24 months</div></div>
@@ -58,7 +58,7 @@ async function main() {
     <section class="card" id="list-card"><h2 id="list-title"></h2>
       ${cargoLists.length ? `<div class="lists-filter" role="group" aria-label="Filter by cargo">
         <span class="lists-filter-label">Cargo</span>
-        <ul class="chips">${[{ slug: '', label: 'All', carriers: sum.carriers }, ...cargoLists].map((k) => `<li><a class="chip" data-cargo="${k.slug}" href="city.html?st=${st}&city=${slug}${k.slug ? `&cargo=${k.slug}` : ''}">${esc(shortLabel(k.label))} <span class="num">${int(k.carriers)}</span></a></li>`).join('')}</ul>
+        <ul class="chips">${[{ slug: '', label: 'All', carriers: sum.carriers }, ...cargoLists].map((k) => `<li><a class="chip" data-cargo="${k.slug}" href="/city/?st=${st}&city=${slug}${k.slug ? `&cargo=${k.slug}` : ''}">${esc(shortLabel(k.label))} <span class="num">${int(k.carriers)}</span></a></li>`).join('')}</ul>
       </div>` : ''}
       <p class="muted" id="list-note"></p>
       <label class="sr-only" for="f">Filter by name</label>

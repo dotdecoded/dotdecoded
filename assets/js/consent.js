@@ -12,7 +12,7 @@ export function showConsentBanner() {
     <section id="consent" class="consent" role="region" aria-label="Cookie choice">
       <div class="wrap">
         <p>We use Google Analytics cookies to count visits and see which pages help drivers.
-          <a href="about.html#privacy">How we use data</a></p>
+          <a href="/about/#privacy">How we use data</a></p>
         <div class="consent-actions">
           <button class="btn secondary" type="button" data-choice="denied">Decline</button>
           <button class="btn" type="button" data-choice="granted">Accept</button>

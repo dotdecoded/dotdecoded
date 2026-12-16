@@ -1,4 +1,4 @@
-// Shared script for the explainer pages (learn*.html) and the glossary.
+// Shared script for the explainer pages (/learn/ and its guides) and the glossary.
 // Prose stays in the HTML; live numbers are filled in from data/meta.json (and the state
 // files when a page needs rating counts) through data-fill attributes, so no rate is ever
 // typed into the text. Elements with data-if stay hidden until their data exists.

@@ -134,7 +134,7 @@ function highlight(text, q) {
  * Turn a text input into a company-name combobox.
  *
  * attachAutocomplete(input, {
- *   onPick(item, event),  // item: { dot, name, dba, city, trucks }. Default: open carrier.html?dot=…
+ *   onPick(item, event),  // item: { dot, name, dba, city, trucks }. Default: open /carrier/?dot=…
  *   limit: 8,             // suggestions shown
  *   minChars: 2,          // letters before suggesting
  *   delay: 140,           // debounce, ms
@@ -147,7 +147,7 @@ function highlight(text, q) {
  */
 export function attachAutocomplete(input, opts = {}) {
   const {
-    onPick = (item) => { location.href = `carrier.html?dot=${item.dot}`; },
+    onPick = (item) => { location.href = `/carrier/?dot=${item.dot}`; },
     limit = 8, minChars = 2, delay = 140, remember = true,
   } = opts;
   const anchor = opts.anchor || input.closest('form') || input;

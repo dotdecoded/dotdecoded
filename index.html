@@ -26,21 +26,21 @@
 <meta name="theme-color" content="#f1ede4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#08090b" media="(prefers-color-scheme: dark)">
 <script>try{var t=localStorage.getItem('dd-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="assets/css/site.css">
-<script type="module" src="assets/js/home.js"></script>
+<link rel="stylesheet" href="/assets/css/site.css">
+<script type="module" src="/assets/js/home.js"></script>
 </head>
 <body>
 <section class="hero"><div class="wrap">
  <div>
-  <p class="eyebrow">Carrier safety terminal · public FMCSA records</p>
-  <h1>Know the company <em>before you sign on.</em></h1>
+  <p class="eyebrow">Public FMCSA records</p>
+  <h1>U.S. trucking safety data by state and city, in plain English.</h1>
   <p>Look up any carrier by name, USDOT or MC number. We turn FMCSA inspection, crash, authority and insurance records into a plain-English report.</p>
-  <form class="searchbar" role="search" action="search.html">
+  <form class="searchbar" role="search" action="/search/">
     <label class="sr-only" for="hero-q">Company name, USDOT or MC number</label>
     <input id="hero-q" name="q" autocomplete="off" placeholder="Company name, USDOT or MC number">
     <button class="btn lookup">Search</button>
   </form>
-  <p class="try">Try <a href="carrier.html?dot=21800">UPS (USDOT 21800)</a> <a href="search.html?q=heavy+haul">“heavy haul”</a></p>
+  <p class="try">Try <a href="/carrier/?dot=21800">UPS (USDOT 21800)</a> <a href="/search/?q=heavy+haul">“heavy haul”</a></p>
  </div>
  <aside class="board" id="hero-board" aria-label="National yardsticks"><h2 class="board-head">National yardsticks <span>24 months</span></h2><p class="foot loading">Loading</p></aside>
 </div></section>

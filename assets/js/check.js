@@ -48,7 +48,7 @@ function setSource(motus) {
 
 function setUrl(o) {
   const q = new URLSearchParams(o);
-  history.replaceState(null, '', `?${q}`);
+  history.replaceState(null, '', `${location.pathname}?${q}`);
 }
 
 async function run(v) {
@@ -161,8 +161,8 @@ function result(c, p, via = p.type === 'mc' ? 'mc' : 'dot') {
     </dl>
     <div class="check-actions">
       <a class="btn" href="${saferDot(c.dot)}">Live FMCSA SAFER record</a>
-      <a class="btn secondary" href="carrier.html?dot=${c.dot}">Full company report</a>
-      <a class="btn secondary" href="compare.html?a=${c.dot}">Compare with another offer</a>
+      <a class="btn secondary" rel="nofollow" href="/carrier/?dot=${c.dot}">Full company report</a>
+      <a class="btn secondary" href="/compare/?a=${c.dot}">Compare with another offer</a>
     </div>
     <p class="src">From our copy of FMCSA data, built ${date(meta.builtAt.slice(0, 10))}. Status can change daily; SAFER shows the current record.</p>
   </section>`;

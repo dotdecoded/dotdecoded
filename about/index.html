@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- Google tag, with Consent Mode v2: denied by default in the EEA, UK and Switzerland, granted elsewhere; a saved choice from the banner overrides both -->
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  (function () {
+    var no = { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied' };
+    var yes = { ad_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted', analytics_storage: 'granted' };
+    gtag('consent', 'default', Object.assign({ region: ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH'], wait_for_update: 500 }, no));
+    gtag('consent', 'default', yes);
+    var c = null; try { c = localStorage.getItem('dd-consent'); } catch (e) {}
+    if (c === 'granted') gtag('consent', 'update', yes);
+    if (c === 'denied') gtag('consent', 'update', no);
+  })();
+  gtag('js', new Date());
+</script>
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-K33VF7V5"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="/">
+<title>How it works | DOTDecoded</title>
+<meta name="description" content="How DOTDecoded turns free FMCSA data into trucking company pages: the 24-month window, out-of-service rates, every ranking rule, what we leave out and where each number comes from.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%222%22 fill=%22%2308090b%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-family=%22Arial%22 font-weight=%22bold%22 font-size=%2216%22 text-anchor=%22middle%22 fill=%22%23f59a1b%22%3EDD%3C/text%3E%3C/svg%3E">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f1ede4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#08090b" media="(prefers-color-scheme: dark)">
+<script>try{var t=localStorage.getItem('dd-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/learn.css">
+<script type="module" src="/assets/js/about.js"></script>
+</head>
+<body>
+<main id="main" class="wrap narrow">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › How it works</nav>
+  <article class="article">
+    <h1>How DOTDecoded works</h1>
+    <p class="answer">DOTDecoded rebuilds its pages from the Federal Motor Carrier Safety Administration's free public data files and works out every number with the rules on this page.</p>
+    <p class="checked">Checked on <time datetime="2026-12-15">Dec 15, 2026</time> · Data built <span data-fill="built">…</span></p>
+
+    <p>Nothing here is a government rating or a recommendation. It is a summary of public records, and it is wrong when those records are wrong. Always confirm a company on <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a> before you decide anything.</p>
+
+    <nav class="az" aria-label="On this page">
+      <a href="/about/#window">Time window</a><a href="/about/#rates">Out-of-service rates</a><a href="/about/#rankings">Rankings</a><a href="/about/#typos">Typo fleet sizes</a><a href="/about/#violations">Violations</a><a href="/about/#badge">Website badge</a><a href="/about/#authority">Authority file</a><a href="/about/#not-shown">What we leave out</a><a href="/about/#saved">Saved companies</a><a href="/about/#privacy">Privacy</a><a href="/about/#sources">Sources</a>
+    </nav>
+
+    <h2 id="which">Which companies we list</h2>
+    <p>We list every company with an active USDOT number whose home base is in <b data-fill="scope">…</b>.<span data-if="manystates" hidden> <a href="/states/">See every state we cover</a>.</span> Companies based in Canada and Mexico are in FMCSA's files too, but we do not list them yet. Trucks, drivers, miles and cargo are what each company reported itself on its <a href="/learn/mcs-150/">MCS-150</a>.</p>
+
+    <h2 id="window">The time window</h2>
+    <p>Inspections and crashes cover the 24 full months from <b data-fill="start">…</b> to <b data-fill="end">…</b>. A trend compares the last 12 months with the 12 before. It needs at least <span data-fill="mintrend">…</span> inspections in each year, and the out-of-service rate has to move by at least <span data-fill="deadband">…</span> percentage points to count as up or down.</p>
+
+    <h2 id="rates">Out-of-service rates</h2>
+    <ul>
+      <li>The <b>vehicle rate</b> counts inspections that check the truck (levels 1, 2, 5 and 6). The <b>driver rate</b> counts inspections that check the driver (levels 1, 2, 3 and 6). See <a href="/learn/inspection-levels/">inspection levels</a>.</li>
+      <li>An inspection counts as out of service when it has at least one out-of-service violation of that kind.</li>
+      <li>We compare each company with the national rate for the same window, worked out from every U.S. inspection: <b data-fill="vnat">…</b> for vehicles and <b data-fill="dnat">…</b> for drivers.</li>
+      <li>At or below the national rate is <span class="badge good">Better than average</span>, up to 1.5 times is <span class="badge warn">Above average</span>, and more is <span class="badge bad">Well above average</span>.</li>
+      <li>With fewer than <b data-fill="minrate">…</b> inspections we show <span class="badge neutral">Not enough data</span>. Under 20, we add a note that the rate is a rough signal.</li>
+    </ul>
+    <p>More on the company page: <a href="/learn/company-page/">how to read a company page</a>.</p>
+
+    <h2 id="rankings">Rankings</h2>
+    <p>Every ranking leaves out fleets whose size looks like a typo (<a href="/about/#typos">see below</a>). Every safety ranking also leaves out companies with an active out-of-service order or an Unsatisfactory rating. Safety lists show up to 250 companies and size lists up to 100.</p>
+    <dl class="levels">
+      <dt>Safest fleets</dt>
+      <dd>Lowest combined out-of-service rate over 24 months first: driver plus vehicle out-of-service results, divided by driver plus vehicle inspections. Ties go to the company with more inspections. To qualify a company needs at least <span data-fill="safest-pu">…</span> power units, <span data-fill="safest-di">…</span> driver inspections and <span data-fill="safest-vi">…</span> vehicle inspections.</dd>
+      <dt>Safest by fleet size</dt>
+      <dd>The same rule within each size group: <span data-fill="bands">…</span>.</dd>
+      <dt>Most improved</dt>
+      <dd>The biggest drop in combined out-of-service rate, last 12 months against the 12 before. A company needs at least <span data-fill="imp-pu">…</span> power units, at least <span data-fill="imp-checks">…</span> driver and vehicle inspection checks in each 12-month period, and a drop of at least <span data-fill="deadband">…</span> percentage points.</dd>
+      <dt>Biggest fleets</dt>
+      <dd>Ranked by the power units each company reported.</dd>
+      <dt>Miles per truck</dt>
+      <dd>Yearly miles divided by power units, both reported by the company. Only fleets with at least <span data-fill="miles-pu">…</span> power units and mileage for <span data-fill="miles-year">…</span> or later. Results above <span data-fill="miles-max">…</span> miles per truck are left out as not believable.</dd>
+      <dt>Hazmat</dt>
+      <dd>The safest-fleet rule, applied to companies registered to haul hazardous materials.</dd>
+      <dt>Fleets that stay in the state</dt>
+      <dd>Companies registered as intrastate, ranked by size and by the safest-fleet rule. Intrastate says where the freight moves, not how long a shift is.</dd>
+      <dt>Bus and charter fleets</dt>
+      <dd>Companies whose only cargo is passengers, or whose every classification is a passenger one. They get their own safest list and are left out of the truck safety and most-improved lists, so trucking companies are compared with trucking companies.</dd>
+      <dt>Cargo lists</dt>
+      <dd>Companies that tick a cargo box on their MCS-150, ranked by power units. FMCSA does not record trailer type, so “Flatbed” means “hauls freight that usually rides on flatbeds”.</dd>
+      <dt>City lists</dt>
+      <dd>A city gets a page when at least 3 companies are based there, with its biggest and safest fleets. A city and cargo list, such as reefer companies in one city, appears only when at least <span data-fill="cc-min">…</span> companies in that city tick that cargo box, and shows up to <span data-fill="cc-max">…</span> of them.</dd>
+      <dt>New companies</dt>
+      <dd>Companies whose FMCSA registration date falls in the <span data-fill="new-week">…</span> or <span data-fill="new-month">…</span> days before the data was built. <a href="/new/">See new companies</a>.</dd>
+    </dl>
+    <p>A company's page shows its place on any safety list it appears on. National lists, where we publish them, use the same minimums as state lists. A small state may get a shorter list, or “not enough data”. We never loosen a rule to fill a list.</p>
+
+    <h2 id="typos">Fleet sizes that look like typos</h2>
+    <p>Companies type their own fleet size, and some get it badly wrong, such as 100,001 trucks and 4 drivers. We treat a size as a likely typo when a company reports at least 100 power units and more than 20 per driver, or at least 1,000 power units with no inspections. Those companies are left out of size rankings, sorted last in search, and their page says the size looks like a typo.</p>
+
+    <h2 id="violations">What inspectors write up</h2>
+    <p>The <a href="/violations/">violations page</a> uses FMCSA's inspections and violations file. That file has no state, company or date, so we take each state's inspections in the window and look up their violations by inspection ID, but only for inspections that had at least one violation. We group the violations into plain categories, such as brakes or lights, using FMCSA's own violation category.</p>
+    <p>The hours-of-service figure is the share of driver inspections (levels 1, 2, 3 and 6) with at least one hours-of-service violation. For each state we build it is counted exactly<span id="hos-states">; see the <a href="/violations/">violations page</a></span>.</p>
+    <p data-if="hos-approx" hidden>The national figure, <b data-fill="nhos">…</b>, is approximate: because the violations file has no dates, we mark the window by a range of inspection IDs, and a small share of IDs in that range fall outside it.</p>
+    <p data-if="hos-exact" hidden>The national figure, <b data-fill="nhos">…</b>, is the exact total over the states we build. It leaves out carriers based outside the U.S.</p>
+
+    <h2 id="badge">The website badge</h2>
+    <p>A company can show a DOTDecoded badge on its own website only if its record meets all of these: at least <span data-fill="safest-pu">…</span> power units, at least <span data-fill="safest-di">…</span> driver inspections and <span data-fill="safest-vi">…</span> vehicle inspections in 24 months, both out-of-service rates at or below the national rate, no active out-of-service order, and no Unsatisfactory rating. The badge states those facts. It is not an endorsement, and it does not mean we checked anything beyond the public record.</p>
+
+    <h2 id="authority">Operating authority and the licensing file</h2>
+    <p>Authority, insurance and bond details come from FMCSA's public licensing and insurance file. That file has no records yet for companies that registered after about <b data-fill="auththrough">mid-2026</b>.<span data-if="no-motus" hidden> For those companies the page says their authority is not in the public file we use and links to SAFER, instead of saying they have no authority.</span></p>
+    <p data-if="motus" hidden>Where FMCSA's newer Motus registration file has a record for a company registered after that date, we use it instead. Motus does not split motor carrier authority into common and contract, so those entries show as “Motor carrier”, and we cannot tell from Motus whether a revocation is pending. Companies in neither file get a note that their authority is not in the public files we use, with a link to SAFER, instead of being shown as having no authority.</p>
+    <p>See <a href="/learn/operating-authority/">operating authority</a>.</p>
+
+    <h2 id="not-shown">What we leave out, and why</h2>
+    <ul>
+      <li><b>FMCSA's SMS scores.</b> In 2015 the FAST Act took part of the Safety Measurement System results for property carriers out of public view. We do not republish SMS scores. We show the raw inspections, crashes, orders and ratings, which stay public.</li>
+      <li><b>Fault in crashes.</b> FMCSA's crash file does not say who caused a crash, so our counts include crashes the company did not cause. We never assign fault.</li>
+      <li><b>Personal details.</b> We never publish phone numbers, emails, officer names, street addresses, plates or VINs. The build asks FMCSA only for an approved list of columns and stops if a forbidden one ever appears. Violation counts are kept per company, never per driver or inspector.</li>
+      <li><b>Verdicts.</b> We do not call a company safe or unsafe. Pages state the facts on record.</li>
+    </ul>
+
+    <h2 id="saved">Saved companies</h2>
+    <p>When you save a company, the list stays in your own browser on this device. There is no account, and the list itself is not uploaded anywhere, though analytics can record that a Save button was used (see <a href="/about/#privacy">Privacy</a>). Clearing your browser data removes it. <a href="/saved/">Your saved companies</a>.</p>
+
+    <h2 id="privacy">Privacy</h2>
+    <p>DOTDecoded uses Google Analytics (loaded through Google Tag Manager), which sets cookies. It records the pages you view, including the company, state or city in the page address; the links and buttons you click; what you type into a search or USDOT number box when you submit it; and when a page is printed or hits an error. Google Analytics also collects details such as your device and rough location.</p>
+    <p>In the European Economic Area, the UK and Switzerland, Google Analytics cookies are not set until you accept them; elsewhere they are set unless you decline. To change your choice, use <b>Cookie settings</b> at the bottom of any page.</p>
+    <p>There are no accounts. Your saved companies and light or dark setting are stored in your own browser. Google explains how it handles this data in its <a href="https://policies.google.com/privacy">privacy policy</a>.</p>
+
+    <h2 id="sources">Data sources</h2>
+    <p>All data comes from <a href="https://data.transportation.gov/">data.transportation.gov</a>, the U.S. Department of Transportation's open data portal. DOTDecoded is not affiliated with the Department.</p>
+    <ul id="source-list"></ul>
+    <p>Our copy can be days behind FMCSA. Before you take a job, confirm the company on <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a>.</p>
+
+    <section class="related" aria-labelledby="rel-h">
+      <h2 id="rel-h">Related</h2>
+      <ul>
+        <li><a href="/learn/">Guides for drivers</a></li>
+        <li><a href="/learn/company-page/">How to read a DOTDecoded company page</a></li>
+        <li><a href="/glossary/">Trucking glossary</a></li>
+      </ul>
+    </section>
+  </article>
+</main>
+</body>
+</html>

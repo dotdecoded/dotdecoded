@@ -1,5 +1,5 @@
 // Attach the company-name autocomplete only when someone starts using the box (first focus or touch),
-// so a page opened from a link (check.html?dot=…, compare.html?a=…&b=…) doesn't download it.
+// so a page opened from a link (/check/?dot=…, /compare/?a=…&b=…) doesn't download it.
 // Text typed while the module loads is picked up: once attached, a focused box is replayed as input.
 
 export function lazyAutocomplete(input, opts) {

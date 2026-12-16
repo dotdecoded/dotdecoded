@@ -28,7 +28,7 @@ function render() {
 
   const dot = parseDot($('#dot').value);
   const dd = dot ? dueDates(dot, t) : null;
-  if (dd) items.push({ due: dd.next, title: `MCS-150 update, USDOT ${dot}`, note: `Every two years in ${dd.monthName} of ${dd.parity} years.`, src: `<a href="tool-mcs150.html?dot=${dot}">Check it</a>` });
+  if (dd) items.push({ due: dd.next, title: `MCS-150 update, USDOT ${dot}`, note: `Every two years in ${dd.monthName} of ${dd.parity} years.`, src: `<a href="/tools/mcs150/?dot=${dot}">Check it</a>` });
   else if ($('#dot').value.trim()) items.push({ due: null, title: 'MCS-150 update', note: 'Check the USDOT number: we need at least two digits.', src: '' });
 
   if (key(t) < key(UCR.enforcement)) {

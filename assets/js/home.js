@@ -16,9 +16,9 @@ async function main() {
       <h2>Pick a state <small class="muted">${int(meta.states.reduce((n, s) => n + (s.carriers || 0), 0))} active companies</small></h2>
       <ul class="linklist">
         ${meta.states.map((s) => ({ ...s, label: STATE_NAMES[s.st] || s.st })).sort((x, y) => x.label.localeCompare(y.label))
-          .map((s) => `<li><a href="state.html?st=${esc(s.st)}">${esc(s.label)} <span>${int(s.carriers)}</span></a></li>`).join('')}
+          .map((s) => `<li><a href="/state/?st=${esc(s.st)}">${esc(s.label)} <span>${int(s.carriers)}</span></a></li>`).join('')}
       </ul>
-      <p><a href="ranking.html">Rankings</a> · <a href="violations.html">What inspectors write up</a> · <a href="check.html">Check a job offer</a></p>
+      <p><a href="/rankings/">Rankings</a> · <a href="/violations/">What inspectors write up</a> · <a href="/check/">Check a job offer</a></p>
     </section>` : '';
   $('#hero-board').innerHTML = `
     <h2 class="board-head">National yardsticks <span>24 months</span></h2>
@@ -35,20 +35,20 @@ async function main() {
 
     ${states.map((s) => `
       <section class="card">
-        <h2><a href="state.html?st=${s.st}">${esc(STATE_NAMES[s.st] || s.st)}</a> <small class="muted">${int(s.summary.carriers)} active carriers</small></h2>
+        <h2><a href="/state/?st=${s.st}">${esc(STATE_NAMES[s.st] || s.st)}</a> <small class="muted">${int(s.summary.carriers)} active carriers</small></h2>
         <div class="grid two">
           <div>
             <h3>Rankings</h3>
             <ul class="linklist" style="grid-template-columns:1fr">
               ${['safest', 'most-improved', 'intrastate', 'biggest'].map((slug) => s.rankings.find((r) => r.slug === slug && r.count)).filter(Boolean)
-                .map((r) => `<li><a href="ranking.html?st=${s.st}&r=${r.slug}">${esc(r.title)}</a></li>`).join('')}
-              <li><a href="ranking.html?st=${s.st}">All rankings <span>${s.rankings.filter((r) => r.count).length} lists</span></a></li>
+                .map((r) => `<li><a href="/rankings/?st=${s.st}&r=${r.slug}">${esc(r.title)}</a></li>`).join('')}
+              <li><a href="/rankings/?st=${s.st}">All rankings <span>${s.rankings.filter((r) => r.count).length} lists</span></a></li>
             </ul>
           </div>
           <div>
             <h3>Busiest cities</h3>
             <ul class="linklist" style="grid-template-columns:1fr 1fr">
-              ${s.cities.slice(0, 10).map((c) => `<li><a href="city.html?st=${s.st}&city=${c.slug}">${esc(nice(c.name))} <span>${int(c.carriers)}</span></a></li>`).join('')}
+              ${s.cities.slice(0, 10).map((c) => `<li><a href="/city/?st=${s.st}&city=${c.slug}">${esc(nice(c.name))} <span>${int(c.carriers)}</span></a></li>`).join('')}
             </ul>
           </div>
         </div>
@@ -61,6 +61,6 @@ async function main() {
         <div><h3>Crashes</h3><p>Every reportable crash in the last 24 months, with deaths, injuries and tow-aways.</p></div>
         <div><h3>Authority &amp; insurance</h3><p>Whether the MC authority is active and the required liability insurance is on file.</p></div>
       </div>
-      <p><a href="about.html">How we calculate everything</a></p>
+      <p><a href="/about/">How we calculate everything</a></p>
     </section>`;
 }

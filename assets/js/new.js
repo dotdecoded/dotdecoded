@@ -13,7 +13,7 @@ async function main() {
   const [meta, n] = await Promise.all([getMeta(), getJSON(`data/states/${st}-new.json`).catch(() => null)]);
   const name = STATE_NAMES[st] || st;
   if (!n) {
-    $('#main').innerHTML = `<h1>State not covered yet</h1><p>We currently cover ${meta.states.map((x) => `<a href="state.html?st=${x.st}">${x.st}</a>`).join(', ')}.</p>`;
+    $('#main').innerHTML = `<h1>State not covered yet</h1><p>We currently cover ${meta.states.map((x) => `<a href="/state/?st=${x.st}">${x.st}</a>`).join(', ')}.</p>`;
     return;
   }
   const ix = Object.fromEntries(n.cols.map((c, i) => [c, i]));
@@ -23,9 +23,9 @@ async function main() {
   const title = `New trucking companies in ${name}`;
   document.title = `${title}: last ${days} days | DOTDecoded`;
 
-  const tab = (s, label) => `<a href="new.html?st=${st}${s === 'month' ? '&span=month' : ''}" ${s === span ? 'aria-current="page"' : ''}>${label}</a>`;
+  const tab = (s, label) => `<a href="/new/?st=${st}${s === 'month' ? '&span=month' : ''}" ${s === span ? 'aria-current="page"' : ''}>${label}</a>`;
   $('#main').innerHTML = `
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Home</a> › <a href="state.html?st=${st}">${esc(name)}</a> › New companies</nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › <a href="/state/?st=${st}">${esc(name)}</a> › New companies</nav>
     <h1>${esc(title)}</h1>
     <p class="lede">Carriers based in ${esc(name)} that FMCSA added to its company census in the last ${days} days, newest first. A new USDOT number is a registration, not proof the company is running trucks yet.</p>
     <nav class="lists-tabs" aria-label="Time span">${tab('week', `Last 7 days (${int(n.rows.filter((r) => r[ix.added] > n.from.week).length)})`)}${tab('month', `Last 30 days (${int(n.rows.length)})`)}</nav>
@@ -43,7 +43,7 @@ async function main() {
 
   const cols = [
     { key: 'added', label: 'Added', num: true, val: (r) => r[ix.added], html: (r) => date(r[ix.added]) },
-    { key: 'name', label: 'Carrier', asc: true, cls: 'name', val: (r) => r[ix.name], html: (r) => `<a href="carrier.html?dot=${r[ix.dot]}">${esc(nice(r[ix.name]))}</a><br><small>USDOT ${r[ix.dot]} · ${esc(nice(r[ix.city]))}</small>` },
+    { key: 'name', label: 'Carrier', asc: true, cls: 'name', val: (r) => r[ix.name], html: (r) => `<a rel="nofollow" href="/carrier/?dot=${r[ix.dot]}">${esc(nice(r[ix.name]))}</a><br><small>USDOT ${r[ix.dot]} · ${esc(nice(r[ix.city]))}</small>` },
     { key: 'pu', label: 'Trucks', num: true, val: (r) => r[ix.powerUnits], html: (r) => (r[ix.powerUnits] == null ? '<small class="muted" title="Reported fleet size looks like a typo">Unclear</small>' : int(r[ix.powerUnits])) },
     { key: 'drv', label: 'Drivers', num: true, val: (r) => r[ix.drivers], html: (r) => int(r[ix.drivers]) },
     { key: 'op', label: 'Operation', asc: true, val: (r) => r[ix.operation] || 'z', html: (r) => (r[ix.operation] === 'A' ? 'Interstate' : r[ix.operation] === 'B' || r[ix.operation] === 'C' ? `Stays in ${esc(st)}` : '<small class="muted">Not given</small>') + (r[ix.hazmat] ? '<br><small>Hazmat</small>' : '') },

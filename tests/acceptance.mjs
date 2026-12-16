@@ -358,7 +358,7 @@ async function consentTest(browser) {
   const stored = () => page.evaluate(() => localStorage.getItem('dd-consent'));
   const bannerUp = () => page.locator('#consent').waitFor({ state: 'visible', timeout: 4000 }).then(() => true, () => false);
   try {
-    await page.goto(BASE + 'about.html', { waitUntil: 'networkidle', timeout: 30000 });
+    await page.goto(BASE + 'about/', { waitUntil: 'networkidle', timeout: 30000 });
     if (!(await bannerUp())) fails.push('no banner on first visit');
     else {
       if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) fails.push('banner causes horizontal scroll at 390px');
@@ -390,8 +390,8 @@ const TYPING_QUERIES = ['TRUC', 'SWIFT', 'J B'];
 const TYPING_MS = 180;
 const TYPING_BUDGET_KB = 45;
 const TYPING_BOXES = [
-  { where: 'search page', url: 'search.html', sel: '#q', vp: { width: 390, height: 844 } },
-  { where: 'header search', url: 'about.html', sel: '#cmd-q', vp: { width: 1200, height: 900 } },
+  { where: 'search page', url: 'search/', sel: '#q', vp: { width: 390, height: 844 } },
+  { where: 'header search', url: 'about/', sel: '#cmd-q', vp: { width: 1200, height: 900 } },
 ];
 
 async function typingRuns(browser) {
@@ -433,55 +433,55 @@ async function pageList(samples, browser) {
   const P = [];
   const add = (type, url, o = {}) => { if (!ONLY || ONLY.has(type)) P.push({ type, url, data: !!o.data, notFound: !!o.notFound, label: o.label || '', crash: !!o.crash, act: o.act || null }); };
   add('home', '', { data: true, crash: true });
-  add('states', 'states.html', { data: true });
+  add('states', 'states/', { data: true });
   for (const [st, s] of Object.entries(samples.states)) {
     if (!s.stateJson) continue;
-    add('state', `state.html?st=${st}`, { data: true, crash: true });
-    if (s.city) add('city', `city.html?st=${st}&city=${encodeURIComponent(s.city)}`, { data: true, crash: true });
-    if (s.city && s.cargo) add('cargo', `city.html?st=${st}&city=${encodeURIComponent(s.city)}&cargo=${encodeURIComponent(s.cargo)}`, { data: true, crash: true });
-    add('rankings', `ranking.html?st=${st}`, {});
-    if (s.ranking) add('ranking', `ranking.html?st=${st}&r=${s.ranking}`, { data: true, crash: true });
-    add('new', `new.html?st=${st}`, { data: true });
-    add('violations', `violations.html?st=${st}`, { data: true });
-    for (const [k, c] of Object.entries(s.companies)) add('company', `carrier.html?dot=${c.dot}`, { data: true, crash: true, label: `${st} ${k}` });
+    add('state', `state/?st=${st}`, { data: true, crash: true });
+    if (s.city) add('city', `city/?st=${st}&city=${encodeURIComponent(s.city)}`, { data: true, crash: true });
+    if (s.city && s.cargo) add('cargo', `city/?st=${st}&city=${encodeURIComponent(s.city)}&cargo=${encodeURIComponent(s.cargo)}`, { data: true, crash: true });
+    add('rankings', `rankings/?st=${st}`, {});
+    if (s.ranking) add('ranking', `rankings/?st=${st}&r=${s.ranking}`, { data: true, crash: true });
+    add('new', `new/?st=${st}`, { data: true });
+    add('violations', `violations/?st=${st}`, { data: true });
+    for (const [k, c] of Object.entries(s.companies)) add('company', `carrier/?dot=${c.dot}`, { data: true, crash: true, label: `${st} ${k}` });
     const big = s.companies.large || s.companies.small;
     const word = big?.name ? big.name.split(/[^A-Za-z0-9&]+/).find((w) => w.length >= 3) : null;
-    if (word) add('search', `search.html?q=${encodeURIComponent(word)}`, { data: true, label: `${st} "${word}"` });
+    if (word) add('search', `search/?q=${encodeURIComponent(word)}`, { data: true, label: `${st} "${word}"` });
     const small = s.companies.small || s.companies.large;
     if (small?.name) {
       const word = small.name.split(/[^A-Za-z0-9]+/).find((w) => w.length >= 3) || small.name.replace(/[^A-Za-z0-9]/g, '');
       const typed = word.slice(0, 4);
-      add('autocomplete', 'search.html', { label: `${st} types "${typed}"`, act: { type: 'autocomplete', text: typed } });
+      add('autocomplete', 'search/', { label: `${st} types "${typed}"`, act: { type: 'autocomplete', text: typed } });
     }
     const a = s.companies.large?.dot, b = s.companies.small?.dot;
-    if (a || b) add('compare', `compare.html?${a ? `a=${a}` : ''}${a && b ? '&' : ''}${b ? `b=${b}` : ''}`, { data: true, crash: true, label: st });
-    add('compare', `compare.html?${a ? `a=${a}` : `b=${b}`}`, { data: true, crash: true, label: `${st} one side empty` });
+    if (a || b) add('compare', `compare/?${a ? `a=${a}` : ''}${a && b ? '&' : ''}${b ? `b=${b}` : ''}`, { data: true, crash: true, label: st });
+    add('compare', `compare/?${a ? `a=${a}` : `b=${b}`}`, { data: true, crash: true, label: `${st} one side empty` });
     const chk = s.companies.oos || s.companies.small || s.companies.large;
-    if (chk) add('check', `check.html?dot=${chk.dot}`, { data: true, label: `${st} ${s.companies.oos ? 'oos' : 'company'}` });
-    if (s.companies.motus) add('check', `check.html?dot=${s.companies.motus.dot}`, { data: true, label: `${st} motus` });
-    if (s.companies.authUnknown) add('check', `check.html?dot=${s.companies.authUnknown.dot}`, { data: true, label: `${st} authUnknown` });
+    if (chk) add('check', `check/?dot=${chk.dot}`, { data: true, label: `${st} ${s.companies.oos ? 'oos' : 'company'}` });
+    if (s.companies.motus) add('check', `check/?dot=${s.companies.motus.dot}`, { data: true, label: `${st} motus` });
+    if (s.companies.authUnknown) add('check', `check/?dot=${s.companies.authUnknown.dot}`, { data: true, label: `${st} authUnknown` });
     // not-found cases
-    add('company', `carrier.html?dot=${NO_DOT}`, { notFound: true, label: 'not found' });
-    add('city', `city.html?st=${st}&city=no-such-city-zz`, { notFound: true, label: 'not found' });
-    add('ranking', `ranking.html?st=${st}&r=no-such-list`, { notFound: true, label: 'not found' });
-    add('check', `check.html?q=USDOT%20${NO_DOT}`, { notFound: true, label: 'not in data' });
+    add('company', `carrier/?dot=${NO_DOT}`, { notFound: true, label: 'not found' });
+    add('city', `city/?st=${st}&city=no-such-city-zz`, { notFound: true, label: 'not found' });
+    add('ranking', `rankings/?st=${st}&r=no-such-list`, { notFound: true, label: 'not found' });
+    add('check', `check/?q=USDOT%20${NO_DOT}`, { notFound: true, label: 'not in data' });
   }
-  add('state', 'state.html?st=ZZ', { notFound: true, label: 'unknown state' });
-  add('compare', 'compare.html', { label: 'empty' });
-  add('check', 'check.html', { label: 'empty' });
-  add('saved', 'saved.html', {});
-  add('tools', 'tools.html', {});
-  add('learn', 'learn.html', {});
-  add('glossary', 'glossary.html', {});
-  add('about', 'about.html', {});
+  add('state', 'state/?st=ZZ', { notFound: true, label: 'unknown state' });
+  add('compare', 'compare/', { label: 'empty' });
+  add('check', 'check/', { label: 'empty' });
+  add('saved', 'saved/', {});
+  add('tools', 'tools/', {});
+  add('learn', 'learn/', {});
+  add('glossary', 'glossary/', {});
+  add('about', 'about/', {});
   // tools and guides: whatever their index pages link to
   const ctx = await newCtx(browser);
   const page = await ctx.newPage();
-  for (const [idx, re, type] of [['tools.html', /^tool-[\w-]+\.html$/, 'tool'], ['learn.html', /^learn-[\w-]+\.html$/, 'guide']]) {
+  for (const [idx, re, type] of [['tools/', /^\/tools\/[\w-]+\/$/, 'tool'], ['learn/', /^\/learn\/[\w-]+\/$/, 'guide']]) {
     try {
       await page.goto(BASE + idx, { waitUntil: 'networkidle' });
       const links = await page.$$eval('main a[href]', (l) => l.map((a) => a.getAttribute('href')));
-      for (const h of [...new Set(links.filter((x) => re.test(x)))]) add(type, h, {});
+      for (const h of [...new Set(links.filter((x) => re.test(x)))]) add(type, h.slice(1), {});
     } catch (e) { samples.notes.push(`could not list ${idx}: ${e.message}`); }
   }
   await ctx.close();
@@ -548,7 +548,7 @@ async function checkPage(browser, p, vp, scheme) {
       main: main ? main.innerText : '',
       // page content: everything but the shared header, footer, status strip and dialogs (home keeps its data in the hero)
       content: [...document.body.children].filter((el) => !el.matches('header, footer, .ticker, dialog, script, .skip, .lookup-fab')).map((el) => el.innerText || '').join('\n'),
-      carrierLinks: [...document.querySelectorAll('main a[href*="carrier.html"]')].length,
+      carrierLinks: [...document.querySelectorAll('main a[href*="/carrier/"]')].length,
     };
   }).catch((e) => { fails.push(['evaluate', e.message]); return null; });
 
@@ -562,7 +562,7 @@ async function checkPage(browser, p, vp, scheme) {
       while ((m = g.exec(r.body))) { if (!allowed(r.body, m.index, m[0].length)) { fails.push(['banned wording', `${what}: “${snippet(r.body, m.index, m[0].length)}”`]); break; } }
     }
     for (const [re, what] of PERSONAL) { const m = r.body.match(re); if (m) fails.push(['personal data', `${what}: “${snippet(r.body, m.index, m[0].length)}”`]); }
-    if (p.type === 'violations' && r.carrierLinks) fails.push(['violations company links', `${r.carrierLinks} links to carrier.html`]);
+    if (p.type === 'violations' && r.carrierLinks) fails.push(['violations company links', `${r.carrierLinks} links to /carrier/`]);
   }
   // theme head: color-scheme, both theme-colors, and the saved-theme script before the first stylesheet
   if (html) {
@@ -755,7 +755,7 @@ async function main() {
     for (const t of typing.filter((x) => x.fails.length)) console.log(`    ✗ ${t.where} "${t.q}": ${t.fails.join('; ')}`);
   }
   const typingFail = typing.filter((t) => t.fails.length).length;
-  if (consentFails) console.log(`\nCOOKIE BANNER (about.html, 390px, no saved choice): ${consentFails.length ? `FAIL\n${consentFails.map((f) => `    ✗ ${f}`).join('\n')}` : 'banner on first visit, Decline and Accept store the choice and close it, footer "Cookie settings" reopens it. PASS'}`);
+  if (consentFails) console.log(`\nCOOKIE BANNER (/about/, 390px, no saved choice): ${consentFails.length ? `FAIL\n${consentFails.map((f) => `    ✗ ${f}`).join('\n')}` : 'banner on first visit, Decline and Accept store the choice and close it, footer "Cookie settings" reopens it. PASS'}`);
   const consentFail = consentFails?.length ? 1 : 0;
 
   console.log(`\nFAILURES: ${failing.length} of ${report.length} pages`);

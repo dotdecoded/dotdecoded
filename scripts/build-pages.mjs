@@ -5,8 +5,9 @@
 //   origin:  default https://dotdecoded.com
 // Writes: states/index.html (hub), state/<st>/index.html (56), state/<st>/<ranking>/index.html (every
 //   list with a count), us/<ranking>/index.html (national lists), city/<st>/<city>/index.html (cities
-//   that pass CITY_PAGE_MIN in assets/js/paths.js), 404.html, and pages.json (every path + lastmod,
-//   read by build-sitemaps.mjs).
+//   that pass CITY_PAGE_MIN in assets/js/paths.js), state/<st>/new-this-week/, the home page index.html
+//   (national facts; not when siteDir is the repo itself), 404.html, and pages.json (every path + lastmod,
+//   read by build-sitemaps.mjs and check-pages.mjs). Add --record to save new pages' first-publish dates.
 // Every number on a page comes from the data. A missing figure drops its sentence; nothing is padded.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -79,43 +80,48 @@ const listRank = (slug) => { const i = LIST_ORDER.indexOf(slug); return i < 0 ? 
 const R = { dot: 0, name: 1, city: 2, pu: 3, drv: 4, vi: 5, vo: 6, di: 7, do: 8, crashes: 9, rating: 10 };
 const rate = (oos, n) => (n >= 5 ? oos / n : null);
 const rateCell = (oos, n) => (n >= 5 ? `${pct(oos / n)}<br><small>of ${int(n)}</small>` : `<small>${n ? 'Too few' : 'None'}</small>`);
-const carrierCell = (r, city) => `<a href="/carrier.html?dot=${r[R.dot]}">${esc(nice(r[R.name]))}</a><br><small>USDOT ${r[R.dot]}${city ? `, ${esc(nice(r[R.city]))}` : ''}</small>`;
+const carrierUrl = (dot) => `/carrier/?dot=${dot}`;
+// Company views are noindex lookups: links to them are nofollow so crawlers stay on the place pages.
+const carrierCell = (r, city) => `<a rel="nofollow" href="${carrierUrl(r[R.dot])}">${esc(nice(r[R.name]))}</a><br><small>USDOT ${r[R.dot]}${city ? `, ${esc(nice(r[R.city]))}` : ''}</small>`;
 const ratingCell = (r) => esc(RATING[r[R.rating]] || 'None');
 const fine = (r) => r[R.pu] > 0 && !suspectSize(r[R.pu], r[R.drv], r[R.vi] + r[R.di]);
 
+// A column: [label, cell(row), numeric, secondary]. Secondary columns are hidden on phones (CSS .x),
+// so the key columns fit a 390 px screen without sideways scrolling.
 function columns(kind, cols, { city = true } = {}) {
   const ix = Object.fromEntries((cols || []).map((c, i) => [c, i]));
   const name = ['Carrier', (r) => carrierCell(r, city)];
   const trucks = ['Trucks', (r) => int(r[R.pu]), 1];
   const veh = ['Vehicle OOS', (r) => rateCell(r[R.vo], r[R.vi]), 1];
   const drv = ['Driver OOS', (r) => rateCell(r[R.do], r[R.di]), 1];
-  const crashes = ['Crashes', (r) => int(r[R.crashes]), 1];
-  const rating = ['Rating', ratingCell];
+  const crashes = ['Crashes', (r) => int(r[R.crashes]), 1, 1];
+  const rating = ['Rating', ratingCell, 0, 1];
   if (kind === 'improved') {
     const share = (a, b) => (b ? `${pct(a / b)}<br><small>${int(a)} of ${int(b)}</small>` : '');
-    return [name, trucks,
-      ['OOS 12 mo before', (r) => share(r[ix.priorOos], r[ix.priorChecks]), 1],
-      ['OOS last 12 mo', (r) => share(r[ix.recentOos], r[ix.recentChecks]), 1],
+    return [name, [...trucks, 1],
+      ['OOS, year before', (r) => share(r[ix.priorOos], r[ix.priorChecks]), 1],
+      ['OOS, last year', (r) => share(r[ix.recentOos], r[ix.recentChecks]), 1],
       crashes, rating];
   }
   if (kind === 'miles') {
-    return [name, trucks,
+    return [name, [...trucks, 1],
       ['Miles per truck', (r) => int(r[ix.milesPerTruck]), 1],
-      ['Total miles', (r) => `${int(r[ix.miles])}<br><small>for ${esc(r[ix.milesYear])}</small>`, 1],
-      ['Drivers', (r) => int(r[R.drv]), 1], veh];
+      ['Total miles', (r) => `${int(r[ix.miles])}<br><small>for ${esc(r[ix.milesYear])}</small>`, 1, 1],
+      ['Drivers', (r) => int(r[R.drv]), 1, 1], [...veh, 1]];
   }
   if (kind === 'safest') {
     return [name, trucks,
       ['Out of service', (r) => `${pct((r[R.vo] + r[R.do]) / (r[R.vi] + r[R.di]))}<br><small>of ${int(r[R.vi] + r[R.di])} checks</small>`, 1],
-      veh, drv, crashes, rating];
+      [...veh, 1], [...drv, 1], crashes, rating];
   }
-  return [name, trucks, ['Drivers', (r) => int(r[R.drv]), 1], veh, drv, crashes, rating];
+  return [name, trucks, ['Drivers', (r) => int(r[R.drv]), 1, 1], veh, [...drv, 1], crashes, rating];
 }
+const cls = (...c) => { const s = c.filter(Boolean).join(' '); return s ? ` class="${s}"` : ''; };
 
 function table(rows, cols, caption) {
   if (!rows.length) return '';
-  const th = cols.map(([l, , n]) => `<th${n ? '' : ' class="l"'}>${l}</th>`).join('');
-  const body = rows.map((r, i) => `<tr><td>${i + 1}</td>${cols.map(([l, f, n]) => `<td${n ? '' : l === 'Carrier' ? ' class="name"' : ' class="l"'}>${f(r)}</td>`).join('')}</tr>`).join('\n');
+  const th = cols.map(([l, , n, x]) => `<th${cls(!n && 'l', x && 'x')}>${l}</th>`).join('');
+  const body = rows.map((r, i) => `<tr><td>${i + 1}</td>${cols.map(([l, f, n, x]) => `<td${cls(!n && (l === 'Carrier' ? 'name' : 'l'), x && 'x')}>${f(r)}</td>`).join('')}</tr>`).join('\n');
   return `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(caption)}</caption><thead><tr><th>#</th>${th}</tr></thead><tbody>\n${body}\n</tbody></table></div></div>`;
 }
 
@@ -125,15 +131,53 @@ const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const TAG = indexHtml.slice(indexHtml.indexOf('<!-- Google tag'), indexHtml.indexOf('<meta charset'));
 if (!TAG.includes('GTM-')) throw new Error('build-pages: Google tag block not found in index.html');
 const ICON = indexHtml.match(/<link rel="icon"[^>]*>/)[0];
+// Up/down against the national figure, as on a market board: an arrow and a sign in text (never colour
+// alone), red when worse (more out of service), green when better. Within 0.1 point: level.
+const delta = (r, ref, { pts = false, arrow = false } = {}) => {
+  if (r == null || ref == null) return '';
+  const d = (r - ref) * 100;
+  if (arrow) return Math.abs(d) < 0.1 ? '' : `<span class="dn ${d > 0 ? 'dn-bad' : 'dn-good'}" title="${Math.abs(d).toFixed(1)} points ${d > 0 ? 'above' : 'below'} national"><span aria-hidden="true">${d > 0 ? '▲' : '▼'}</span><span class="sr-only">${d > 0 ? 'above' : 'below'} national</span></span>`;
+  if (Math.abs(d) < 0.1) return `<span class="dn dn-flat">= level</span>`;
+  return `<span class="dn ${d > 0 ? 'dn-bad' : 'dn-good'}">${d > 0 ? '▲' : '▼'} ${d > 0 ? '+' : '-'}${Math.abs(d).toFixed(1)}${pts ? ' pts' : ''}</span>`;
+};
+// The ticker band (same markup as core.js tickerHtml): national figures, then each state's truck
+// out-of-service rate with its move against the national rate. Scrolls slowly; still for reduced motion.
+const TICKER = (() => {
+  const items = [
+    ['Built', longDate(BUILT)], ['Window', `${longDate(meta.window.start)} to ${longDate(meta.window.end)}`],
+    ['Natl vehicle OOS', pct(NAT.vehicleOosRate)], ['Natl driver OOS', pct(NAT.driverOosRate)], ['Inspections', int(NAT.totalInsp)],
+  ].map(([k, v]) => `<span>${esc(k)}<b>${esc(v)}</b></span>`);
+  for (const s of meta.states) {
+    const h = JSON.parse(fs.readFileSync(path.join(DATA, 'states', `${s.st}.json`), 'utf8')).summary;
+    const r = h && h.vi >= 5 ? h.vo / h.vi : null;
+    if (r == null || h.insp < 500) continue;
+    const d = (r - NAT.vehicleOosRate) * 100;
+    items.push(`<span>${s.st}<b>${pct(r)}</b><i class="dn ${d > 0 ? 'dn-bad' : 'dn-good'}">${d > 0 ? '▲+' : '▼-'}${Math.abs(d).toFixed(1)}</i></span>`);
+  }
+  items.splice(5, 0, '<span>Vehicle OOS by state, vs national:</span>');
+  // One copy only, to keep pages light; static-page.js (core.js layout) adds the looping copy.
+  return `<span class="tk-live"><i class="pulse"></i>FMCSA public data</span><div class="tk-win"><div class="tk-track">${items.join('')}</div></div>`;
+})();
+const plain = (h) => String(h).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
 
-function page({ path: p, title, description, h1, crumbs, body, jsonld = [], noindex = false, nav = 'state' }) {
+/**
+ * One page. Every generated page reads like a post: H1, a one-sentence answer under it, the data date
+ * and source, short sections under question H2s, advice, a visible FAQ. faq: [[question, answerHtml]]
+ * is rendered at the end and becomes the FAQPage JSON-LD, so the schema always matches the visible text.
+ */
+function page({ path: p, title, description, h1, answer, intro = '', crumbs, body, jsonld = [], faq = [], noindex = false, nav = 'state', hero = '' }) {
   const url = `${ORIGIN}${p}`;
   const crumbLd = crumbs && {
     '@context': 'https://schema.org', '@type': 'BreadcrumbList',
     itemListElement: crumbs.map(([name, href], i) => ({ '@type': 'ListItem', position: i + 1, name, item: `${ORIGIN}${href || p}` })),
   };
-  const ld = [...jsonld, crumbLd].filter(Boolean).map((o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`).join('\n');
+  const faqLd = faq.length && {
+    '@context': 'https://schema.org', '@type': 'FAQPage',
+    mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: plain(q), acceptedAnswer: { '@type': 'Answer', text: plain(a) } })),
+  };
+  const ld = [...jsonld, crumbLd, faqLd].filter(Boolean).map((o) => `<script type="application/ld+json">${noDash(JSON.stringify(o)).replace(/</g, '\\u003c')}</script>`).join('\n');
   const cur = (k) => (k === nav ? ' aria-current="page"' : '');
+  const faqHtml = faq.length ? `<section class="faq" id="faq"><h2>Questions and answers</h2>${faq.map(([q, a]) => `<h3>${esc(q)}</h3><p>${a}</p>`).join('\n')}</section>` : '';
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -143,7 +187,7 @@ ${TAG}<meta charset="utf-8">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 ${noindex ? '<meta name="robots" content="noindex,follow">' : `<link rel="canonical" href="${esc(url)}">`}
-${noindex ? '' : `<meta property="og:type" content="article">
+${noindex ? '' : `<meta property="og:type" content="${p === '/' ? 'website' : 'article'}">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${esc(url)}">
@@ -158,22 +202,26 @@ ${noindex ? '' : `<meta property="og:type" content="article">
 <script type="module" src="/assets/js/static-page.js"></script>
 ${ld}
 </head>
-<body data-nav="${nav}" data-page="${p === '/404.html' ? '404' : p.split('/')[1] || 'index'}">
+<body data-nav="${nav}" data-page="${p === '/404.html' ? '404' : p === '/' ? 'index' : p.split('/')[1]}">
 <a class="skip" href="${p}#main">Skip to content</a>
-<div class="ticker" aria-label="Data status"><div class="wrap" id="ticker" tabindex="-1"><span><i class="pulse"></i>FMCSA public data</span><span>Built<b>${esc(longDate(BUILT))}</b></span><span>Natl vehicle OOS<b>${pct(NAT.vehicleOosRate)}</b></span><span>Natl driver OOS<b>${pct(NAT.driverOosRate)}</b></span></div></div>
+<div class="ticker" aria-label="FMCSA data at a glance"><div class="wrap" id="ticker" tabindex="-1">${TICKER}</div></div>
 <header class="site-header"><div class="wrap">
 <a class="logo" href="/" aria-label="DOTDecoded home">DOT<span>Decoded</span></a>
-<nav class="site-nav" aria-label="Main"><a href="/search.html">Search</a><a href="${STATES_HUB}"${cur('state')}>States</a><a href="/ranking.html"${cur('ranking')}>Rankings</a><a href="/compare.html">Compare</a><a href="/tools.html">Driver tools</a><a href="/learn.html">Learn</a></nav>
-<form class="cmd" role="search" action="/search.html"><label class="sr-only" for="cmd-q">Search by company name, USDOT or MC number</label><span class="prompt" aria-hidden="true">&gt;</span><input id="cmd-q" name="q" autocomplete="off" placeholder="Name, USDOT or MC"><kbd aria-hidden="true" title="Press / to search">/</kbd></form>
+<nav class="site-nav" aria-label="Main"><a href="/search/">Search</a><a href="${STATES_HUB}"${cur('state')}>States</a><a href="/rankings/"${cur('ranking')}>Rankings</a><a href="/compare/">Compare</a><a href="/tools/">Tools</a><a href="/learn/">Learn</a></nav>
+<form class="cmd" role="search" action="/search/"><label class="sr-only" for="cmd-q">Search by company name, USDOT or MC number</label><span class="prompt" aria-hidden="true">&gt;</span><input id="cmd-q" name="q" autocomplete="off" placeholder="Name, USDOT or MC"><kbd aria-hidden="true" title="Press / to search">/</kbd></form>
 <button class="theme-toggle" type="button"><i aria-hidden="true"></i><span>dark</span></button>
 </div></header>
 <main id="main" class="wrap post">
 ${crumbs ? `<nav class="crumbs" aria-label="Breadcrumb">${crumbs.map(([n, href], i) => (i === crumbs.length - 1 ? esc(n) : `<a href="${href}">${esc(n)}</a>`)).join(' › ')}</nav>` : ''}
 <h1>${esc(h1)}</h1>
+${answer ? `<p class="answer">${answer}</p>` : ''}
+${hero}${intro}
 ${body}
+${faqHtml}
+${noindex ? '' : sources}
 </main>
 <footer class="site-footer"><div class="wrap">
-<nav aria-label="Footer"><a href="/">Home</a><a href="/search.html">Search</a><a href="${STATES_HUB}">Trucking companies by state</a><a href="/ranking.html">Rankings</a><a href="/compare.html">Compare</a><a href="/check.html">Check a job offer</a><a href="/tools.html">Driver tools</a><a href="/saved.html">Saved companies</a><a href="/learn.html">Learn</a><a href="/about.html">How it works</a><a href="/about.html#sources">Data sources</a><a href="/about.html#privacy">Privacy</a><button class="linkish" type="button" id="cookie-settings">Cookie settings</button></nav>
+<nav aria-label="Footer"><a href="/">Home</a><a href="/search/">Search</a><a href="${STATES_HUB}">Trucking companies by state</a><a href="/rankings/">Rankings</a><a href="/compare/">Compare</a><a href="/check/">Check a job offer</a><a href="/tools/">Driver tools</a><a href="/saved/">Saved companies</a><a href="/learn/">Learn</a><a href="/about/">How it works</a><a href="/about/#sources">Data sources</a><a href="/about/#privacy">Privacy</a><button class="linkish" type="button" id="cookie-settings">Cookie settings</button></nav>
 <p>Built from public FMCSA data on data.transportation.gov. Not affiliated with the U.S. Department of Transportation. Always confirm a company's live record on <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a>.</p>
 <p id="built-at">Data built ${esc(longDate(BUILT))}, covering inspections and crashes from ${esc(longDate(meta.window.start))} to ${esc(longDate(meta.window.end))}.</p>
 </div></footer>
@@ -184,32 +232,213 @@ ${body}
   return noDash(html);
 }
 
-const article = (headline, description, p) => ({
+// ---------------------------------------------------------------- structured data
+// Honest dates: datePublished is the day a page first went live (scripts/published.json, kept stable);
+// dateModified is the data build date (the day the figures on the page last changed), never "today".
+const PUB_FILE = path.join(ROOT, 'scripts', 'published.json');
+const published = new Map();
+if (fs.existsSync(PUB_FILE)) for (const [d, list] of Object.entries(read(PUB_FILE))) for (const p of list) published.set(p, d);
+const newlyPublished = [];
+const firstPublished = (p) => { if (published.has(p)) return published.get(p); newlyPublished.push(p); return BUILT; };
+const isoDay = (d) => { const s = String(d).replace(/-/g, ''); return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`; };
+const ORG = {
+  '@type': 'Organization', name: 'DOTDecoded', url: `${ORIGIN}/`,
+  logo: { '@type': 'ImageObject', url: `${ORIGIN}/assets/logo.png`, width: 512, height: 512 },
+};
+const article = (headline, description, p, modified = BUILT, publishedOn = null) => ({
   '@context': 'https://schema.org', '@type': 'Article', headline, description,
-  datePublished: BUILT, dateModified: BUILT, mainEntityOfPage: `${ORIGIN}${p}`,
-  author: { '@type': 'Organization', name: 'DOTDecoded', url: `${ORIGIN}/` },
-  publisher: { '@type': 'Organization', name: 'DOTDecoded', url: `${ORIGIN}/` },
+  datePublished: publishedOn || firstPublished(p), dateModified: modified, mainEntityOfPage: `${ORIGIN}${p}`,
+  author: ORG, publisher: ORG,
 });
-const itemList = (name, rows) => ({
+const itemList = (name, rows, url = (r) => `${ORIGIN}${carrierUrl(r[R.dot])}`, label = (r) => nice(r[R.name])) => ({
   '@context': 'https://schema.org', '@type': 'ItemList', name, numberOfItems: Math.min(rows.length, 10),
-  itemListElement: rows.slice(0, 10).map((r, i) => ({ '@type': 'ListItem', position: i + 1, name: nice(r[R.name]) })),
+  itemListElement: rows.slice(0, 10).map((r, i) => ({ '@type': 'ListItem', position: i + 1, name: label(r), url: url(r) })),
 });
-const asOf = `<p class="src">Data as of ${esc(longDate(BUILT))}. Inspections and crashes from ${esc(longDate(meta.window.start))} to ${esc(longDate(meta.window.end))}. Source: FMCSA public data on data.transportation.gov. <a href="/about.html">How it works</a>.</p>`;
-const sources = `<p class="src">Sources: ${Object.values(meta.sources).filter((s) => ['census', 'inspections', 'crashes', 'oosOrders'].some((k) => meta.sources[k] === s)).map((s) => `<a href="${esc(s.url)}">${esc(s.name)}</a>`).join(', ')}. Crash counts include every reportable crash and do not show who was at fault. Trucks, drivers and miles are self-reported by each carrier on its MCS-150. Always confirm a company's live record on <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a> before you sign on.</p>`;
+const SRC_KEYS = ['census', 'inspections', 'crashes', 'oosOrders'];
+const dataset = (name, description, place, p) => ({
+  '@context': 'https://schema.org', '@type': 'Dataset', name, description, url: `${ORIGIN}${p}`,
+  temporalCoverage: `${isoDay(meta.window.start)}/${isoDay(meta.window.end)}`,
+  spatialCoverage: { '@type': 'Place', name: place },
+  creator: { '@type': 'Organization', name: 'Federal Motor Carrier Safety Administration (FMCSA)', url: 'https://www.fmcsa.dot.gov/' },
+  publisher: ORG, isBasedOn: SRC_KEYS.map((k) => meta.sources[k]?.url).filter(Boolean),
+  dateModified: BUILT, isAccessibleForFree: true,
+});
+const asOf = `<p class="src">Data as of ${esc(longDate(BUILT))}. Inspections and crashes from ${esc(longDate(meta.window.start))} to ${esc(longDate(meta.window.end))}. Source: FMCSA public data on data.transportation.gov. <a href="/about/">How it works</a>.</p>`;
+const sources = `<p class="src">Sources: ${SRC_KEYS.map((k) => meta.sources[k]).filter(Boolean).map((s) => `<a href="${esc(s.url)}">${esc(s.name)}</a>`).join(', ')}. Crash counts include every reportable crash and do not show who was at fault. Trucks, drivers and miles are self-reported by each carrier on its MCS-150. Always confirm a company's live record on <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a> before you rely on it.</p>`;
 const card = (h, inner, id) => `<section class="card"${id ? ` id="${id}"` : ''}><h2>${h}</h2>${inner}</section>`;
+const section = (h, inner, id) => `<section class="sec"${id ? ` id="${id}"` : ''}><h2>${h}</h2>${inner}</section>`;
+const prose = (ps) => `<div class="prose">${ps.filter(Boolean).map((x) => `<p>${x}</p>`).join('\n')}</div>`;
+
+// ---------------------------------------------------------------- advice ("What this means for you")
+// Short, practical, honest notes for two readers: drivers choosing a company, and shippers or brokers
+// choosing a carrier. Each sentence is picked by the page's own numbers (template branches, not one
+// boilerplate block), states only what the data or FMCSA rules say, and links to the learn and tool pages.
+const LINK = {
+  oos: '<a href="/learn/out-of-service/">what out-of-service means</a>',
+  rating: '<a href="/learn/safety-rating/">how safety ratings work</a>',
+  authority: '<a href="/learn/operating-authority/">operating authority</a>',
+  check: '<a href="/learn/check-a-company/">how to check a company</a>',
+  offer: '<a href="/check/">job offer checker</a>',
+  compare: '<a href="/compare/">compare two companies</a>',
+  hos: '<a href="/tools/hos/">hours-of-service planner</a>',
+  rate: '<a href="/tools/rate/">rate per mile calculator</a>',
+  levels: '<a href="/learn/inspection-levels/">inspection levels</a>',
+};
+const adviceSeen = new Map(); // paragraph -> count, for the build report
+// general: for anyone reading (families, researchers, the curious); then drivers and shippers as sub-cases.
+function advice(general, driver, shipper) {
+  const g = general.filter(Boolean).join(' '), d = driver.filter(Boolean).join(' '), s = shipper.filter(Boolean).join(' ');
+  for (const x of [g, d, s]) adviceSeen.set(x, (adviceSeen.get(x) || 0) + 1);
+  return section('What does this mean for you?', `<p>${g}</p><div class="advice"><div><h3>If you drive</h3><p>${d}</p></div><div><h3>If you ship or broker freight</h3><p>${s}</p></div></div>`, 'advice');
+}
+// Where a rate sits against a yardstick, in rate points.
+const band = (r, ref) => (r == null || ref == null ? 'none' : r - ref >= 0.05 ? 'much-higher' : r - ref >= 0.01 ? 'higher' : r - ref <= -0.05 ? 'much-lower' : r - ref <= -0.01 ? 'lower' : 'same');
+
+/** Advice for a place (state, city, or the whole US). x: { where, sum, nat, ref, refName, nSafe, safeHref, bigHref, ratings, sizes, city } */
+function placeAdvice(x) {
+  const vr = rate(x.sum.vo, x.sum.vi), dr = rate(x.sum.do, x.sum.di);
+  const nv = NAT.vehicleOosRate, nd = NAT.driverOosRate;
+  const b = band(vr, nv), bd = band(dr, nd);
+  const W = esc(x.where);
+  const drv = [], shp = [];
+  if (x.national) return advice([
+    `Nationally, ${pct(nv)} of vehicle inspections and ${pct(nd)} of driver inspections end with the truck or driver taken off the road. Every state, city and list on this site is measured against those two yardsticks.`,
+    'They are averages from public records. To judge one company, look it up by name or USDOT number in the search above.',
+  ], [
+    `A company well under ${pct(nv)} on its vehicle inspections, with plenty of them behind the rate, does better than most. The <a href="${x.safeHref}">safest fleets in the US</a> are a short list to start from.`,
+    `Before you accept an offer, run the USDOT number through our ${LINK.offer} and read ${LINK.check}.`,
+  ], [
+    `Book on a carrier's own record: its out-of-service rates against ${pct(nv)} and ${pct(nd)}, with at least 5 inspections behind each rate (see ${LINK.oos}).`,
+    `US carriers were in ${int(x.sum.crashes)} reportable crashes in 24 months; crash reports do not show who was at fault.`,
+    `Confirm active ${LINK.authority} and insurance on the carrier's live FMCSA record before you book.`,
+  ]);
+  const gen = [{
+    'much-higher': `${W} trucks fail roadside inspections well above the national rate. That is a fact about the group, not about any one company you meet on the road or do business with.`,
+    higher: `${W} trucks fail roadside inspections a little more often than the national average.`,
+    same: `${W} trucks fail roadside inspections about as often as trucks nationwide.`,
+    lower: `${W} trucks fail roadside inspections a little less often than the national average.`,
+    'much-lower': `${W} trucks fail roadside inspections well below the national rate, one of the better records in the country.`,
+    none: `There is too little inspection data to judge ${W} trucks as a group.`,
+  }[b], 'These figures are averages from public inspection and crash records. To judge one company, look it up by name or USDOT number in the search at the top of the page.'];
+  drv.push({
+    'much-higher': `Trucks from ${W} carriers fail roadside checks more often than most: ${pct(vr)} of vehicle inspections ended with the truck parked, against ${pct(nv)} nationally. In an interview, ask how often trucks get preventive maintenance, and look up the company's own vehicle rate before you sign.`,
+    higher: `${W} carriers sit a little above the national vehicle out-of-service rate (${pct(vr)} against ${pct(nv)}). The average hides big differences between fleets, so look up the company itself before you sign.`,
+    same: `${W} carriers are close to the national vehicle out-of-service rate (${pct(vr)} against ${pct(nv)}). That says little about any one company, so look up its own record before you sign.`,
+    lower: `${W} carriers do a little better than the nation at roadside checks (${pct(vr)} of vehicle inspections out of service, against ${pct(nv)}). The average still hides weak fleets, so look up the company itself.`,
+    'much-lower': `${W} carriers do well at roadside checks: ${pct(vr)} of vehicle inspections ended out of service, against ${pct(nv)} nationally. A good local average is no promise about one company, so still look up the one you are joining.`,
+    none: `There are too few inspections to say how ${W} carriers do as a group, so look up each company's own record before you sign.`,
+  }[b]);
+  if (x.ref && x.refName && vr != null) {
+    const rb = band(vr, x.ref);
+    if (rb === 'much-lower' || rb === 'lower') drv.push(`Carriers based here also do better than ${esc(x.refName)} as a whole (${pct(x.ref)}).`);
+    else if (rb === 'much-higher' || rb === 'higher') drv.push(`They also do worse than ${esc(x.refName)} as a whole (${pct(x.ref)}), so be pickier here.`);
+  }
+  if (bd === 'much-higher' || bd === 'higher') drv.push(`Drivers here are put out of service more often than nationally (${pct(dr)} against ${pct(nd)}). Those orders often come from hours-of-service, license or medical card problems, so ask how loads are planned; our ${LINK.hos} helps you check a schedule.`);
+  else if (bd === 'much-lower') drv.push(`Driver out-of-service orders are rare here (${pct(dr)} against ${pct(nd)} nationally), a sign of fewer hours and paperwork problems.`);
+  if (x.nSafe >= MIN_ROWS) drv.push(`A good short list to start from is the <a href="${x.safeHref}">${int(x.nSafe)} fleets that qualify for our safety ranking</a>.`);
+  else if (x.nSafe > 0) drv.push(`Only ${plural(x.nSafe, 'fleet')} here ${x.nSafe === 1 ? 'has' : 'have'} enough inspections for our safety ranking, so for most companies you will need to read the record yourself.`);
+  else if (x.nSafe === 0) drv.push('No fleet here has enough inspections for our safety ranking yet, so read each record yourself.');
+  if (x.sizes) {
+    const tot = x.sizes.reduce((a, s) => a + s.carriers, 0), one = x.sizes[0]?.carriers || 0;
+    if (tot && one / tot >= 0.5 && x.bigHref) drv.push(`${pct(one / tot, 0)} of ${W} carriers run one truck, so many names you find are owner-operators, not fleets that hire. The <a href="${x.bigHref}">biggest fleets</a> are a quicker place to look for a seat.`);
+  }
+  drv.push(`Before you accept an offer, run the USDOT number through our ${LINK.offer}.`);
+
+  if (b === 'much-higher' || b === 'higher') shp.push(`A truck parked at a roadside inspection means a late load. With ${W} above the national vehicle rate, ask a carrier for its own out-of-service rates and favor ones with many clean inspections.`);
+  else if (b === 'none') shp.push(`There is not enough inspection data to judge ${W} carriers as a group, so book on each carrier's own record.`);
+  else shp.push(`${W} carriers are ${b === 'same' ? 'about level with' : 'below'} the national vehicle out-of-service rate, which helps, but book on the carrier's own record, not the place.`);
+  shp.push(`A rate means more with more checks behind it: we only show one after 5 inspections (see ${LINK.oos}).`);
+  if (x.ratings) {
+    const S = x.ratings.S || 0, C = x.ratings.C || 0, U = x.ratings.U || 0, rated = S + C + U;
+    if (rated) {
+      shp.push(`Only ${plural(rated, 'carrier')} here ${rated === 1 ? 'has' : 'have'} an FMCSA safety rating, so "not rated" is normal and not a warning sign.`);
+      if (C) shp.push(`${int(C)} ${C === 1 ? 'has' : 'have'} a Conditional rating: an FMCSA review found gaps in safety controls, but the carrier can keep operating, so ask what was fixed and when (${LINK.rating}).`);
+      if (U) shp.push(`${int(U)} ${U === 1 ? 'has' : 'have'} an Unsatisfactory rating: the carrier must stop operating unless it fixes the problems, so check the rating date and the live record.`);
+    }
+  }
+  if (x.sum.crashes) shp.push(`${W} carriers were in ${plural(x.sum.crashes, 'reportable crash', 'reportable crashes')} in 24 months${x.sum.killed ? `, in which ${plural(x.sum.killed, 'person', 'people')} died` : ''}. Crash reports do not show who was at fault, so read crashes next to fleet size and inspections.`);
+  shp.push(`Before you book, confirm active ${LINK.authority} and insurance on file on the carrier's live FMCSA record.`);
+  return advice(gen, drv, shp);
+}
+
+/** Advice for a list post, driven by the list's kind and its rows. */
+function listAdvice(it, place) {
+  const { kind, rows, slug } = it;
+  const W = esc(place.noun);
+  const pv = rate(place.sum.vo, place.sum.vi);
+  const drv = [], shp = [];
+  const above = pv != null ? rows.filter((r) => { const v = rate(r[R.vo], r[R.vi]); return v != null && v > pv; }).length : 0;
+  const cond = rows.filter((r) => r[R.rating] === 'C').length;
+  const rated = rows.filter((r) => r[R.rating]).length;
+  const checks = rows.map((r) => r[R.vi] + r[R.di]).sort((a, b) => a - b);
+  const gen = [kind === 'safest' ? `This list ranks ${W} fleets by how rarely their trucks and drivers were taken off the road at roadside inspections, among fleets with enough inspections to judge.`
+    : kind === 'improved' ? `This list shows ${W} fleets whose roadside inspection results got better from one year to the next.`
+      : kind === 'miles' ? `This list shows the ${W} fleets that report the most miles per truck a year.`
+        : `This list ranks ${W} fleets by size, the trucks each one reports to FMCSA. Size says nothing about safety on its own.`,
+  cond ? `${plural(cond, 'of them carries', 'of them carry')} a Conditional safety rating, so read the full record before relying on any name here.` : 'Every figure comes from public FMCSA records; a place on the list is a fact, not an endorsement.'];
+  if (kind === 'safest') {
+    drv.push(`These fleets had the fewest out-of-service orders for the checks they faced. Checks behind each rate run from ${int(checks[0])} to ${int(checks[checks.length - 1])}: a rate backed by more checks is the firmer result.`);
+    drv.push('A clean inspection record says nothing about pay, home time or equipment, so ask about those too.');
+  } else if (kind === 'size' || kind === 'cargo') {
+    drv.push(`Big fleets hire the most drivers, but size is not safety.${pv != null ? ` ${above ? `${plural(above, 'fleet')} on this list ${above === 1 ? 'has' : 'have'} a vehicle out-of-service rate above the ${W} figure of ${pct(pv)}.` : `None of these fleets is above the ${W} vehicle out-of-service rate of ${pct(pv)}.`}` : ''} Compare the rates before you pick one.`);
+  } else if (kind === 'improved') {
+    const ix = Object.fromEntries(it.cols.map((c, i) => [c, i]));
+    const still = rows.filter((r) => r[ix.recentChecks] && pv != null && r[ix.recentOos] / r[ix.recentChecks] > pv).length;
+    drv.push(`These fleets cut their out-of-service rate from one year to the next. ${still ? `${plural(still, 'of them is', 'of them are')} still above the ${W} rate, so improved does not always mean good yet.` : 'All of them are now at or below the place rate.'} Ask what changed: new trucks, a new shop, new managers.`);
+  } else if (kind === 'miles') {
+    drv.push(`High miles per truck mean trucks that run most days. If you are paid by the mile, more miles can mean more pay but longer weeks; our ${LINK.rate} turns an offer into a real rate.`);
+  } else {
+    drv.push(`Use the list as a starting point, then read each company's own record.`);
+  }
+  if (slug.includes('hazmat') || slug === 'cargo-hazmat') drv.push('Hauling hazmat needs the H endorsement on your CDL.');
+  if (slug.includes('bus') || slug === 'cargo-passengers') drv.push('Driving a bus needs the P endorsement on your CDL.');
+  if (slug.startsWith('intrastate')) drv.push(`These carriers told FMCSA they stay in ${W}. If you want to stay close to home, they are a place to look; ask about home time.`);
+  drv.push(`Before you accept an offer, run the USDOT number through our ${LINK.offer}.`);
+
+  if (slug.includes('bus') || slug === 'cargo-passengers') shp.push('Booking a bus or charter? Check the company\'s own record and that its passenger authority is active before you pay.');
+  else if (slug.startsWith('intrastate')) shp.push(`These carriers told FMCSA they do not cross state lines. If your load leaves ${W}, you need a carrier with interstate ${LINK.authority}.`);
+  else if (kind === 'cargo' || slug.includes('hazmat')) shp.push('Check that the carrier lists your kind of freight on its record and that its insurance covers it.');
+  else shp.push(kind === 'safest' ? 'A low out-of-service rate points to fewer roadside delays, but it is a fact about past inspections, not a promise.' : 'Book on a carrier\'s record, not its place on a list.');
+  if (cond) shp.push(`${plural(cond, 'carrier')} on this list ${cond === 1 ? 'has' : 'have'} a Conditional rating: FMCSA found gaps in a review, and the carrier can still operate (${LINK.rating}).`);
+  else if (!rated) shp.push('None of these carriers has an FMCSA safety rating, which is normal: FMCSA only rates the carriers it reviews.');
+  shp.push(`Crash counts do not show fault. Confirm active authority and insurance on the live FMCSA record, or ${LINK.compare} side by side.`);
+  return advice(gen, drv, shp);
+}
+
+/** Advice for a new-companies post: vetting a brand-new carrier. */
+function newAdvice(where, week, inter, intra, solo, inspected) {
+  const W = esc(where), n = week.length;
+  const gen = [`New registrations show where trucking is growing in ${W}: ${plural(n, 'company', 'companies')} this week.`, 'A new company has no inspection or crash history yet, so judge it by how it answers questions, not by its numbers.'];
+  const drv = [`A brand-new company has no record yet${inspected ? ` (${plural(inspected, 'of these has', 'of these have')} a roadside inspection so far)` : ''}, so the numbers here cannot tell you how it runs.`];
+  if (solo / n >= 0.5) drv.push(`Most of this week's registrations (${int(solo)} of ${int(n)}) report one truck or none, so most are owner-operators setting up, not fleets hiring.`);
+  else drv.push(`${int(n - solo)} of this week's ${int(n)} registrations report two or more trucks.`);
+  drv.push('If one offers you a job, ask how long it has run under this number, who maintains the trucks, and how and when you get paid, and get the offer in writing. Honest employers do not ask you to pay to get a job.');
+  drv.push(`Run the USDOT number through our ${LINK.offer}.`);
+  const shp = ['A new USDOT number is a registration, not proof the company is running trucks. FMCSA gives a new carrier a safety audit within its first 12 months (120 days for passenger carriers), so there is no audit and no rating yet.'];
+  if (intra && inter) shp.push(`${int(inter)} of this week's carriers registered as interstate; the other ${int(intra)} told FMCSA they stay in ${W} and are not set up for loads that cross state lines.`);
+  else if (!inter) shp.push(`None of this week's carriers registered as interstate, so none is set up for loads that leave ${W}.`);
+  shp.push(`Before you book a new carrier, confirm its ${LINK.authority} is active (new authority only turns on once insurance is filed), check that the phone and email you were given match its FMCSA record, and start with small loads.`);
+  return advice(gen, drv, shp);
+}
 
 // ---------------------------------------------------------------- output
 const out = [];      // [path, lastmod]
 let bytes = 0;
-const counts = { state: 0, ranking: 0, newWeek: 0, national: 0, city: 0, cityList: 0, hub: 0 };
+const counts = { state: 0, ranking: 0, newWeek: 0, national: 0, city: 0, cityList: 0, hub: 0, home: 0 };
 function emit(p, html, kind, lastmod = BUILT) {
   const file = path.join(SITE, p.endsWith('/') ? `${p}index.html` : p);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, html);
   bytes += Buffer.byteLength(html);
-  if (kind) { counts[kind]++; out.push([p, lastmod]); }
+  if (kind) { counts[kind]++; out.push([p, lastmod, kind]); }
 }
-for (const d of ['state', 'city', 'us', 'states']) fs.rmSync(path.join(SITE, d), { recursive: true, force: true });
+// Clear the last build's pages. /state/index.html and /city/index.html are the fixed interactive views
+// (copied in by build-fixed.mjs, tracked in the repo), so only the folders under them go.
+for (const d of ['us', 'states']) fs.rmSync(path.join(SITE, d), { recursive: true, force: true });
+for (const d of ['state', 'city']) {
+  const dir = path.join(SITE, d);
+  if (fs.existsSync(dir)) for (const e of fs.readdirSync(dir, { withFileTypes: true })) if (e.isDirectory()) fs.rmSync(path.join(dir, e.name), { recursive: true, force: true });
+}
 
 // ---------------------------------------------------------------- titles for lists
 const CARGO_NOUN = { 'general-freight': 'general freight', reefer: 'reefer', flatbed: 'flatbed', hazmat: 'hazmat', tanker: 'tanker', dump: 'dump truck and construction', 'dry-bulk': 'dry bulk', log: 'log and lumber', 'car-haulers': 'car hauling and tow-away', movers: 'moving', intermodal: 'intermodal container', livestock: 'livestock', grain: 'grain, feed and hay', produce: 'fresh produce', beverages: 'beverage', oilfield: 'oilfield equipment', garbage: 'garbage and refuse', passengers: 'bus and passenger' };
@@ -235,6 +464,7 @@ function listTitle(r, st) {
   }
   return noDash(r.title.replace(new RegExp(` in ${st}$`), ` in ${where}`));
 }
+const lowerFirst = (s) => s[0].toLowerCase() + s.slice(1);
 
 // ---------------------------------------------------------------- load everything
 const states = meta.states.map((s) => s.st);
@@ -262,15 +492,27 @@ const statePages = {};  // st -> { cities: [city objects with pages] }
 // ---------------------------------------------------------------- shared place figures
 const combined = (x) => (x.vi + x.di >= 5 ? (x.vo + x.do) / (x.vi + x.di) : null);
 const rowSum = (rows) => rows.reduce((a, r) => ({ vi: a.vi + r[R.vi], vo: a.vo + r[R.vo], di: a.di + r[R.di], do: a.do + r[R.do] }), { vi: 0, vo: 0, di: 0, do: 0 });
-const crashLine = (who, sum) => (sum.crashes
-  ? `${who} were in ${plural(sum.crashes, 'reportable crash', 'reportable crashes')} over the same 24 months${sum.killed || sum.injured ? `, in which ${list3([sum.killed ? `${plural(sum.killed, 'person', 'people')} died` : '', sum.injured ? `${plural(sum.injured, 'person was', 'people were')} hurt` : ''].filter(Boolean))}` : ''}. Crash reports do not show who was at fault.`
-  : `${who} had no reportable crashes over the same 24 months.`);
-const tiles = (sum) => { const vr = rate(sum.vo, sum.vi), dr = rate(sum.do, sum.di); return `<div class="tiles"><div class="tile"><div class="label">Active carriers</div><div class="value">${int(sum.carriers)}</div></div><div class="tile"><div class="label">Inspections</div><div class="value">${int(sum.insp)}</div><div class="note">24 months</div></div>${vr != null ? `<div class="tile"><div class="label">Vehicle OOS</div><div class="value">${pct(vr)}</div><div class="note">national ${pct(NAT.vehicleOosRate)}</div></div>` : ''}${dr != null ? `<div class="tile"><div class="label">Driver OOS</div><div class="value">${pct(dr)}</div><div class="note">national ${pct(NAT.driverOosRate)}</div></div>` : ''}<div class="tile"><div class="label">Crashes</div><div class="value">${int(sum.crashes)}</div><div class="note">not a measure of fault</div></div></div>`; };
-// Place comparison table: one row per place, the current one in bold.
-function placeTable(caption, head, places, current) {
-  const td = (x) => { const vr = rate(x.sum.vo, x.sum.vi), dr = rate(x.sum.do, x.sum.di); return `<td>${int(x.sum.carriers)}</td><td>${int(x.sum.insp)}</td><td>${vr != null ? pct(vr) : 'Too few'}</td><td>${dr != null ? pct(dr) : 'Too few'}</td><td>${int(x.sum.crashes)}</td>`; };
-  return `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(caption)}</caption><thead><tr><th class="l">${head}</th><th>Carriers</th><th>Inspections</th><th>Vehicle OOS</th><th>Driver OOS</th><th>Crashes</th></tr></thead><tbody>\n${places.map((x) => `<tr><td class="name">${x.key === current ? `<b>${esc(x.name)}</b>` : x.href ? `<a href="${x.href}">${esc(x.name)}</a>` : esc(x.name)}</td>${td(x)}</tr>`).join('\n')}\n<tr><td class="name">United States</td><td>${int(meta.states.reduce((a, s) => a + s.carriers, 0))}</td><td>${int(NAT.totalInsp)}</td><td>${pct(NAT.vehicleOosRate)}</td><td>${pct(NAT.driverOosRate)}</td><td></td></tr>\n</tbody></table></div></div>`;
+// Four stat boxes: two rows of two on phones, one row on wide screens. Inspections sit under carriers.
+const tiles = (sum, { national = false } = {}) => {
+  const vr = rate(sum.vo, sum.vi), dr = rate(sum.do, sum.di);
+  const t = [
+    ['Active carriers', int(sum.carriers), `${int(sum.insp)} inspections in 24 months`],
+    vr != null && ['Vehicle OOS', pct(vr), national ? `of ${int(sum.vi)} vehicle inspections` : `${delta(vr, NAT.vehicleOosRate, { pts: true })} vs national ${pct(NAT.vehicleOosRate)}`],
+    dr != null && ['Driver OOS', pct(dr), national ? `of ${int(sum.di)} driver inspections` : `${delta(dr, NAT.driverOosRate, { pts: true })} vs national ${pct(NAT.driverOosRate)}`],
+    ['Crashes', int(sum.crashes), 'not a measure of fault'],
+  ].filter(Boolean);
+  return `<div class="tiles">${t.map(([l, v, n]) => `<div class="tile"><div class="label">${l}</div><div class="value">${v}</div><div class="note">${n}</div></div>`).join('')}</div>`;
+};
+// Place comparison table: one row per place, the current one in bold. Inspections and crashes hide on phones.
+function placeTable(caption, head, places, current, natRow = true) {
+  const td = (x) => { const vr = rate(x.sum.vo, x.sum.vi), dr = rate(x.sum.do, x.sum.di); return `<td>${int(x.sum.carriers)}</td><td class="x">${int(x.sum.insp)}</td><td>${vr != null ? `${pct(vr)} ${delta(vr, NAT.vehicleOosRate, { arrow: true })}` : 'Too few'}</td><td>${dr != null ? `${pct(dr)} ${delta(dr, NAT.driverOosRate, { arrow: true })}` : 'Too few'}</td><td class="x">${int(x.sum.crashes)}</td>`; };
+  return `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(caption)}</caption><thead><tr><th class="l">${head}</th><th>Carriers</th><th class="x">Inspections</th><th>Vehicle OOS</th><th>Driver OOS</th><th class="x">Crashes</th></tr></thead><tbody>\n${places.map((x) => `<tr><td class="name">${x.key === current ? `<b>${esc(x.name)}</b>` : x.href ? `<a href="${x.href}">${esc(x.name)}</a>` : esc(x.name)}</td>${td(x)}</tr>`).join('\n')}${natRow ? `\n<tr><td class="name">United States</td><td>${int(US_CARRIERS)}</td><td class="x">${int(NAT.totalInsp)}</td><td>${pct(NAT.vehicleOosRate)}</td><td>${pct(NAT.driverOosRate)}</td><td class="x">${int(US_CRASHES)}</td></tr>` : ''}\n</tbody></table></div></div>`;
 }
+const US_CARRIERS = meta.states.reduce((a, s) => a + s.carriers, 0);
+const US_CRASHES = states.reduce((a, st) => a + (heads[st]?.summary?.crashes || 0), 0);
+const US_KILLED = states.reduce((a, st) => a + (heads[st]?.summary?.killed || 0), 0);
+const OOS_NOTE = '<p class="muted">OOS (out of service) is the share of inspections that ended with the truck or driver taken off the road until a problem was fixed.</p>';
+const OOS_NOTE_ARROWS = OOS_NOTE.replace('</p>', ' ▲ is above the national rate (worse), ▼ below it (better).</p>');
 
 // ---------------------------------------------------------------- list selection (thresholds + near-duplicates)
 /** Candidate lists -> the ones worth a page. items: [{ slug, rows, ... }]. Returns kept items; counts cuts. */
@@ -298,38 +540,42 @@ function listPost(it, place, siblings) {
   const t = it.title;
   const p = place.path(it.slug);
   const listed = rowSum(rows);
-  const where = place.name;
-  const ps = [];
-  if (kind === 'size' && it.count >= place.sum.carriers) ps.push(`${esc(place.noun)} has ${int(place.sum.carriers)} active carriers. The ${rows.length} biggest by reported trucks are below.`);
-  else ps.push(`${int(it.count)} ${esc(place.noun)} ${it.count === 1 ? 'carrier qualifies' : 'carriers qualify'} for this list${kind === 'size' || kind === 'miles' ? `, out of ${int(place.sum.carriers)} active carriers` : `, out of ${int(place.sum.inspected)} that were inspected between ${WIN_FROM} and ${WIN_TO}`}. ${rows.length < it.count ? `The top ${rows.length} are below.` : 'All of them are below.'}`);
+  const where = place.name, noun = esc(place.noun);
   const lc = combined(listed), pc = combined(place.sum), nc = (NAT.vehicleOos + NAT.driverOos) / (NAT.vehicleInsp + NAT.driverInsp);
+  const top = rows.slice(0, 3).map((r) => esc(nice(r[R.name])));
+  const answer = `The top ${top.length === 1 ? 'one is' : `${top.length} are`} ${list3(top)}${lc != null && kind !== 'improved' ? `. Together the ${rows.length} fleets listed had ${pct(lc)} of their checks end out of service, against ${pct(pc ?? nc)} for ${pc != null ? `all ${noun} carriers` : 'the nation'}` : ''}.`;
+  const ps = [];
+  ps.push(`${int(it.count)} ${noun} ${it.count === 1 ? 'carrier qualifies' : 'carriers qualify'} for this list${kind === 'size' || kind === 'miles' || kind === 'cargo' ? `, out of ${int(place.sum.carriers)} active carriers` : `, out of ${int(place.sum.inspected)} inspected in 24 months`}. ${rows.length < it.count ? `The top ${rows.length} are below.` : 'All of them are below.'}`);
   if (kind === 'improved') {
     const ix = Object.fromEntries(it.cols.map((c, i) => [c, i]));
     const pb = rows.reduce((a, r) => [a[0] + r[ix.priorOos], a[1] + r[ix.priorChecks], a[2] + r[ix.recentOos], a[3] + r[ix.recentChecks]], [0, 0, 0, 0]);
-    ps.push(`Taken together, the ${rows.length} fleets listed went from ${pct(pb[0] / pb[1])} of checks ending out of service to ${pct(pb[2] / pb[3])}, over ${int(pb[1] + pb[3])} driver and vehicle checks.${pc != null ? ` The combined figure for all ${esc(place.noun)} carriers is ${pct(pc)}, and ${pct(nc)} nationally.` : ''}`);
+    ps.push(`Taken together, they went from ${pct(pb[0] / pb[1])} of checks ending out of service to ${pct(pb[2] / pb[3])}.${pc != null ? ` All ${noun} carriers: ${pct(pc)}. Nationally: ${pct(nc)}.` : ''}`);
   } else if (lc != null) {
-    ps.push(`Together the ${rows.length} fleets listed had ${int(listed.vi + listed.di)} driver and vehicle checks, and ${pct(lc)} of them ended out of service. ${pc != null ? `For all ${esc(place.noun)} carriers the combined figure is ${pct(pc)}, and nationally ${pct(nc)}.` : `Nationally the combined figure is ${pct(nc)}.`}${(kind === 'size' || kind === 'miles') && place.sum.vi ? ` These fleets account for ${pct(listed.vi / place.sum.vi)} of the vehicle inspections of ${esc(place.noun)} carriers.` : ''}`);
+    ps.push(`Their combined out-of-service rate is ${pct(lc)}, against ${pc != null ? `${pct(pc)} for all ${noun} carriers and ` : ''}${pct(nc)} nationally.${(kind === 'size' || kind === 'miles') && place.sum.vi ? ` They account for ${pct(listed.vi / place.sum.vi)} of ${noun}'s vehicle inspections.` : ''}`);
   }
   if (kind === 'miles') {
     const ix = Object.fromEntries(it.cols.map((c, i) => [c, i]));
     const m = rows.map((r) => r[ix.milesPerTruck]).sort((a, b) => a - b);
-    ps.push(`The fleets listed report between ${int(m[0])} and ${int(m[m.length - 1])} miles per truck a year.`);
+    ps.push(`They report between ${int(m[0])} and ${int(m[m.length - 1])} miles per truck a year.`);
   }
-  ps.push(kind === 'safest' || kind === 'improved'
-    ? 'A low out-of-service rate is a fact from roadside inspections, not a promise about any company. Read a company\'s full record before you sign on.'
-    : 'Trucks, drivers and miles are what each carrier reports on its MCS-150 form. Sizes that cannot be real (more than 20 trucks per driver, or 1,000+ trucks never inspected) are left out.');
+  const how = `${esc(noDash(it.description || ''))} ${kind === 'safest' || kind === 'improved' ? 'A low out-of-service rate is a fact from roadside inspections, not a promise about any company.' : 'Trucks, drivers and miles are what each carrier reports on its MCS-150. Sizes that cannot be real (more than 20 trucks per driver, or 1,000+ trucks never inspected) are left out.'} <a href="/about/">The full method</a>.`;
   const desc = noDash(`${t} (${YEAR}): ${it.count === rows.length ? `all ${rows.length}` : `the top ${rows.length} of ${int(it.count)}`} qualifying carriers${lc != null ? `, ${pct(lc)} of their inspections out of service vs ${pc != null ? `${pct(pc)} for all of ${where}` : `${pct(nc)} nationally`}` : ''}. FMCSA data, ${WIN_FROM} to ${WIN_TO}.`);
   const others = siblings.filter((x) => x.slug !== it.slug).map((x) => `<li><a href="${place.path(x.slug)}">${esc(x.title)}</a></li>`).join('');
-  const body = `${asOf}
-<div class="prose">
-<p class="lede">${esc(noDash(it.description || ''))}</p>
-${ps.map((x) => `<p>${x}</p>`).join('\n')}
-</div>
-${card(rows.length < it.count ? `Top ${rows.length}` : `All ${rows.length}`, table(rows, columns(kind, it.cols, { city: place.showCity }), t) + (place.live ? `<p class="tbl-foot"><a href="${place.live(it.slug)}">Sort and filter the full list</a></p>` : ''))}
+  const body = `${prose(ps)}
+${section(`Which are the ${esc(lowerFirst(t))}?`, table(rows, columns(kind, it.cols, { city: place.showCity }), t) + OOS_NOTE.replace('muted', 'muted tbl-foot') + (place.live ? `<p class="tbl-foot"><a href="${place.live(it.slug)}">Sort and filter the full list</a></p>` : ''), 'list')}
+${section('How were they picked?', `<p>${how}</p>`)}
+${listAdvice(it, place)}
 ${place.hubPath ? `<p><a href="${place.hubPath}">${esc(place.hubName)}</a>${it.twin ? ` · <a href="${it.twin}">The same list for the whole US</a>` : ''}</p>` : ''}
-${others ? card(`More lists for ${esc(where)}`, `<ul class="linklist lists-one-col">${others}</ul>`) : ''}
-${sources}`;
-  return page({ path: p, title: `${t} (${YEAR}) | DOTDecoded`, description: desc, h1: `${t} (${YEAR})`, crumbs: [...place.crumbs, [t]], body, nav: 'ranking',
+${others ? section(`More lists for ${esc(where)}`, `<ul class="linklist lists-one-col">${others}</ul>`) : ''}`;
+  const r1 = rows[0];
+  const faq = [
+    [`How many ${lowerFirst(t.replace(/^(Safest|Biggest|Most improved)( \w+)? trucking companies/, (m) => m))} are there?`.replace(/^How many (safest|biggest|most improved)/, 'How many carriers make the list of $1'),
+      `${int(it.count)} ${noun} carriers qualify for this list as of ${esc(longDate(BUILT))}. This page shows ${rows.length < it.count ? `the top ${rows.length}` : `all ${rows.length}`}.`],
+    [`Which company is first on the list?`, `${esc(nice(r1[R.name]))} (USDOT ${r1[R.dot]}) is first${kind === 'safest' ? `, with ${pct((r1[R.vo] + r1[R.do]) / (r1[R.vi] + r1[R.di]))} of ${int(r1[R.vi] + r1[R.di])} checks out of service` : kind === 'size' || kind === 'cargo' ? `, with ${int(r1[R.pu])} trucks reported` : ''}.`],
+    lc != null && kind !== 'improved' ? [`How do these fleets compare with all ${place.noun} carriers?`, `Together they had ${pct(lc)} of their checks end out of service, against ${pc != null ? `${pct(pc)} for all ${noun} carriers and ` : ''}${pct(nc)} nationally.`] : null,
+    ['Do crash counts show who was at fault?', 'No. Crash reports count every reportable crash and do not say who caused it.'],
+  ].filter(Boolean);
+  return page({ path: p, title: `${t} (${YEAR}) | DOTDecoded`, description: desc, h1: `${t} (${YEAR})`, answer, intro: asOf, crumbs: [...place.crumbs, [t]], body, nav: 'ranking', faq,
     jsonld: [article(`${t} (${YEAR})`, desc, p), itemList(t, rows)] });
 }
 
@@ -346,14 +592,18 @@ function stateLists(st, head) {
 
 // ---------------------------------------------------------------- new companies this week (state post)
 const NEW_MIN = MIN_ROWS; // at least this many registrations in the week, else no post that week
+const shortDate = (d) => { const s = String(d); return `${MONTHS[Number(s.slice(4, 6)) - 1].slice(0, 3)} ${Number(s.slice(6, 8))}`; };
+const weekCounts = {}; // st -> { week, month, p } for the home page
 function newPost(st, s, hubName) {
   const f = path.join(DATA, 'states', `${st}-new.json`);
   if (!fs.existsSync(f)) return null;
   const n = read(f);
   const ix = Object.fromEntries(n.cols.map((c, i) => [c, i]));
   const week = n.rows.filter((r) => r[ix.added] > n.from.week);
+  weekCounts[st] = { week: week.length, month: n.rows.length, asOf: n.asOf };
   if (week.length < NEW_MIN) { cut.newThin++; return null; }
   const where = placeName(st), p = `${statePagePath(st)}new-this-week/`;
+  weekCounts[st].p = p;
   const t = `New trucking companies in ${where} this week`;
   const inter = week.filter((r) => r[ix.operation] === 'A').length;
   const intra = week.filter((r) => r[ix.operation] === 'B' || r[ix.operation] === 'C').length;
@@ -365,23 +615,32 @@ function newPost(st, s, hubName) {
   for (const r of week) for (const k of r[ix.cargo]) byCargo[k] = (byCargo[k] || 0) + 1;
   const topCargo = Object.entries(byCargo).sort((a, b) => b[1] - a[1]).slice(0, 3);
   const solo = week.filter((r) => r[ix.powerUnits] != null && r[ix.powerUnits] <= 1).length;
-  const ps = [
-    `FMCSA added ${plural(week.length, 'new carrier')} based in ${esc(where)} to its company census in the 7 days to ${esc(longDate(n.asOf))}, and ${int(n.rows.length)} in the last 30 days. ${esc(where)} has ${int(s.summary.carriers)} active carriers in all.`,
-    `${int(inter)} of this week's registrations are interstate (they may haul across state lines) and ${int(intra)} say they will stay in ${esc(where)}. ${int(solo)} report one truck or none.`,
-  ];
-  if (topCities.length) ps.push(`The most new registrations came from ${list3(topCities.map(([c, k]) => `${esc(nice(c))} (${k})`))}.`);
-  if (topCargo.length) ps.push(`The cargo boxes ticked most often are ${list3(topCargo.map(([k, c]) => `${esc((cargoLabel[k] || k).toLowerCase())} (${c})`))}.`);
   const inspected = week.filter((r) => r[ix.inspections] > 0).length;
-  ps.push(`A new USDOT number is a registration, not proof the company is running trucks yet. ${inspected ? `${plural(inspected, 'of them has', 'of them have')} a roadside inspection on record so far.` : 'None of them has a roadside inspection on record yet.'} The census can lag a few days.`);
+  const W = esc(where);
+  const answer = `${plural(week.length, 'new carrier')} based in ${W} registered with FMCSA in the 7 days to ${esc(longDate(n.asOf))}, and ${int(n.rows.length)} in the last 30 days.`;
+  const ps = [
+    `${int(inter)} of them registered as interstate (they may haul across state lines) and ${int(intra)} said they will stay in ${W}. ${int(solo)} report one truck or none. ${W} has ${int(s.summary.carriers)} active carriers in all.`,
+    topCities.length || topCargo.length ? `${topCities.length ? `Most came from ${list3(topCities.map(([c, k]) => `${esc(nice(c))} (${k})`))}.` : ''}${topCargo.length ? ` The cargo they ticked most often: ${list3(topCargo.map(([k, c]) => `${esc((cargoLabel[k] || k).toLowerCase())} (${c})`))}.` : ''}` : '',
+  ];
   const rows = week.slice(0, 50);
-  const body = `${asOf}
-<div class="prose">${ps.map((x) => `<p>${x}</p>`).join('\n')}</div>
-${card(rows.length < week.length ? `Newest ${rows.length} of ${week.length}` : `All ${week.length}, newest first`, `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(t)}</caption><thead><tr><th class="l">Added</th><th class="l">Carrier</th><th>Trucks</th><th class="l">Operation</th></tr></thead><tbody>\n${rows.map((r) => `<tr><td class="l">${esc(longDate(r[ix.added]))}</td><td class="name"><a href="/carrier.html?dot=${r[ix.dot]}">${esc(nice(r[ix.name]))}</a><br><small>USDOT ${r[ix.dot]}, ${esc(nice(r[ix.city]))}</small></td><td>${r[ix.powerUnits] == null ? 'Unclear' : int(r[ix.powerUnits])}</td><td class="l">${r[ix.operation] === 'A' ? 'Interstate' : r[ix.operation] ? `Stays in ${esc(st)}` : 'Not given'}</td></tr>`).join('\n')}\n</tbody></table></div></div><p class="tbl-foot"><a href="/new.html?st=${st}&amp;span=month">The last 30 days</a></p>`)}
-<p><a href="${statePagePath(st)}">${esc(hubName)}</a></p>
-${sources}`;
+  const tbl = `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(t)}</caption><thead><tr><th class="l">Added</th><th class="l">Carrier</th><th>Trucks</th><th class="l x">Operation</th></tr></thead><tbody>\n${rows.map((r) => `<tr><td class="l nw">${esc(shortDate(r[ix.added]))}</td><td class="name"><a rel="nofollow" href="${carrierUrl(r[ix.dot])}">${esc(nice(r[ix.name]))}</a><br><small>USDOT ${r[ix.dot]}, ${esc(nice(r[ix.city]))}</small></td><td>${r[ix.powerUnits] == null ? 'Unclear' : int(r[ix.powerUnits])}</td><td class="l x">${r[ix.operation] === 'A' ? 'Interstate' : r[ix.operation] ? `Stays in ${esc(st)}` : 'Not given'}</td></tr>`).join('\n')}\n</tbody></table></div></div><p class="tbl-foot"><a href="/new/?st=${st}&amp;span=month">The last 30 days</a></p>`;
+  const body = `${prose(ps)}
+${section(`Which companies registered in ${W} this week?`, (rows.length < week.length ? `<p class="muted">The newest ${rows.length} of ${week.length}.</p>` : '') + tbl, 'list')}
+${newAdvice(where, week, inter, intra, solo, inspected)}
+<p><a href="${statePagePath(st)}">${esc(hubName)}</a></p>`;
+  const faq = [
+    [`How many new trucking companies registered in ${where} this week?`, `${int(week.length)} in the 7 days to ${esc(longDate(n.asOf))}, and ${int(n.rows.length)} in the last 30 days.`],
+    [`How many of them can haul across state lines?`, `${int(inter)} registered as interstate and ${int(intra)} said they will stay in ${W}.`],
+    ['Is a new USDOT number proof a company is running?', `No. It is a registration. ${inspected ? `${plural(inspected, 'of these has', 'of these have')} a roadside inspection on record so far.` : 'None of these has a roadside inspection on record yet.'} FMCSA's census can lag a few days.`],
+    topCities.length ? [`Where in ${where} are the new trucking companies?`, `Most came from ${list3(topCities.map(([c, k]) => `${esc(nice(c))} (${k})`))}.`] : null,
+  ].filter(Boolean);
   const desc = noDash(`${t}: ${week.length} carriers registered with FMCSA in the 7 days to ${longDate(n.asOf)}, ${inter} interstate and ${intra} intrastate${topCities.length ? `, most in ${nice(topCities[0][0])}` : ''}.`);
-  const html = page({ path: p, title: `${t} | DOTDecoded`, description: desc, h1: t, crumbs: [['Home', '/'], ['States', STATES_HUB], [where, statePagePath(st)], ['New this week']], body, nav: 'state', jsonld: [article(t, desc, p)] });
-  return { p, html, lastmod: `${n.latestAdded.slice(0, 4)}-${n.latestAdded.slice(4, 6)}-${n.latestAdded.slice(6, 8)}`, title: t };
+  const weekStart = isoDay(String(Number(n.from.week) + 1).padStart(8, '0'));
+  const lastmod = isoDay(n.latestAdded);
+  const html = page({ path: p, title: `${t} | DOTDecoded`, description: desc, h1: t, answer, intro: asOf, crumbs: [['Home', '/'], ['States', STATES_HUB], [where, statePagePath(st)], ['New this week']], body, nav: 'state', faq,
+    // A weekly post: published when the week opened, modified on the latest registration it lists.
+    jsonld: [article(t, desc, p, lastmod, weekStart <= lastmod ? weekStart : lastmod), itemList(t, rows, (r) => `${ORIGIN}${carrierUrl(r[ix.dot])}`, (r) => nice(r[ix.name]))] });
+  return { p, html, lastmod, title: t };
 }
 
 // ---------------------------------------------------------------- city hub + city lists
@@ -400,6 +659,7 @@ function cityLists(st, c) {
 
 function cityHub(st, c, ctx, lists) {
   const sum = c.summary, where = placeName(st), city = nice(c.name);
+  const W = esc(where), C = esc(city);
   const p = cityPagePath(st, c.slug);
   const t = `Trucking companies in ${city}, ${st}`;
   const vr = rate(sum.vo, sum.vi), dr = rate(sum.do, sum.di);
@@ -407,61 +667,65 @@ function cityHub(st, c, ctx, lists) {
   const peers = ctx.cities;                          // every city page in the state, biggest first
   const rated = peers.filter((x) => rate(x.summary.vo, x.summary.vi) != null).sort((a, b) => rate(a.summary.vo, a.summary.vi) - rate(b.summary.vo, b.summary.vi));
   const pos = rated.findIndex((x) => x.slug === c.slug) + 1;
+  const posWord = pos === 1 ? 'the lowest' : pos === rated.length ? 'the highest' : `the ${ordinal(pos)} lowest`;
+  const answer = `${C} has ${plural(sum.carriers, 'active trucking or bus company', 'active trucking and bus companies')}${vr != null ? `, and their trucks were put out of service in ${pct(vr)} of roadside inspections, ${cmp(vr, sv ?? NAT.vehicleOosRate)} ${sv != null ? `${W}'s ${pct(sv)}` : `the national ${pct(NAT.vehicleOosRate)}`}` : ''}.`;
   const ps = [];
-  ps.push(`${city} is home to ${plural(sum.carriers, 'active trucking or bus company', 'active trucking and bus companies')} registered with FMCSA, ${pct(sum.carriers / ctx.sum.carriers)} of all carriers based in ${esc(where)}. Between ${WIN_FROM} and ${WIN_TO}, inspectors checked ${int(sum.inspected)} of them at the roadside, ${plural(sum.insp, 'inspection')} in all.`);
-  if (vr != null) ps.push(`Vehicles from ${city} carriers were put out of service in ${pct(vr)} of ${int(sum.vi)} vehicle inspections, ${cmp(vr, NAT.vehicleOosRate)} the national ${pct(NAT.vehicleOosRate)}${sv != null ? ` and ${cmp(vr, sv)} the ${esc(where)} rate of ${pct(sv)}` : ''}.${dr != null ? ` Drivers were put out of service in ${pct(dr)} of ${int(sum.di)} driver inspections (${esc(where)}: ${pct(rate(ctx.sum.do, ctx.sum.di))}, national: ${pct(NAT.driverOosRate)}).` : ''}`);
-  if (pos && rated.length >= 3) ps.push(`Of the ${rated.length} ${esc(where)} cities with a page on this site, ${city} has the ${pos === 1 ? 'lowest' : pos === rated.length ? 'highest' : `${ordinal(pos)} lowest`} vehicle out-of-service rate. The lowest is ${pos === 1 ? city : `<a href="${cityPagePath(st, rated[0].slug)}">${esc(nice(rated[0].name))}</a>`} (${pct(rate(rated[0].summary.vo, rated[0].summary.vi))}) and the highest ${pos === rated.length ? city : `<a href="${cityPagePath(st, rated[rated.length - 1].slug)}">${esc(nice(rated[rated.length - 1].name))}</a>`} (${pct(rate(rated[rated.length - 1].summary.vo, rated[rated.length - 1].summary.vi))}).`);
-  ps.push(crashLine(`${city} carriers`, sum) + (sum.crashes && ctx.sum.crashes ? ` That is ${pct(sum.crashes / ctx.sum.crashes)} of the crashes of ${esc(where)} carriers, from ${pct(sum.carriers / ctx.sum.carriers)} of its carriers.` : ''));
+  ps.push(`That is ${pct(sum.carriers / ctx.sum.carriers)} of all carriers based in ${W}.${vr != null ? ` Nationally, ${pct(NAT.vehicleOosRate)} of vehicle inspections end out of service.` : ''}${dr != null ? ` ${C} drivers were put out of service in ${pct(dr)} of checks (${W}: ${pct(rate(ctx.sum.do, ctx.sum.di))}, national: ${pct(NAT.driverOosRate)}).` : ''}`);
+  if (pos && rated.length >= 3) ps.push(`Of the ${rated.length} ${W} cities with a page here, ${C} has ${posWord} truck out-of-service rate. ${pos === 1 ? '' : `The lowest is <a href="${cityPagePath(st, rated[0].slug)}">${esc(nice(rated[0].name))}</a> (${pct(rate(rated[0].summary.vo, rated[0].summary.vi))}).`}`);
   const cargo = (c.cargo || []).filter((k) => k.carriers).sort((a, b) => b.carriers - a.carriers);
-  if (cargo.length >= 3) ps.push(`The cargo ${city} carriers list most often is ${esc(cargo[0].label.replace(/ \(.*\)$/, '').toLowerCase())} (${int(cargo[0].carriers)}), then ${esc(cargo[1].label.replace(/ \(.*\)$/, '').toLowerCase())} (${int(cargo[1].carriers)}) and ${esc(cargo[2].label.replace(/ \(.*\)$/, '').toLowerCase())} (${int(cargo[2].carriers)}).`);
+  const cl = (k) => esc(k.label.replace(/ \(.*\)$/, '').toLowerCase());
   const nSafe = (c.safest || []).length;
-  ps.push(nSafe ? `${plural(nSafe, `${city} fleet meets`, `${city} fleets meet`)} the minimums for a safety ranking (${SAFE.minPowerUnits}+ trucks, ${SAFE.minDriverInsp}+ driver and ${SAFE.minVehicleInsp}+ vehicle inspections, no Unsatisfactory rating, no out-of-service order).` : `No ${city} fleet meets the minimums for a safety ranking yet (${SAFE.minPowerUnits}+ trucks and ${SAFE.minDriverInsp}+ driver and vehicle inspections).`);
+  if (cargo.length >= 3) ps.push(`Most ${C} carriers haul ${cl(cargo[0])}, then ${cl(cargo[1])} and ${cl(cargo[2])}. ${nSafe ? `${plural(nSafe, 'fleet meets', 'fleets meet')} the minimums for our safety ranking.` : 'No fleet here meets the minimums for our safety ranking yet.'}`);
   // Compare with the state's biggest cities (and this one, if it is not among them).
   const cmpCities = peers.slice(0, 10);
   if (!cmpCities.some((x) => x.slug === c.slug)) cmpCities.push(c);
   const placeRows = cmpCities.map((x) => ({ key: x.slug, name: nice(x.name), sum: x.summary, href: cityPagePath(st, x.slug) }));
   placeRows.push({ key: st, name: where, sum: ctx.sum, href: statePagePath(st) });
   const byName = Object.fromEntries(lists.map((l) => [l.slug, l]));
-  const preview = (l, kind) => card(esc(l.title), table(l.rows.slice(0, CITY_PREVIEW), columns(kind, l.cols, { city: false }), l.title)
-    + (l.slug === 'biggest' ? `<p class="tbl-foot"><a href="/city.html?st=${st}&amp;city=${c.slug}&amp;live=1">Sort, filter by cargo and see more ${esc(city)} carriers</a></p>` : `<p class="tbl-foot"><a href="${cityPagePath(st, c.slug)}${l.slug}/">See the ${l.rows.length < l.count ? `top ${l.rows.length}` : 'full list'}</a></p>`));
+  const preview = (l, kind, q) => section(q, table(l.rows.slice(0, CITY_PREVIEW), columns(kind, l.cols, { city: false }), l.title)
+    + (l.slug === 'biggest' ? `<p class="tbl-foot"><a href="/city/?st=${st}&amp;city=${c.slug}&amp;live=1">Sort, filter by cargo and see more ${C} carriers</a></p>` : `<p class="tbl-foot"><a href="${cityPagePath(st, c.slug)}${l.slug}/">See the ${l.rows.length < l.count ? `top ${l.rows.length}` : 'full list'}</a></p>`));
   const desc = noDash(`${t} (${YEAR}): ${int(sum.carriers)} carriers, ${int(sum.insp)} roadside inspections${vr != null ? `, ${pct(vr)} vehicle out-of-service rate vs ${sv != null ? `${pct(sv)} in ${where}` : `${pct(NAT.vehicleOosRate)} nationally`}` : ''}, ${int(sum.crashes)} crashes. FMCSA data.`);
   const near = peers.filter((x) => x.slug !== c.slug && !cmpCities.includes(x)).slice(0, 12);
-  const body = `${asOf}
-${tiles(sum)}
-<div class="prose">${ps.map((x) => `<p>${x}</p>`).join('\n')}</div>
-${card(`${esc(city)} vs other ${esc(where)} cities`, `<p class="muted">The ${esc(where)} cities with the most carriers. Out-of-service rates are the share of inspections that ended with the vehicle or driver taken off the road.</p>` + placeTable(`${city} compared with other ${where} cities`, 'City', placeRows, c.slug))}
-${byName.safest ? preview(byName.safest, 'safest') : nSafe ? card(`Safest trucking companies in ${esc(city)}`, table(c.safest, columns('safest', c.cols, { city: false }), `Safest trucking companies in ${city}`)) : ''}
-${byName.biggest ? preview(byName.biggest, 'size') : ''}
-${cargo.length ? card(`What ${esc(city)} carriers haul`, `<p class="muted">Carriers ticking each cargo box on their MCS-150. One carrier can tick several. <a href="/city.html?st=${st}&amp;city=${c.slug}&amp;live=1">Carriers by cargo</a>.</p><div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">Carriers by cargo in ${esc(city)}</caption><thead><tr><th class="l">Cargo</th><th>Carriers</th></tr></thead><tbody>${cargo.map((k) => `<tr><td class="l">${esc(noDash(k.label))}</td><td>${int(k.carriers)}</td></tr>`).join('')}</tbody></table></div></div>`) : ''}
-${card(`More in ${esc(where)}`, `<p><a href="${statePagePath(st)}">${esc(ctx.hubName)}</a></p>${near.length ? `<ul class="linklist">${near.map((x) => `<li><a href="${cityPagePath(st, x.slug)}">${esc(nice(x.name))} <span>${int(x.summary.carriers)}</span></a></li>`).join('')}</ul>` : ''}`)}
-${sources}`;
-  return page({ path: p, title: `${t} (${YEAR}) | DOTDecoded`, description: desc, h1: `${t} (${YEAR})`,
-    crumbs: [['Home', '/'], ['States', STATES_HUB], [where, statePagePath(st)], [city]], body, jsonld: [article(`${t} (${YEAR})`, desc, p)] });
+  const body = `${tiles(sum)}
+${prose(ps)}
+${section(`How does ${C} compare with other ${W} cities?`, OOS_NOTE_ARROWS + placeTable(`${city} compared with other ${where} cities`, 'City', placeRows, c.slug), 'compare')}
+${byName.safest ? preview(byName.safest, 'safest', `What are the safest trucking companies in ${C}?`) : nSafe ? section(`What are the safest trucking companies in ${C}?`, table(c.safest, columns('safest', c.cols, { city: false }), `Safest trucking companies in ${city}`)) : ''}
+${byName.biggest ? preview(byName.biggest, 'size', `What are the biggest trucking companies in ${C}?`) : ''}
+${placeAdvice({ where: city, sum, ref: sv, refName: where, nSafe, safeHref: byName.safest ? `${p}safest/` : `${p}#list`, bigHref: null })}
+${cargo.length ? section(`What do ${C} carriers haul?`, `<p class="muted">Carriers ticking each cargo box on their MCS-150. One carrier can tick several. <a href="/city/?st=${st}&amp;city=${c.slug}&amp;live=1">Carriers by cargo</a>.</p><div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">Carriers by cargo in ${C}</caption><thead><tr><th class="l">Cargo</th><th>Carriers</th></tr></thead><tbody>${cargo.map((k) => `<tr><td class="l">${esc(noDash(k.label))}</td><td>${int(k.carriers)}</td></tr>`).join('')}</tbody></table></div></div>`) : ''}
+${section(`More in ${W}`, `<p><a href="${statePagePath(st)}">${esc(ctx.hubName)}</a></p>${near.length ? `<ul class="linklist">${near.map((x) => `<li><a href="${cityPagePath(st, x.slug)}">${esc(nice(x.name))} <span>${int(x.summary.carriers)}</span></a></li>`).join('')}</ul>` : ''}`)}`;
+  const faq = [
+    [`How many trucking companies are in ${city}, ${st}?`, `${C} has ${int(sum.carriers)} active trucking and bus companies registered with FMCSA, ${pct(sum.carriers / ctx.sum.carriers)} of all ${W} carriers.`],
+    vr != null ? [`How often are ${city} trucks put out of service?`, `In ${pct(vr)} of ${int(sum.vi)} vehicle inspections over 24 months, against ${sv != null ? `${pct(sv)} in ${W} and ` : ''}${pct(NAT.vehicleOosRate)} nationally.`] : null,
+    pos && rated.length >= 3 ? [`How does ${city} rank among ${where} cities?`, `${C} has ${posWord} truck out-of-service rate of the ${rated.length} ${W} cities with a page here.`] : null,
+    [`How many crashes did ${city} carriers have?`, `${plural(sum.crashes, 'reportable crash', 'reportable crashes')} in 24 months${sum.killed ? `, in which ${plural(sum.killed, 'person', 'people')} died` : ''}. Crash reports do not show who was at fault.`],
+    nSafe && byName.safest ? [`What is the safest trucking company in ${city}?`, `By roadside inspections, ${esc(nice(byName.safest.rows[0][R.name]))} leads our list of ${plural(nSafe, 'qualifying fleet')}.`] : null,
+  ].filter(Boolean);
+  return page({ path: p, title: `${t} (${YEAR}) | DOTDecoded`, description: desc, h1: `${t} (${YEAR})`, answer, intro: asOf,
+    crumbs: [['Home', '/'], ['States', STATES_HUB], [where, statePagePath(st)], [city]], body, faq,
+    jsonld: [article(`${t} (${YEAR})`, desc, p), ...(byName.safest ? [itemList(byName.safest.title, byName.safest.rows)] : byName.biggest ? [itemList(byName.biggest.title, byName.biggest.rows)] : [])] });
 }
 
 // ---------------------------------------------------------------- state hubs
 function stateHub(st, s, cities, lists, extra, stateRank) {
-  const where = placeName(st), sum = s.summary;
+  const where = placeName(st), sum = s.summary, W = esc(where);
   const p = statePagePath(st);
   const byName = Object.fromEntries(lists.map((l) => [l.slug, l]));
   const best = !!byName.safest;
   const t = best ? `Best trucking companies in ${where}` : `Trucking companies in ${where}`;
   const vr = rate(sum.vo, sum.vi), dr = rate(sum.do, sum.di);
+  const s1 = best && byName.safest.rows[0];
+  const answer = `${W} has ${plural(sum.carriers, 'active trucking or bus company', 'active trucking and bus companies')}${best ? `; ${int(byName.safest.count)} of them have enough inspections to rank, and the safest by roadside inspections is ${esc(nice(s1[R.name]))}` : ''}.`;
   const ps = [];
-  ps.push(`${esc(where)} has ${plural(sum.carriers, 'active trucking or bus company', 'active trucking and bus companies')} registered with FMCSA. Between ${WIN_FROM} and ${WIN_TO}, inspectors checked ${int(sum.inspected)} of them at the roadside, ${plural(sum.insp, 'inspection')} in all.`);
-  if (vr != null) ps.push(`Vehicles were put out of service in ${pct(vr)} of ${esc(where)}'s ${int(sum.vi)} vehicle inspections, ${cmp(vr, NAT.vehicleOosRate)} the national rate of ${pct(NAT.vehicleOosRate)}.${dr != null ? ` Drivers were put out of service in ${pct(dr)} of driver inspections, ${cmp(dr, NAT.driverOosRate)} the national ${pct(NAT.driverOosRate)}.` : ''}${stateRank.pos ? ` That is the ${stateRank.pos === 1 ? 'lowest' : `${ordinal(stateRank.pos)} lowest`} vehicle out-of-service rate of the ${stateRank.of} states and territories we cover.` : ''}`);
+  if (vr != null) ps.push(`Their trucks were put out of service in ${pct(vr)} of roadside inspections, ${cmp(vr, NAT.vehicleOosRate)} the national ${pct(NAT.vehicleOosRate)}.${stateRank.pos ? ` That is the ${stateRank.pos === 1 ? 'lowest' : `${ordinal(stateRank.pos)} lowest`} rate of ${stateRank.of} states and territories.` : ''}${dr != null ? ` Drivers were put out of service in ${pct(dr)} of checks (national ${pct(NAT.driverOosRate)}).` : ''}`);
   const nb = (NEIGHBORS[st] || '').split(' ').filter((x) => x && heads[x] && heads[x].summary);
   if (nb.length && vr != null) {
-    const lower = nb.filter((x) => rate(heads[x].summary.vo, heads[x].summary.vi) > vr).map(placeName);
-    const higher = nb.filter((x) => rate(heads[x].summary.vo, heads[x].summary.vi) < vr).map(placeName);
-    ps.push(`Next to its neighbours, ${esc(where)}'s vehicle out-of-service rate is ${lower.length && higher.length ? `lower than ${list3(lower)} and higher than ${list3(higher)}` : lower.length ? `lower than all of them (${list3(lower)})` : `higher than all of them (${list3(higher)})`}.`);
+    const better = nb.filter((x) => rate(heads[x].summary.vo, heads[x].summary.vi) < vr).map(placeName);
+    ps.push(better.length === 0 ? `${W} has a lower truck out-of-service rate than all its neighbors.` : better.length === nb.length ? `All of ${W}'s neighbors have a lower truck out-of-service rate.` : `Among its neighbors, ${list3(better)} ${better.length === 1 ? 'does' : 'do'} better.`);
   }
-  ps.push(crashLine(`Carriers based in ${esc(where)}`, sum));
   const rc = cities.filter((x) => rate(x.summary.vo, x.summary.vi) != null).sort((a, b) => rate(a.summary.vo, a.summary.vi) - rate(b.summary.vo, b.summary.vi));
-  if (cities.length >= 3) ps.push(`The cities with the most carriers are ${list3(cities.slice(0, 3).map((c) => `<a href="${cityPagePath(st, c.slug)}">${esc(nice(c.name))}</a> (${int(c.summary.carriers)})`))}. Among the ${rc.length} ${esc(where)} cities with a page here, carriers from <a href="${cityPagePath(st, rc[0].slug)}">${esc(nice(rc[0].name))}</a> have the lowest vehicle out-of-service rate (${pct(rate(rc[0].summary.vo, rc[0].summary.vi))}) and those from <a href="${cityPagePath(st, rc[rc.length - 1].slug)}">${esc(nice(rc[rc.length - 1].name))}</a> the highest (${pct(rate(rc[rc.length - 1].summary.vo, rc[rc.length - 1].summary.vi))}).`);
-  const rated = (s.ratings.S || 0) + (s.ratings.C || 0) + (s.ratings.U || 0);
-  if (rated) ps.push(`FMCSA has given ${plural(rated, `${where} carrier`)} a safety rating: ${int(s.ratings.S || 0)} Satisfactory, ${int(s.ratings.C || 0)} Conditional and ${int(s.ratings.U || 0)} Unsatisfactory. Most carriers are never rated, because FMCSA only rates the ones it audits.`);
-  ps.push(best ? `${plural(byName.safest.count, `${where} fleet qualifies`, `${where} fleets qualify`)} for our safety ranking.` : `Fewer than ${MIN_ROWS} ${esc(where)} fleets meet the minimums for a safety ranking, so there is no safest list here. We would rather show nothing than rank on too few inspections.`);
+  const cityLink = (c) => `<a href="${cityPagePath(st, c.slug)}">${esc(nice(c.name))}</a>`;
+  if (cities.length >= 3) ps.push(`Most carriers are in ${list3(cities.slice(0, 3).map(cityLink))}. Of the ${rc.length} cities with a page here, ${cityLink(rc[0])} has the lowest truck out-of-service rate (${pct(rate(rc[0].summary.vo, rc[0].summary.vi))}).`);
   const desc = noDash(`${t} (${YEAR}): ${int(sum.carriers)} carriers, ${int(sum.insp)} roadside inspections${vr != null ? `, ${pct(vr)} vehicle out-of-service rate (national ${pct(NAT.vehicleOosRate)})` : ''}${stateRank.pos ? `, ${ordinal(stateRank.pos)} lowest of ${stateRank.of}` : ''}. Safest and biggest fleets and ${cities.length} cities.`);
   const nbRows = [st, ...nb].map((x) => ({ key: x, name: placeName(x), sum: heads[x].summary, href: statePagesBuilt.has(x) ? statePagePath(x) : null }));
   const cityRows = cities.slice(0, 15).map((c) => ({ key: c.slug, name: nice(c.name), sum: c.summary, href: cityPagePath(st, c.slug) }));
@@ -470,22 +734,30 @@ function stateHub(st, s, cities, lists, extra, stateRank) {
     const items = lists.filter((r) => r.group === g);
     return items.length ? `<h3>${label}</h3><ul class="linklist lists-one-col">${items.map((r) => `<li><a href="${rankingPagePath(st, r.slug)}">${esc(r.title)} <span>${int(r.count)}</span></a></li>`).join('')}</ul>` : '';
   }).join('') + (extra ? `<h3>New companies</h3><ul class="linklist lists-one-col"><li><a href="${extra.p}">${esc(extra.title)}</a></li></ul>` : '');
-  const body = `${asOf}
-${tiles(sum)}
-<div class="prose">${ps.map((x) => `<p>${x}</p>`).join('\n')}
-${best ? `<p><b>How we pick the best.</b> "Best" here means the lowest combined out-of-service rate over 24 months of roadside inspections. A fleet only qualifies with at least ${SAFE.minPowerUnits} trucks, ${SAFE.minDriverInsp} driver inspections and ${SAFE.minVehicleInsp} vehicle inspections, no Unsatisfactory rating and no active out-of-service order. Bus and charter companies are listed separately. It is a fact from public records, not a verdict on any company. <a href="/about.html">The full method</a>.</p>` : ''}</div>
-${nb.length ? card(`${esc(where)} vs neighbouring states`, placeTable(`${where} compared with neighbouring states`, 'State', nbRows, st)) : ''}
-${cityRows.length ? card(`${esc(where)} cities compared`, `<p class="muted">The ${cityRows.length} cities with the most carriers.</p>` + placeTable(`${where} cities compared`, 'City', cityRows, null)) : ''}
-${best ? card(`Safest trucking companies in ${esc(where)}`, table(byName.safest.rows.slice(0, 10), columns('safest', byName.safest.cols), byName.safest.title) + `<p class="tbl-foot"><a href="${rankingPagePath(st, 'safest')}">See the top ${byName.safest.rows.length}</a></p>`) : ''}
-${byName.biggest ? card(`Biggest trucking companies in ${esc(where)}`, table(byName.biggest.rows.slice(0, 10), columns('size', byName.biggest.cols), byName.biggest.title) + `<p class="tbl-foot"><a href="${rankingPagePath(st, 'biggest')}">See the top ${byName.biggest.rows.length}</a></p>`) : ''}
-${linksHtml ? card(`${esc(where)} lists`, linksHtml, 'rankings') : ''}
-${cities.length ? card(`Trucking companies by city in ${esc(where)}`, `<p class="muted">Cities with at least ${CITY_PAGE_MIN.carriers} carriers, ${CITY_PAGE_MIN.inspected} of them inspected and ${CITY_PAGE_MIN.insp} inspections in 24 months. <a href="/state.html?st=${st}&amp;live=1">Charts and every city</a>.</p><ul class="linklist">${cities.map((c) => `<li><a href="${cityPagePath(st, c.slug)}">${esc(nice(c.name))} <span>${int(c.summary.carriers)}</span></a></li>`).join('')}</ul>`, 'cities') : `<p><a href="/state.html?st=${st}&amp;live=1">Charts and every city in ${esc(where)}</a></p>`}
-${card('Fleet sizes', `<p class="muted">Carriers by number of trucks. Most are one-truck owner-operators.</p><div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(where)} carriers by fleet size</caption><thead><tr><th class="l">Trucks</th><th>Carriers</th></tr></thead><tbody>${s.sizes.map((x) => `<tr><td class="l">${esc(noDash(x.label))}</td><td>${int(x.carriers)}</td></tr>`).join('')}</tbody></table></div></div>`)}
-<p><a href="/violations.html?st=${st}">What inspectors write up in ${esc(where)}</a></p>
-${sources}`;
-  return page({ path: p, title: `${t} (${YEAR}) | DOTDecoded`, description: desc, h1: `${t} (${YEAR})`,
-    crumbs: [['Home', '/'], ['States', STATES_HUB], [where]], body,
-    jsonld: [article(`${t} (${YEAR})`, desc, p), ...(best ? [itemList(byName.safest.title, byName.safest.rows.slice(0, 10))] : [])] });
+  const method = `<p class="muted"><b>How we pick the best.</b> The lowest combined out-of-service rate over 24 months of roadside inspections, among fleets with at least ${SAFE.minPowerUnits} trucks, ${SAFE.minDriverInsp} driver and ${SAFE.minVehicleInsp} vehicle inspections, no Unsatisfactory rating and no active out-of-service order. Bus and charter companies are listed separately. A fact from public records, not a verdict. <a href="/about/">The full method</a>.</p>`;
+  const body = `${tiles(sum)}
+${prose(ps)}
+${best ? section(`What are the safest trucking companies in ${W}?`, method + table(byName.safest.rows.slice(0, 10), columns('safest', byName.safest.cols), byName.safest.title) + `<p class="tbl-foot"><a href="${rankingPagePath(st, 'safest')}">See the top ${byName.safest.rows.length}</a></p>`, 'safest') : `<p>Fewer than ${MIN_ROWS} ${W} fleets meet the minimums for a safety ranking, so there is no safest list here. We would rather show nothing than rank on too few inspections.</p>`}
+${byName.biggest ? section(`What are the biggest trucking companies in ${W}?`, table(byName.biggest.rows.slice(0, 10), columns('size', byName.biggest.cols), byName.biggest.title) + `<p class="tbl-foot"><a href="${rankingPagePath(st, 'biggest')}">See the top ${byName.biggest.rows.length}</a></p>`, 'biggest') : ''}
+${placeAdvice({ where, sum, nSafe: best ? byName.safest.count : 0, safeHref: rankingPagePath(st, 'safest'), bigHref: byName.biggest ? rankingPagePath(st, 'biggest') : null, ratings: s.ratings, sizes: s.sizes })}
+${nb.length ? section(`How does ${W} compare with neighboring states?`, OOS_NOTE_ARROWS + placeTable(`${where} compared with neighboring states`, 'State', nbRows, st), 'neighbors') : ''}
+${cityRows.length ? section(`Which ${W} cities have the most trucking companies?`, placeTable(`${where} cities compared`, 'City', cityRows, null), 'top-cities') : ''}
+${linksHtml ? section(`More ${W} lists`, linksHtml, 'rankings') : ''}
+${cities.length ? section(`Trucking companies by city in ${W}`, `<p class="muted">Cities with at least ${CITY_PAGE_MIN.carriers} carriers, ${CITY_PAGE_MIN.inspected} of them inspected and ${CITY_PAGE_MIN.insp} inspections in 24 months. <a href="/state/?st=${st}&amp;live=1">Charts and every city</a>.</p><ul class="linklist">${cities.map((c) => `<li><a href="${cityPagePath(st, c.slug)}">${esc(nice(c.name))} <span>${int(c.summary.carriers)}</span></a></li>`).join('')}</ul>`, 'cities') : `<p><a href="/state/?st=${st}&amp;live=1">Charts and every city in ${W}</a></p>`}
+${section(`How many trucks do ${W} carriers run?`, `<p class="muted">Carriers by number of trucks. Most are one-truck owner-operators.</p><div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${W} carriers by fleet size</caption><thead><tr><th class="l">Trucks</th><th>Carriers</th></tr></thead><tbody>${s.sizes.map((x) => `<tr><td class="l">${esc(noDash(x.label))}</td><td>${int(x.carriers)}</td></tr>`).join('')}</tbody></table></div></div>`)}
+<p><a href="/violations/?st=${st}">What inspectors write up in ${W}</a></p>`;
+  const ratedN = (s.ratings.S || 0) + (s.ratings.C || 0) + (s.ratings.U || 0);
+  const faq = [
+    [`How many trucking companies are in ${where}?`, `${int(sum.carriers)} active trucking and bus companies are registered with FMCSA in ${W}, as of ${esc(longDate(BUILT))}.`],
+    vr != null ? [`What is ${where}'s truck out-of-service rate?`, `${pct(vr)} of ${int(sum.vi)} vehicle inspections over 24 months ended out of service, against ${pct(NAT.vehicleOosRate)} nationally.${stateRank.pos ? ` That is the ${stateRank.pos === 1 ? 'lowest' : `${ordinal(stateRank.pos)} lowest`} of ${stateRank.of}.` : ''}`] : null,
+    cities.length ? [`Which ${where} city has the most trucking companies?`, `${esc(nice(cities[0].name))}, with ${int(cities[0].summary.carriers)} active carriers.`] : null,
+    ratedN ? [`How many ${where} carriers have a safety rating?`, `${int(ratedN)}: ${int(s.ratings.S || 0)} Satisfactory, ${int(s.ratings.C || 0)} Conditional and ${int(s.ratings.U || 0)} Unsatisfactory. FMCSA only rates the carriers it reviews.`] : null,
+    best ? [`What is the safest trucking company in ${where}?`, `By roadside inspections, ${esc(nice(s1[R.name]))} (USDOT ${s1[R.dot]}) leads our list of ${int(byName.safest.count)} qualifying fleets, with ${pct((s1[R.vo] + s1[R.do]) / (s1[R.vi] + s1[R.di]))} of ${int(s1[R.vi] + s1[R.di])} checks out of service.`] : null,
+  ].filter(Boolean);
+  return page({ path: p, title: `${t} (${YEAR}) | DOTDecoded`, description: desc, h1: `${t} (${YEAR})`, answer, intro: asOf,
+    crumbs: [['Home', '/'], ['States', STATES_HUB], [where]], body, faq,
+    jsonld: [article(`${t} (${YEAR})`, desc, p), dataset(`Trucking company safety figures for ${where}`, `Active trucking and bus companies based in ${where}, with roadside inspections, out-of-service rates and reportable crashes from ${longDate(meta.window.start)} to ${longDate(meta.window.end)}, built from FMCSA public data.`, where, p),
+      ...(best ? [itemList(byName.safest.title, byName.safest.rows)] : byName.biggest ? [itemList(byName.biggest.title, byName.biggest.rows)] : [])] });
 }
 
 // ---------------------------------------------------------------- build
@@ -506,7 +778,6 @@ const statePagesBuilt = new Set(states.filter((st) => {
 const vrOf = (st) => rate(heads[st].summary.vo, heads[st].summary.vi);
 const ranked = [...statePagesBuilt].filter((st) => vrOf(st) != null).sort((a, b) => vrOf(a) - vrOf(b));
 const hubNames = {};
-const dupLog = [];
 
 for (const st of states) {
   if (!statePagesBuilt.has(st)) continue;
@@ -540,7 +811,7 @@ for (const st of states) {
   const place = {
     st, name: where, noun: where, sum: s.summary, showCity: true, path: (slug) => rankingPagePath(st, slug),
     hubPath: statePagePath(st), hubName, crumbs: [['Home', '/'], ['States', STATES_HUB], [where, statePagePath(st)]],
-    live: (slug) => `/ranking.html?st=${st}&amp;r=${slug}&amp;live=1`,
+    live: (slug) => `/rankings/?st=${st}&amp;r=${slug}&amp;live=1`,
   };
   for (const l of lists) emit(rankingPagePath(st, l.slug), listPost(l, place, lists), 'ranking');
   if (extra) emit(extra.p, extra.html, 'newWeek', extra.lastmod);
@@ -552,46 +823,115 @@ for (const st of states) {
       st, name: `${city}, ${st}`, noun: city, sum: c.summary, showCity: false, path: (slug) => `${cityPagePath(st, c.slug)}${slug}/`,
       hubPath: cityPagePath(st, c.slug), hubName: `Trucking companies in ${city}, ${st}`,
       crumbs: [['Home', '/'], ['States', STATES_HUB], [where, statePagePath(st)], [city, cityPagePath(st, c.slug)]],
-      live: () => `/city.html?st=${st}&amp;city=${c.slug}&amp;live=1`,
+      live: () => `/city/?st=${st}&amp;city=${c.slug}&amp;live=1`,
     };
     for (const l of keep) if (l.slug !== 'biggest') emit(cplace.path(l.slug), listPost(l, cplace, keep.filter((x) => x.slug !== 'biggest')), 'cityList');
   }
   statePages[st] = { cities };
 }
+const usSum = { carriers: US_CARRIERS, inspected: states.reduce((a, st) => a + (heads[st]?.summary?.inspected || 0), 0), insp: NAT.totalInsp, vi: NAT.vehicleInsp, vo: NAT.vehicleOos, di: NAT.driverInsp, do: NAT.driverOos, crashes: US_CRASHES, killed: US_KILLED };
 if (usHead) {
   heads.US = usHead;
   const place = {
-    st: 'US', name: 'the United States', noun: 'US', sum: { ...NAT, carriers: meta.states.reduce((a, s) => a + s.carriers, 0), inspected: states.reduce((a, st) => a + (heads[st]?.summary?.inspected || 0), 0), vi: NAT.vehicleInsp, vo: NAT.vehicleOos, di: NAT.driverInsp, do: NAT.driverOos },
+    st: 'US', name: 'the United States', noun: 'US', sum: usSum,
     showCity: true, path: (slug) => rankingPagePath('US', slug), hubPath: STATES_HUB, hubName: 'Trucking companies by state',
-    crumbs: [['Home', '/'], ['States', STATES_HUB]], live: (slug) => `/ranking.html?st=US&amp;r=${slug}&amp;live=1`,
+    crumbs: [['Home', '/'], ['States', STATES_HUB]], live: (slug) => `/rankings/?st=US&amp;r=${slug}&amp;live=1`,
   };
   for (const l of natLists) { l.title = listTitle(l, 'US'); emit(rankingPagePath('US', l.slug), listPost(l, place, natLists), 'national'); }
 }
 
-// States hub
+// ---------------------------------------------------------------- states hub
+const builtStates = states.filter((st) => statePagesBuilt.has(st));
+const stateLink = (st) => (statePagesBuilt.has(st) ? `<a href="${statePagePath(st)}">${esc(placeName(st))}</a>` : esc(placeName(st)));
+const allStatesTable = (caption) => `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(caption)}</caption><thead><tr><th class="l">State</th><th>Carriers</th><th class="x">Inspections</th><th>Vehicle OOS</th><th class="x">Driver OOS</th><th class="x">City pages</th></tr></thead><tbody>\n${states.filter((st) => heads[st]?.summary).map((st) => {
+  const s = heads[st].summary, vr = rate(s.vo, s.vi), dr = rate(s.do, s.di);
+  return `<tr><td class="name">${stateLink(st)}</td><td>${int(s.carriers)}</td><td class="x">${int(s.insp)}</td><td>${vr != null ? `${pct(vr)} ${delta(vr, NAT.vehicleOosRate, { arrow: true })}` : 'Too few'}</td><td class="x">${dr != null ? `${pct(dr)} ${delta(dr, NAT.driverOosRate, { arrow: true })}` : 'Too few'}</td><td class="x">${int(statePages[st]?.cities.length || 0)}</td></tr>`;
+}).join('\n')}\n</tbody></table></div></div>`;
+const lo = ranked[0], hi = ranked[ranked.length - 1];
 {
   const p = STATES_HUB;
-  const rows = states.filter((st) => heads[st]?.summary).map((st) => {
-    const s = heads[st].summary, vr = rate(s.vo, s.vi);
-    return `<tr><td class="name">${statePagesBuilt.has(st) ? `<a href="${statePagePath(st)}">${esc(placeName(st))}</a>` : esc(placeName(st))}</td><td>${int(s.carriers)}</td><td>${int(s.insp)}</td><td>${vr != null ? pct(vr) : 'Too few'}</td><td>${int(statePages[st]?.cities.length || 0)}</td></tr>`;
-  }).join('\n');
   const t = 'Best trucking companies by state';
-  const lo = ranked[0], hi = ranked[ranked.length - 1];
   const desc = `Trucking companies in ${statePagesBuilt.size} US states and territories: safest and biggest fleets, out-of-service rates and city lists, from FMCSA public data (${YEAR}).`;
-  const body = `${asOf}
-<div class="prose"><p>Pick a state to see how its trucking companies do at roadside inspections, how it compares with its neighbours, its cities, and its safest and biggest fleets. Nationally, vehicles were put out of service in ${pct(NAT.vehicleOosRate)} of ${int(NAT.vehicleInsp)} vehicle inspections and drivers in ${pct(NAT.driverOosRate)} of ${int(NAT.driverInsp)} driver inspections between ${WIN_FROM} and ${WIN_TO}.</p>
-${lo && hi ? `<p>The lowest vehicle out-of-service rate is in <a href="${statePagePath(lo)}">${esc(placeName(lo))}</a> (${pct(vrOf(lo))}) and the highest in <a href="${statePagePath(hi)}">${esc(placeName(hi))}</a> (${pct(vrOf(hi))}).</p>` : ''}</div>
-${card('States and territories', `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">Trucking companies by state</caption><thead><tr><th class="l">State</th><th>Carriers</th><th>Inspections</th><th>Vehicle OOS</th><th>City pages</th></tr></thead><tbody>\n${rows}\n</tbody></table></div></div>`)}
-${natLists.length ? card('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}</ul>`) : ''}
-${sources}`;
-  emit(p, page({ path: p, title: `${t} (${YEAR}) | DOTDecoded`, description: desc, h1: `${t} (${YEAR})`, crumbs: [['Home', '/'], ['States']], body, jsonld: [article(t, desc, p)] }), 'hub');
+  const answer = `${statePagesBuilt.size} states and territories have a page here. ${lo && hi ? `${stateLink(lo)} has the lowest truck out-of-service rate (${pct(vrOf(lo))}) and ${stateLink(hi)} the highest (${pct(vrOf(hi))}).` : ''}`;
+  const body = `${prose([`Pick a state to see how its trucking companies do at roadside inspections, how it compares with its neighbors, its cities, and its safest and biggest fleets. Nationally, ${pct(NAT.vehicleOosRate)} of vehicle inspections and ${pct(NAT.driverOosRate)} of driver inspections ended out of service between ${WIN_FROM} and ${WIN_TO}.`])}
+${section('How do the states compare?', OOS_NOTE_ARROWS + allStatesTable('Trucking companies by state'))}
+${natLists.length ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}</ul>`) : ''}`;
+  const faq = [
+    ['Which state has the lowest truck out-of-service rate?', lo ? `${esc(placeName(lo))}, at ${pct(vrOf(lo))} of vehicle inspections, among the ${ranked.length} states and territories with a page here.` : ''],
+    ['What is the national truck out-of-service rate?', `${pct(NAT.vehicleOosRate)} of ${int(NAT.vehicleInsp)} vehicle inspections between ${WIN_FROM} and ${WIN_TO}.`],
+    ['Why do some places have no page?', `A state page needs at least ${STATE_MIN.carriers} carriers and ${STATE_MIN.insp} inspections, so there is enough data to say something real.`],
+  ].filter(([, a]) => a);
+  emit(p, page({ path: p, title: `${t} (${YEAR}) | DOTDecoded`, description: desc, h1: `${t} (${YEAR})`, answer, intro: asOf, crumbs: [['Home', '/'], ['States']], body, faq,
+    jsonld: [article(t, desc, p), itemList('US states and territories', builtStates, (st) => `${ORIGIN}${statePagePath(st)}`, (st) => placeName(st))] }), 'hub');
+}
+
+// ---------------------------------------------------------------- home page: the whole country at a glance
+// Pre-rendered at build time like the state pages. Skipped when building into the repo itself (".") so the
+// tracked index.html source (the no-data fallback) is never overwritten.
+const TAGLINE = 'U.S. trucking safety data by state and city, in plain English.'; // owner pick 2026-12-15, for everybody
+const HOME_STATE_MIN = 1000; // carriers, for "per carrier" comparisons (tiny territories would swing them)
+{
+  const p = '/';
+  const by = (f, dir = -1) => builtStates.filter((st) => f(st) != null).sort((a, b) => dir * (f(a) - f(b)));
+  const most = by((st) => heads[st].summary.carriers);
+  const crashRate = (st) => (heads[st].summary.carriers >= HOME_STATE_MIN ? heads[st].summary.crashes / heads[st].summary.carriers * 1000 : null);
+  const crashBy = by(crashRate);
+  const drvBy = by((st) => rate(heads[st].summary.do, heads[st].summary.di), 1);
+  const newBy = builtStates.filter((st) => weekCounts[st]?.week).sort((a, b) => weekCounts[b].week - weekCounts[a].week);
+  const allCities = builtStates.flatMap((st) => (statePages[st]?.cities || []).map((c) => ({ st, c }))).sort((a, b) => b.c.summary.carriers - a.c.summary.carriers);
+  const cityA = ({ st, c }) => `<a href="${cityPagePath(st, c.slug)}">${esc(nice(c.name))}, ${st}</a>`;
+  const newLink = (st) => (weekCounts[st].p ? `<a href="${weekCounts[st].p}">${esc(placeName(st))}</a>` : stateLink(st));
+  const top = most[0];
+  const t = 'US trucking companies by state and city';
+  const answer = `There are ${int(US_CARRIERS)} active trucking and bus companies in the US, and ${stateLink(top)} has the most (${int(heads[top].summary.carriers)}).`;
+  const li = (items) => `<ol class="facts">${items.map((x) => `<li>${x}</li>`).join('')}</ol>`;
+  const facts = [
+    section('Which state has the most trucking companies?', li(most.slice(0, 5).map((st) => `${stateLink(st)}: ${int(heads[st].summary.carriers)} carriers`)), 'most'),
+    lo && hi ? section('Which states have the safest trucks?', `<p>Lowest share of vehicle inspections ending out of service, against ${pct(NAT.vehicleOosRate)} nationally:</p>${li(ranked.slice(0, 5).map((st) => `${stateLink(st)}: ${pct(vrOf(st))}`))}<p>Highest: ${list3(ranked.slice(-3).reverse().map((st) => `${stateLink(st)} (${pct(vrOf(st))})`))}.</p>`, 'safest-states') : '',
+    newBy.length ? section('Where are the most new trucking companies this week?', `${li(newBy.slice(0, 5).map((st) => `${newLink(st)}: ${plural(weekCounts[st].week, 'new carrier')}`))}<p class="muted">Registrations with FMCSA in the 7 days to ${esc(longDate(weekCounts[newBy[0]].asOf))}.</p>`, 'new') : '',
+    allCities.length ? section('What are the biggest trucking cities?', li(allCities.slice(0, 10).map((x) => `${cityA(x)}: ${int(x.c.summary.carriers)} carriers`)), 'cities') : '',
+    crashBy.length ? section('Which states have the most crashes per carrier?', `<p>Reportable crashes in 24 months per 1,000 active carriers, among states with ${int(HOME_STATE_MIN)}+ carriers. Crash reports do not show who was at fault.</p>${li(crashBy.slice(0, 5).map((st) => `${stateLink(st)}: ${crashRate(st).toFixed(1)}`))}<p>Fewest: ${list3(crashBy.slice(-3).reverse().map((st) => `${stateLink(st)} (${crashRate(st).toFixed(1)})`))}.</p>`, 'crashes') : '',
+    drvBy.length ? section('Where are drivers put out of service least?', li(drvBy.slice(0, 5).map((st) => `${stateLink(st)}: ${pct(rate(heads[st].summary.do, heads[st].summary.di))} of driver inspections`)) + `<p class="muted">National: ${pct(NAT.driverOosRate)}.</p>`, 'drivers') : '',
+  ].filter(Boolean);
+  const hero = `<form class="searchbar" role="search" action="/search/"><label class="sr-only" for="hero-q">Company name, USDOT or MC number</label><input id="hero-q" name="q" autocomplete="off" placeholder="Look up a company: name, USDOT or MC number"><button class="btn lookup">Search</button></form>`;
+  const body = `${tiles(usSum, { national: true })}
+${prose([`Inspectors ran ${int(NAT.totalInsp)} roadside inspections between ${WIN_FROM} and ${WIN_TO}. ${pct(NAT.vehicleOosRate)} of vehicle inspections and ${pct(NAT.driverOosRate)} of driver inspections ended with the truck or driver taken off the road. Pick a state for its safest and biggest fleets, its cities and its new companies.`])}
+<div class="facts-grid">${facts.join('\n')}</div>
+${placeAdvice({ national: true, where: 'US', sum: usSum, nSafe: natLists.find((l) => l.slug === 'safest')?.count ?? -1, safeHref: rankingPagePath('US', 'safest'), bigHref: null })}
+${section('How do all the states compare?', OOS_NOTE_ARROWS + allStatesTable('All states and territories'), 'states')}
+${natLists.length ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}</ul>`) : ''}`;
+  const desc = noDash(`${int(US_CARRIERS)} active US trucking companies from FMCSA data: the state with the most (${placeName(top)}), safest and riskiest states, new companies this week and the biggest trucking cities (${YEAR}).`);
+  const faq = [
+    ['How many trucking companies are there in the US?', `${int(US_CARRIERS)} active trucking and bus companies are registered with FMCSA across ${states.length} states and territories, as of ${esc(longDate(BUILT))}.`],
+    ['Which state has the most trucking companies?', `${esc(placeName(top))}, with ${int(heads[top].summary.carriers)} active carriers${most[1] ? `, then ${esc(placeName(most[1]))} (${int(heads[most[1]].summary.carriers)})` : ''}.`],
+    lo ? ['Which state has the lowest truck out-of-service rate?', `${esc(placeName(lo))}: ${pct(vrOf(lo))} of vehicle inspections ended out of service, against ${pct(NAT.vehicleOosRate)} nationally.`] : null,
+    allCities.length ? ['What city has the most trucking companies?', `${esc(nice(allCities[0].c.name))}, ${allCities[0].st}, with ${int(allCities[0].c.summary.carriers)} active carriers among the cities with a page here.`] : null,
+    ['Where does the data come from?', 'FMCSA public data on data.transportation.gov: the company census, roadside inspections, crashes and out-of-service orders. Crash reports do not show fault.'],
+  ].filter(Boolean);
+  const website = { '@context': 'https://schema.org', '@type': 'WebSite', name: 'DOTDecoded', url: `${ORIGIN}/`, publisher: ORG,
+    potentialAction: { '@type': 'SearchAction', target: { '@type': 'EntryPoint', urlTemplate: `${ORIGIN}/search/?q={search_term_string}` }, 'query-input': 'required name=search_term_string' } };
+  const html = page({ path: p, title: `US trucking companies by state and city (${YEAR}) | DOTDecoded`, description: desc, h1: TAGLINE, answer, hero, intro: asOf, body, nav: '', faq,
+    jsonld: [website, article(`${t} (${YEAR})`, desc, p), dataset('US trucking company safety figures by state', `Active trucking and bus companies in ${states.length} US states and territories, with roadside inspections, out-of-service rates and reportable crashes from ${longDate(meta.window.start)} to ${longDate(meta.window.end)}, built from FMCSA public data.`, 'United States', p)] });
+  if (SITE === ROOT) console.log('home: not written (building into the repo would overwrite the index.html source; build into a site folder)');
+  else emit(p, html, 'home');
 }
 
 // 404 (GitHub Pages serves it for any missing path)
 emit('/404.html', page({ path: '/404.html', title: 'Page not found | DOTDecoded', description: 'This page does not exist on DOTDecoded.', h1: 'Page not found', noindex: true, nav: '',
-  body: `<div class="prose"><p>There is no page at this address. It may have moved when we gave every state and city its own page.</p>
-<p>Try <a href="${STATES_HUB}">trucking companies by state</a>, a <a href="/search.html">company search</a> by name, USDOT or MC number, or the <a href="/">home page</a>.</p></div>` }));
+  body: `<div class="prose"><p>There is no page at this address. It may have moved when we gave every page a clean address.</p>
+<p>Try <a href="${STATES_HUB}">trucking companies by state</a>, a <a href="/search/">company search</a> by name, USDOT or MC number, or the <a href="/">home page</a>.</p></div>` }));
 
-fs.writeFileSync(path.join(SITE, 'pages.json'), JSON.stringify({ builtAt: meta.builtAt, pages: out }));
+fs.writeFileSync(path.join(SITE, 'pages.json'), JSON.stringify({ builtAt: meta.builtAt, pages: out.map(([p, l]) => [p, l]), kinds: Object.fromEntries(out.map(([p, , k]) => [p, k])) }));
+// First-publish dates: --record writes this build's new paths into scripts/published.json (commit it).
+if (newlyPublished.length) {
+  if (process.argv.includes('--record')) {
+    const j = fs.existsSync(PUB_FILE) ? read(PUB_FILE) : {};
+    j[BUILT] = [...new Set([...(j[BUILT] || []), ...newlyPublished])].sort();
+    fs.writeFileSync(PUB_FILE, `${JSON.stringify(j, null, 0)}\n`);
+    console.log(`published.json: recorded ${newlyPublished.length} new paths under ${BUILT}`);
+  } else console.log(`published.json: ${newlyPublished.length} pages have no first-publish date yet (shown as ${BUILT}); run with --record and commit scripts/published.json`);
+}
+const shapes = new Set([...adviceSeen.keys()].map((x) => x.replace(/<[^>]+>/g, '').replace(/[\d.,]+%?/g, '#').replace(/\b[A-Z][a-z]+(?: [A-Z][a-z]+)*\b/g, 'N')));
 console.log(`pages: ${JSON.stringify(counts)}, total ${out.length} + 404; ${(bytes / 1e6).toFixed(1)} MB`);
+console.log(`advice: ${adviceSeen.size} distinct paragraphs over ${[...adviceSeen.values()].reduce((a, b) => a + b, 0)} uses; ${shapes.size} distinct shapes with numbers and names masked`);
 console.log(`cut: ${JSON.stringify(cut)}`);

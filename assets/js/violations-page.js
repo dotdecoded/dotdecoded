@@ -80,7 +80,7 @@ main().catch((err) => {
   console.error(err);
   document.title = 'Not covered yet | DOTDecoded';
   $('#main').innerHTML = `<h1>Not covered yet</h1>
-    <p>Violation data for this page isn't available right now. Try the <a href="violations.html">violations page</a> or a <a href="states.html">state page</a>.</p>`;
+    <p>Violation data for this page isn't available right now. Try the <a href="/violations/">violations page</a> or a <a href="/states/">state page</a>.</p>`;
 });
 
 async function main() {
@@ -97,7 +97,7 @@ async function main() {
   const picker = placePicker(built, hasUS, st);
   if (!s) {
     document.title = 'Not covered yet | DOTDecoded';
-    $('#main').innerHTML = `<h1>Not covered yet</h1>${picker}<p>We have violation data for ${built.map((x) => `<a href="violations.html?st=${x}">${esc(placeName(x))}</a>`).join(', ')}${hasUS ? ', and <a href="violations.html?st=US">all of them together</a>' : ''}.</p>`;
+    $('#main').innerHTML = `<h1>Not covered yet</h1>${picker}<p>We have violation data for ${built.map((x) => `<a href="/violations/?st=${x}">${esc(placeName(x))}</a>`).join(', ')}${hasUS ? ', and <a href="/violations/?st=US">all of them together</a>' : ''}.</p>`;
     wirePicker();
     return;
   }
@@ -118,7 +118,7 @@ async function main() {
   const medB = s.topCodes.concat(s.driverLeaders, s.oosLeaders).find((r) => r.code === '391.41A-MCPC');
 
   $('#main').innerHTML = `
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Home</a> › ${isUS ? '' : `<a href="state.html?st=${st}">${esc(placeName(st))}</a> › `}Violations</nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › ${isUS ? '' : `<a href="/state/?st=${st}">${esc(placeName(st))}</a> › `}Violations</nav>
     <h1>What inspectors write up in ${esc(name)}</h1>
     ${picker}
     <p class="lede">Every violation recorded at roadside inspections of ${esc(basedIn)}, ${esc(win)}.${isUS ? ` ${FOREIGN_NOTE}` : ''} Use it as a pre-trip checklist: these are the things inspectors find most, and the ones that most often stop a truck or a driver.</p>
@@ -283,7 +283,7 @@ function seasonText(s, vmeta, labels) {
 function placePicker(built, hasUS, current) {
   if (built.length < 2 && !hasUS) return '';
   const opts = [...(hasUS ? [['US', 'United States']] : []), ...built.map((x) => [x, placeName(x)]).sort((a, b) => a[1].localeCompare(b[1]))];
-  return `<form class="toolbar viol-place" action="violations.html">
+  return `<form class="toolbar viol-place" action="/violations/">
     <label for="viol-st">Show</label>
     <select id="viol-st" name="st">${opts.map(([v, l]) => `<option value="${v}"${v === current ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
     <noscript><button class="btn secondary">Go</button></noscript>
@@ -302,7 +302,7 @@ const nd = (n, what) => `<small class="muted">Not enough data</small><br><small>
 function statesTable(host, rows, min) {
   const r = (part, whole, ok) => (ok ? part / whole : null);
   const cols = [
-    { key: 'name', label: 'Place', val: (x) => placeName(x.st), html: (x) => `<a href="violations.html?st=${x.st}">${esc(placeName(x.st))}</a>` },
+    { key: 'name', label: 'Place', val: (x) => placeName(x.st), html: (x) => `<a href="/violations/?st=${x.st}">${esc(placeName(x.st))}</a>` },
     { key: 'insp', label: 'Inspections', num: true, val: (x) => x.inspections, html: (x) => int(x.inspections) },
     { key: 'wv', label: 'With a violation', num: true, val: (x) => r(x.inspectionsWithViolations, x.inspections, x.inspections >= min),
       html: (x) => (x.inspections >= min ? `${pct(x.inspectionsWithViolations / x.inspections, 0)}<br><small>${int(x.inspectionsWithViolations)} of ${int(x.inspections)}</small>` : nd(x.inspections, 'inspections')) },

@@ -37,7 +37,7 @@ export const FOREIGN_NOTE = 'Carriers based outside the U.S. are not included.';
 /** Smallest place (inspections, or driver inspections for hours of service) whose rates we show in the states table. */
 export const minPlaceInsp = (vmeta) => vmeta?.minInspForStateRate || 1000;
 
-/** Make sure violations.css is on the page (carrier.html doesn't link it). */
+/** Make sure violations.css is on the page (/carrier/ doesn't link it). */
 export function ensureStyles() {
   if (document.querySelector('link[data-viol-css]')) return;
   const base = new URL('../css/violations.css', import.meta.url);

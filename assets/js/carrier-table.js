@@ -15,7 +15,7 @@ const rateOf = (oos, insp) => (insp >= 5 ? oos / insp : null);
 export function carrierTable(host, rows, meta, opts = {}) {
   const cols = [
     ...(opts.rank ? [{ key: 'rank', label: '#', num: true, val: (r, i) => i + 1, html: (r, i) => i + 1 }] : []),
-    { key: 'name', label: 'Carrier', val: (r) => r[C.name], html: (r) => `<a href="carrier.html?dot=${r[C.dot]}">${esc(nice(r[C.name]))}</a><br><small>USDOT ${r[C.dot]}${opts.city === false ? '' : ` · ${esc(nice(r[C.city]))}${opts.stateOf && opts.stateOf(r) ? `, ${esc(opts.stateOf(r))}` : ''}`}</small>`, cls: 'name' },
+    { key: 'name', label: 'Carrier', val: (r) => r[C.name], html: (r) => `<a rel="nofollow" href="/carrier/?dot=${r[C.dot]}">${esc(nice(r[C.name]))}</a><br><small>USDOT ${r[C.dot]}${opts.city === false ? '' : ` · ${esc(nice(r[C.city]))}${opts.stateOf && opts.stateOf(r) ? `, ${esc(opts.stateOf(r))}` : ''}`}</small>`, cls: 'name' },
     { key: 'pu', label: 'Trucks', num: true, val: (r) => r[C.pu], html: (r) => int(r[C.pu]) },
     { key: 'drv', label: 'Drivers', num: true, val: (r) => r[C.drv], html: (r) => int(r[C.drv]) },
     { key: 'vr', label: 'Vehicle OOS', num: true, val: (r) => rateOf(r[C.vo], r[C.vi]), html: (r) => rateCell(r[C.vo], r[C.vi], meta.national.vehicleOosRate) },

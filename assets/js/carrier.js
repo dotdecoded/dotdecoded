@@ -37,7 +37,7 @@ async function notFound(q, meta) {
   $('#main').innerHTML = `
     <h1>Company not found</h1>
     <p>We couldn't find an active company with number <b>${esc(q || '(none)')}</b>. We currently cover companies based in ${esc(where)}, and only those with an active USDOT number.</p>
-    <p>Try a <a href="search.html">name search</a>, or check the official <a href="https://safer.fmcsa.dot.gov/CompanySnapshot.aspx">FMCSA SAFER snapshot</a>.</p>`;
+    <p>Try a <a href="/search/">name search</a>, or check the official <a href="https://safer.fmcsa.dot.gov/CompanySnapshot.aspx">FMCSA SAFER snapshot</a>.</p>`;
 }
 
 // ---------------------------------------------------------------- facts
@@ -84,7 +84,7 @@ const monthYear = (d) => `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
 
 /**
  * Rank hook (shape assumed until the data agent confirms):
- *   c.rank = { n: 3, of: 120, group: "safest fleets with 50 to 199 trucks in Georgia", href: "ranking.html?..." }
+ *   c.rank = { n: 3, of: 120, group: "safest fleets with 50 to 199 trucks in Georgia", href: "/rankings/?..." }
  * or an array of such objects. Anything else is ignored.
  */
 function rankLines(rank, st) {
@@ -96,8 +96,8 @@ function rankLines(rank, st) {
     if (us && group && !/\b(in the US|nationwide|national)\b/i.test(group)) group += ' in the US';
     const place = !us && (r.st || st) ? placeName(r.st || st) : '';
     if (place && group && !group.includes(place) && !new RegExp(`\\bin ${r.st || st}\\b`).test(group)) group += ` in ${place}`;
-    const href = typeof r.href === 'string' && /^[a-z0-9_-]+\.html(\?|$)/i.test(r.href) ? r.href
-      : r.slug ? `ranking.html?st=${encodeURIComponent(r.st || st)}&r=${encodeURIComponent(r.slug)}` : null;
+    const href = typeof r.href === 'string' && /^\/[a-z0-9_/-]+\/(\?|$)/i.test(r.href) ? r.href
+      : r.slug ? `/rankings/?st=${encodeURIComponent(r.st || st)}&r=${encodeURIComponent(r.slug)}` : null;
     const text = `Ranked #${int(r.n)}${of}${group ? `: ${group}` : ''}`;
     return href ? `<a href="${esc(href)}">${esc(text)}</a>` : esc(text);
   });
@@ -111,7 +111,7 @@ function render(c, meta) {
   const now = toDate(meta.builtAt?.slice(0, 10)) || new Date();
   const mcs = c.auth.filter((a) => /^MC/.test(a.docket)).map((a) => a.docket);
   // c.hasCityPage comes from the all-states decoder. The older layout has no such flag: link anyway (99% of
-  // companies are in a city with a page, and city.html explains when there isn't one) rather than download the state file.
+  // companies are in a city with a page, and /city/ explains when there isn't one) rather than download the state file.
   const cityKnown = Boolean(c.citySlug) && c.hasCityPage !== false && c.hasCityPage !== 0;
   const stName = placeName(c.st);
   const rating = RATING[c.rating];
@@ -219,7 +219,7 @@ function render(c, meta) {
   const chartSrc = `Source: FMCSA Vehicle Inspection File, ${windowText}. Data built ${date(meta.builtAt.slice(0, 10))}.`;
 
   $('#main').innerHTML = `
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Home</a> › <a href="state.html?st=${esc(c.st)}">${esc(stName)}</a> › ${cityKnown ? `<a href="city.html?st=${c.st}&city=${esc(c.citySlug)}">${esc(nice(c.city))}</a>` : esc(nice(c.city))} › USDOT ${c.dot}</nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › <a href="/state/?st=${esc(c.st)}">${esc(stName)}</a> › ${cityKnown ? `<a href="/city/?st=${c.st}&city=${esc(c.citySlug)}">${esc(nice(c.city))}</a>` : esc(nice(c.city))} › USDOT ${c.dot}</nav>
     <section class="carrier-head">
       <div class="print-head" aria-hidden="true"><b>DOTDecoded</b> company report · Data built ${date(meta.builtAt.slice(0, 10))} · Live record: ${esc(saferUrl(c.dot))}</div>
       <div class="title-row">
@@ -227,8 +227,8 @@ function render(c, meta) {
         <div class="page-actions">
           ${storageWorks() ? `<button type="button" class="btn secondary save-btn" aria-pressed="false"><span class="star" aria-hidden="true">☆</span><span class="lbl">Save</span></button>` : ''}
           <button type="button" class="btn secondary print-btn">Print</button>
-          <a class="btn secondary" href="compare.html?a=${c.dot}">Compare<span class="long"> with another company</span></a>
-          ${storageWorks() ? '<a class="saved-link" href="saved.html">My saved companies</a>' : ''}
+          <a class="btn secondary" href="/compare/?a=${c.dot}">Compare<span class="long"> with another company</span></a>
+          ${storageWorks() ? '<a class="saved-link" href="/saved/">My saved companies</a>' : ''}
         </div>
       </div>
       ${c.dba ? `<p class="muted">Doing business as <b>${esc(nice(c.dba))}</b></p>` : ''}
@@ -264,7 +264,7 @@ function render(c, meta) {
         <p class="verdict">${badge(dV.cls, `Drivers: ${dV.word}`)}</p><p>${esc(dV.text)}</p>
         <p><b>Trend.</b> ${esc(trendText)}</p>
         <p class="src">${esc(chartSrc)} National averages from the same file.</p>
-        <p class="learn"><a href="learn-out-of-service.html">What does out-of-service mean?</a></p>
+        <p class="learn"><a href="/learn/out-of-service/">What does out-of-service mean?</a></p>
       </section>
       <section class="card">
         <h2>Crashes <small class="muted">last 24 months</small></h2>
@@ -290,28 +290,28 @@ function render(c, meta) {
 
     <div class="grid two">
       <section class="card">
-        <h2>Operating authority &amp; insurance <small><a class="learn" href="learn-operating-authority.html">What is this?</a></small></h2>
+        <h2>Operating authority &amp; insurance <small><a class="learn" href="/learn/operating-authority/">What is this?</a></small></h2>
         ${c.auth.length ? (authSum.brokerOnly ? `<p>Registered as ${esc(authSum.brokerOnly)}, not as a motor carrier.</p>` : '') + c.auth.map(authBlock).join('<hr>') + (c.auth.some((a) => a.src === 'motus') ? `<p class="src">Authority and insurance from ${motus?.url ? `<a href="${esc(motus.url)}">${esc(motus.name || 'FMCSA Motus carrier file')}</a>` : 'the FMCSA Motus carrier file'}${motus?.updated ? ` (updated ${date(motus.updated)})` : ''}. Revocation status is not in this file; see the <a href="${saferUrl(c.dot)}">live SAFER record</a>.</p>` : '') : authUnknown ? `<p class="nodata">Authority records for companies registered after ${authThrough ? esc(date(String(authThrough).slice(0, 6))) : 'early 2026'} are not in the public FMCSA licensing file we use. Check this company's authority on its <a href="${saferUrl(c.dot)}">live SAFER record</a>.</p>` : `<p class="nodata">No MC authority on file. ${forHire ? 'For-hire companies crossing state lines normally need one.' : 'Private and intrastate companies usually don\'t need one.'}</p>`}
       </section>
       <section class="card">
         <h2>Registration</h2>
         <dl class="facts">
-          <dt>USDOT number</dt><dd>${c.dot} <a class="learn" href="learn-usdot-number.html">What is this?</a></dd>
+          <dt>USDOT number</dt><dd>${c.dot} <a class="learn" href="/learn/usdot-number/">What is this?</a></dd>
           <dt>Legal name</dt><dd>${esc(c.name)}</dd>
           ${c.dba ? `<dt>DBA</dt><dd>${esc(c.dba)}</dd>` : ''}
           <dt>Operation</dt><dd>${esc(OPERATION[c.op] || '–')}</dd>
           <dt>Classification</dt><dd>${esc((c.cls || '–').split(';').map(nice).join(', '))}</dd>
           ${c.org ? `<dt>Business type</dt><dd>${esc(nice(c.org))}</dd>` : ''}
           <dt>Hazmat</dt><dd>${c.hm ? 'Yes' : 'No'}</dd>
-          <dt>Safety rating</dt><dd>${rating ? `${rating.word} (${date(c.ratingDate)})` : 'Not rated. Most companies never get a compliance review, so this is not a bad mark.'}<br><a class="learn" href="learn-safety-rating.html">What does this mean?</a></dd>
+          <dt>Safety rating</dt><dd>${rating ? `${rating.word} (${date(c.ratingDate)})` : 'Not rated. Most companies never get a compliance review, so this is not a bad mark.'}<br><a class="learn" href="/learn/safety-rating/">What does this mean?</a></dd>
           <dt>Registered</dt><dd>${date(c.added)}${ageAdded != null ? ` (${span(ageAdded)} ago)` : ''}</dd>
-          <dt>MCS-150 updated</dt><dd>${date(c.mcs150)} <a class="learn" href="learn-mcs-150.html">What is the MCS-150?</a></dd>
-          <dt>MCS-150 due</dt><dd><a href="tool-mcs150.html?dot=${c.dot}">${esc(mcsDue)}</a>${mayBeOverdue ? `<br><small class="overdue">No update in our data since the ${esc(monthYear(sched.prevDue))} due date, so it may be overdue. FMCSA's live record may be newer.</small>` : ''}</dd>
+          <dt>MCS-150 updated</dt><dd>${date(c.mcs150)} <a class="learn" href="/learn/mcs-150/">What is the MCS-150?</a></dd>
+          <dt>MCS-150 due</dt><dd><a href="/tools/mcs150/?dot=${c.dot}">${esc(mcsDue)}</a>${mayBeOverdue ? `<br><small class="overdue">No update in our data since the ${esc(monthYear(sched.prevDue))} due date, so it may be overdue. FMCSA's live record may be newer.</small>` : ''}</dd>
         </dl>
-        <p class="src">Update schedule from the USDOT number under 49 CFR 390.19T(b). <a href="tool-mcs150.html?dot=${c.dot}">How the due date works</a>. <a href="${BIENNIAL_URL}">FMCSA: updating your registration</a>.</p>
+        <p class="src">Update schedule from the USDOT number under 49 CFR 390.19T(b). <a href="/tools/mcs150/?dot=${c.dot}">How the due date works</a>. <a href="${BIENNIAL_URL}">FMCSA: updating your registration</a>.</p>
         ${c.cargo.length ? `<h3 class="cargo-head">Cargo hauled</h3><ul class="chips">${c.cargo.map((s) => {
           const cg = meta.cargo.find((x) => x.slug === s);
-          return `<li><a class="chip" href="ranking.html?st=${c.st}&r=cargo-${s}">${esc(cg ? cg.label : s)}</a></li>`;
+          return `<li><a class="chip" href="/rankings/?st=${c.st}&r=cargo-${s}">${esc(cg ? cg.label : s)}</a></li>`;
         }).join('')}</ul>` : ''}
       </section>
     </div>
@@ -348,7 +348,7 @@ function render(c, meta) {
     saveBtn.setAttribute('aria-pressed', String(on));
     $('.star', saveBtn).textContent = on ? '★' : '☆';
     $('.lbl', saveBtn).textContent = on ? 'Saved' : 'Save';
-    saveBtn.title = on ? 'Remove from your saved companies' : 'Save to your list on this device (see saved.html)';
+    saveBtn.title = on ? 'Remove from your saved companies' : 'Save to your list on this device (see /saved/)';
   };
   if (saveBtn) { paint(); saveBtn.addEventListener('click', () => { track(toggleSaved(c.dot) ? 'company_save' : 'company_unsave', { dot: c.dot }); paint(); }); }
   if (badgeOk) whenNear($('#badge-slot'), () => import('./carrier-badge.js')
@@ -368,7 +368,7 @@ function render(c, meta) {
   if ((i?.n || 0) >= 5) slot.classList.add('big'); // companies with inspections get the full violations card
   afterPaint(loadViolations);
   $('.print-btn').addEventListener('click', () => { track('company_print', { dot: c.dot }); loadViolations().then(() => window.print()); });
-  $('.page-actions a[href^="compare.html"]')?.addEventListener('click', () => track('company_compare_start', { dot: c.dot }));
+  $('.page-actions a[href^="/compare/"]')?.addEventListener('click', () => track('company_compare_start', { dot: c.dot }));
   // "Show as table" boxes come from charts.js and violations.js; toggle doesn't bubble, so listen in the capture phase.
   $('#main').addEventListener('toggle', (e) => { if (e.target.matches?.('details.table-view') && e.target.open) track('chart_table_open', { chart: e.target.closest('[id]')?.id || 'chart' }); }, true);
   track('company_view', { dot: c.dot, st: c.st, power_units: c.pu, has_oos_order: Boolean(c.oos), rating: c.rating || 'none', authority_active: authSum.active, rank_count: ranks.length });

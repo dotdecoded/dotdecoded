@@ -157,23 +157,33 @@ export const carrierName = (c) => nice(c.dba || c.name);
 
 // ---------------------------------------------------------------- layout
 
+/** '/learn/mc-number/' -> 'learn-mc-number', '/tools/hos/' -> 'tool-hos', '/' -> 'index' (the names
+ *  analytics used when pages were files like learn-mc-number.html, so reports stay comparable). */
+const pageType = (p) => p.replace(/^\/|\/$|\.html$/g, '').replace(/^tools\/(?=.)/, 'tool-').replace(/^rankings$/, 'ranking').replace(/\//g, '-') || 'index';
+
+/** The ticker band: a live label, then the items twice (the copy is aria-hidden) so the CSS scroll loops
+ *  without a gap. Same markup as the band scripts/build-pages.mjs writes into the article pages. */
+export function tickerHtml(items) {
+  return `<span class="tk-live"><i class="pulse"></i>FMCSA public data</span><div class="tk-win"><div class="tk-track">${items.join('')}<span class="tk-dup" aria-hidden="true">${items.join('')}</span></div></div>`;
+}
+
 export function layout(active) {
   // Pre-rendered pages (scripts/build-pages.mjs) ship their own header and footer; only wire them up.
   const pre = !!document.querySelector('.site-header');
   if (!pre) document.body.insertAdjacentHTML('afterbegin', `
-    <a class="skip" href="#main">Skip to content</a>
-    <div class="ticker" aria-label="Data status"><div class="wrap" id="ticker" tabindex="-1"><span><i class="pulse"></i>FMCSA public data</span><span>Loading</span></div></div>
+    <a class="skip" href="${location.pathname}#main">Skip to content</a>
+    <div class="ticker" aria-label="FMCSA data at a glance"><div class="wrap" id="ticker" tabindex="-1"><span class="tk-live"><i class="pulse"></i>FMCSA public data</span><div class="tk-win"><div class="tk-track"><span>Loading</span></div></div></div></div>
     <header class="site-header"><div class="wrap">
-      <a class="logo" href="./" aria-label="DOTDecoded home">DOT<span>Decoded</span></a>
+      <a class="logo" href="/" aria-label="DOTDecoded home">DOT<span>Decoded</span></a>
       <nav class="site-nav" aria-label="Main">
-        <a href="search.html" ${active === 'search' ? 'aria-current="page"' : ''}>Search</a>
-        <a href="states/" ${active === 'state' ? 'aria-current="page"' : ''}>States</a>
-        <a href="ranking.html" ${active === 'ranking' ? 'aria-current="page"' : ''}>Rankings</a>
-        <a href="compare.html" ${active === 'compare' ? 'aria-current="page"' : ''}>Compare</a>
-        <a href="tools.html" ${active === 'tools' || active === 'check' ? 'aria-current="page"' : ''}>Driver tools</a>
-        <a href="learn.html" ${active === 'learn' || active === 'about' ? 'aria-current="page"' : ''}>Learn</a>
+        <a href="/search/" ${active === 'search' ? 'aria-current="page"' : ''}>Search</a>
+        <a href="/states/" ${active === 'state' ? 'aria-current="page"' : ''}>States</a>
+        <a href="/rankings/" ${active === 'ranking' ? 'aria-current="page"' : ''}>Rankings</a>
+        <a href="/compare/" ${active === 'compare' ? 'aria-current="page"' : ''}>Compare</a>
+        <a href="/tools/" ${active === 'tools' || active === 'check' ? 'aria-current="page"' : ''}>Tools</a>
+        <a href="/learn/" ${active === 'learn' || active === 'about' ? 'aria-current="page"' : ''}>Learn</a>
       </nav>
-      ${document.getElementById('q') || document.getElementById('hero-q') ? '' : `<form class="cmd" role="search" action="search.html">
+      ${document.getElementById('q') || document.getElementById('hero-q') ? '' : `<form class="cmd" role="search" action="/search/">
         <label class="sr-only" for="cmd-q">Search by company name, USDOT or MC number</label>
         <span class="prompt" aria-hidden="true">&gt;</span>
         <input id="cmd-q" name="q" autocomplete="off" placeholder="Name, USDOT or MC">
@@ -181,6 +191,9 @@ export function layout(active) {
       </form>`}
       <button class="theme-toggle" type="button"><i aria-hidden="true"></i><span></span></button>
     </div></header>`);
+  // Pre-rendered pages ship one copy of the ticker figures; add the aria-hidden copy the scroll loops on.
+  const track = pre && $('.tk-track');
+  if (track && !$('.tk-dup', track)) track.insertAdjacentHTML('beforeend', `<span class="tk-dup" aria-hidden="true">${track.innerHTML}</span>`);
   setupThemeToggle();
   const cmd = document.getElementById('cmd-q');
   if (cmd) document.addEventListener('keydown', (e) => {
@@ -189,21 +202,20 @@ export function layout(active) {
   });
   if (!pre) document.body.insertAdjacentHTML('beforeend', `
     <footer class="site-footer"><div class="wrap">
-      <nav aria-label="Footer"><a href="./">Home</a><a href="search.html">Search</a><a href="ranking.html">Rankings</a><a href="compare.html">Compare</a><a href="check.html">Check a job offer</a><a href="tools.html">Driver tools</a><a href="saved.html">Saved companies</a><a href="learn.html">Learn</a><a href="about.html">How it works</a><a href="about.html#sources">Data sources</a><a href="about.html#privacy">Privacy</a><button class="linkish" type="button" id="cookie-settings">Cookie settings</button></nav>
+      <nav aria-label="Footer"><a href="/">Home</a><a href="/search/">Search</a><a href="/rankings/">Rankings</a><a href="/compare/">Compare</a><a href="/check/">Check a job offer</a><a href="/tools/">Driver tools</a><a href="/saved/">Saved companies</a><a href="/learn/">Learn</a><a href="/about/">How it works</a><a href="/about/#sources">Data sources</a><a href="/about/#privacy">Privacy</a><button class="linkish" type="button" id="cookie-settings">Cookie settings</button></nav>
       <p>Built from public FMCSA data on data.transportation.gov. Not affiliated with the U.S. Department of Transportation. Always confirm a company's live record on <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a>.</p>
       <p id="built-at"></p>
     </div></footer>
     <button class="btn lookup lookup-fab${['check', 'compare', 'search', 'tools', 'home'].includes(active) ? ' own-lookup' : ''}" type="button" aria-haspopup="dialog">Quick DOT lookup</button>`);
-  getMeta().then((m) => {
-    $('#ticker').innerHTML = [
-      ['<i class="pulse"></i>FMCSA public data', ''],
+  if (!pre) getMeta().then((m) => {
+    $('#ticker').innerHTML = tickerHtml([
       ['Built', date(m.builtAt.slice(0, 10))],
-      ['Window', `${date(m.window.start)} – ${date(m.window.end)}`],
+      ['Window', `${date(m.window.start)} to ${date(m.window.end)}`],
       ['Natl vehicle OOS', pct(m.national.vehicleOosRate)],
       ['Natl driver OOS', pct(m.national.driverOosRate)],
       ['Inspections', int(m.national.totalInsp)],
       ...m.states.map((s) => [`${s.st} carriers`, int(s.carriers)]),
-    ].map(([k, v]) => `<span>${k}${v ? `<b>${esc(v)}</b>` : ''}</span>`).join('');
+    ].map(([k, v]) => `<span>${esc(k)}<b>${esc(v)}</b></span>`));
     $('#built-at').textContent = `Data built ${date(m.builtAt.slice(0, 10))}, covering inspections and crashes from ${date(m.window.start)} to ${date(m.window.end)}.`; }).catch(() => {});
   setupLookup();
   setupTracking(active);
@@ -272,7 +284,7 @@ const clean = (v, n = 80) => clip(v, n).replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[em
 
 function setupTracking(active) {
   const q = new URLSearchParams(location.search);
-  const ctx = { page_type: document.body.dataset.page || (location.pathname.split('/').pop() || 'index.html').replace(/\.html$/, '') || 'index', nav_section: active || 'other', theme: document.documentElement.dataset.theme || 'auto' };
+  const ctx = { page_type: document.body.dataset.page || pageType(location.pathname), nav_section: active || 'other', theme: document.documentElement.dataset.theme || 'auto' };
   for (const k of ['st', 'city', 'cargo', 'r', 'dot', 'a', 'b', 'q']) if (q.get(k)) ctx[`page_${k}`] = clean(q.get(k));
   track('dd_page', ctx);
 

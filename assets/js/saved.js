@@ -31,7 +31,7 @@ async function main() {
   const dots = getSaved();
   if (!main.viewed) { main.viewed = true; track('saved_list_view', { count: dots.length }); }
   if (!dots.length) {
-    $('#main').innerHTML = `${head}<p class="nodata">You haven't saved any companies yet. Open a company page from <a href="search.html">search</a> and tap ☆ Save.</p>`;
+    $('#main').innerHTML = `${head}<p class="nodata">You haven't saved any companies yet. Open a company page from <a href="/search/">search</a> and tap ☆ Save.</p>`;
     return;
   }
 
@@ -44,7 +44,7 @@ async function main() {
   const oos = found.filter((c) => c.oos);
 
   $('#main').innerHTML = `${head}
-    ${oos.length ? `<div class="alerts">${oos.map((c) => `<div class="alert bad"><strong>Out-of-service order: ${esc(nice(c.dba || c.name))}</strong>FMCSA order dated ${date(c.oos.date)}. <a href="carrier.html?dot=${c.dot}">See the report</a>.</div>`).join('')}</div>` : ''}
+    ${oos.length ? `<div class="alerts">${oos.map((c) => `<div class="alert bad"><strong>Out-of-service order: ${esc(nice(c.dba || c.name))}</strong>FMCSA order dated ${date(c.oos.date)}. <a rel="nofollow" href="/carrier/?dot=${c.dot}">See the report</a>.</div>`).join('')}</div>` : ''}
     <section class="card">
       <h2>Saved <small class="muted">${dots.length} on this device</small></h2>
       <div id="saved-table"></div>

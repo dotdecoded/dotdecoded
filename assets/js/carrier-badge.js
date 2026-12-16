@@ -7,7 +7,7 @@ const SITE_ORIGIN = 'https://dotdecoded.com';
 
 /** The snippet itself: plain HTML, no colours of its own (it inherits the host site's text colour), no script. */
 function badgeSnippet(c, meta, vV, dV, windowText, saferUrl) {
-  const page = `${SITE_ORIGIN}/carrier.html?dot=${c.dot}`;
+  const page = `${SITE_ORIGIN}/carrier/?dot=${c.dot}`;
   const built = date(meta.builtAt.slice(0, 10));
   return `<div style="display:inline-block;max-width:340px;padding:10px 12px;border:1px solid currentColor;border-radius:4px;font:13px/1.45 system-ui,-apple-system,'Segoe UI',Arial,sans-serif;text-align:left">
 <a href="${esc(page)}" style="color:inherit;text-decoration:none"><strong>${esc(carrierName(c))}</strong> · USDOT ${c.dot}<br>

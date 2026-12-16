@@ -29,7 +29,7 @@ export function carrierCols(meta, { city = true } = {}) {
 
 export function nameCol({ city = true } = {}) {
   return { key: 'name', label: 'Carrier', asc: true, cls: 'name', val: (r) => r[ROW.name],
-    html: (r) => `<a href="carrier.html?dot=${r[ROW.dot]}">${esc(nice(r[ROW.name]))}</a><br><small>USDOT ${r[ROW.dot]}${city ? ` · ${esc(nice(r[ROW.city]))}` : ''}</small>` };
+    html: (r) => `<a rel="nofollow" href="/carrier/?dot=${r[ROW.dot]}">${esc(nice(r[ROW.name]))}</a><br><small>USDOT ${r[ROW.dot]}${city ? ` · ${esc(nice(r[ROW.city]))}` : ''}</small>` };
 }
 
 export function ratingCol() {
@@ -131,5 +131,5 @@ export function sortTable(host, rows, cols, opts = {}) {
 export function sourceLine(meta, { census = true, safety = true, extra = '' } = {}) {
   const s = meta.sources;
   const src = [census && s.census, ...(safety ? [s.inspections, s.crashes, s.oosOrders] : [])].filter(Boolean);
-  return `<p class="src">Built ${date(meta.builtAt.slice(0, 10))}.${safety ? ` Inspections and crashes ${date(meta.window.start)} – ${date(meta.window.end)}.` : ''} Sources: ${src.map((x) => `<a href="${x.url}">${esc(x.name)}</a>`).join(', ')}.${safety ? ' Crash counts include every reportable crash and do not show who was at fault.' : ''}${extra ? ` ${extra}` : ''} <a href="about.html">How it works</a>.</p>`;
+  return `<p class="src">Built ${date(meta.builtAt.slice(0, 10))}.${safety ? ` Inspections and crashes ${date(meta.window.start)} – ${date(meta.window.end)}.` : ''} Sources: ${src.map((x) => `<a href="${x.url}">${esc(x.name)}</a>`).join(', ')}.${safety ? ' Crash counts include every reportable crash and do not show who was at fault.' : ''}${extra ? ` ${extra}` : ''} <a href="/about/">How it works</a>.</p>`;
 }

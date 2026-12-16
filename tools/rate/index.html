@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- Google tag, with Consent Mode v2: denied by default in the EEA, UK and Switzerland, granted elsewhere; a saved choice from the banner overrides both -->
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  (function () {
+    var no = { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied' };
+    var yes = { ad_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted', analytics_storage: 'granted' };
+    gtag('consent', 'default', Object.assign({ region: ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH'], wait_for_update: 500 }, no));
+    gtag('consent', 'default', yes);
+    var c = null; try { c = localStorage.getItem('dd-consent'); } catch (e) {}
+    if (c === 'granted') gtag('consent', 'update', yes);
+    if (c === 'denied') gtag('consent', 'update', no);
+  })();
+  gtag('js', new Date());
+</script>
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-K33VF7V5"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="/">
+<title>Real rate per mile calculator | DOTDecoded</title>
+<meta name="description" content="Truck driver rate per mile calculator: see the advertised rate vs your real rate counting deadhead miles, and what is left after fuel.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%222%22 fill=%22%2308090b%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-family=%22Arial%22 font-weight=%22bold%22 font-size=%2216%22 text-anchor=%22middle%22 fill=%22%23f59a1b%22%3EDD%3C/text%3E%3C/svg%3E">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f1ede4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#08090b" media="(prefers-color-scheme: dark)">
+<script>try{var t=localStorage.getItem('dd-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/tools.css">
+<script type="module" src="/assets/js/tools/rate.js"></script>
+</head>
+<body>
+<main id="main" class="wrap narrow tool">
+  <p class="crumbs"><a href="/tools/">Driver tools</a> / Rate per mile</p>
+  <h1>Real rate per mile</h1>
+  <form class="card tool-form" id="form" novalidate>
+    <div class="fields">
+      <div class="field"><label for="pay">Load pays ($)</label><input id="pay" inputmode="decimal" autocomplete="off" placeholder="1500"></div>
+      <div class="field"><label for="loaded">Loaded miles</label><input id="loaded" inputmode="decimal" autocomplete="off" placeholder="500"></div>
+      <div class="field"><label for="deadhead">Empty miles</label><input id="deadhead" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="dh-hint"><small id="dh-hint">Deadhead to the pickup</small></div>
+    </div>
+    <details id="fuel-box">
+      <summary>Add fuel cost (optional)</summary>
+      <div class="fields">
+        <div class="field"><label for="fuel">Diesel ($ per gallon)</label><input id="fuel" inputmode="decimal" autocomplete="off" placeholder="Your price" aria-describedby="fuel-hint"><small id="fuel-hint">Type what you pay. Weekly averages: <a href="https://www.eia.gov/petroleum/gasdiesel/">EIA diesel prices</a>.</small></div>
+        <div class="field"><label for="mpg">Miles per gallon</label><input id="mpg" inputmode="decimal" autocomplete="off" placeholder="e.g. 6.5"></div>
+      </div>
+    </details>
+    <button class="btn secondary" type="reset">Clear</button>
+  </form>
+  <section id="out" class="tool-out" aria-live="polite"></section>
+  <section class="card">
+    <h2>How it works</h2>
+    <ul>
+      <li><b>Advertised rate</b> = pay ÷ loaded miles. That is the number on the load board.</li>
+      <li><b>Real rate</b> = pay ÷ (loaded + empty miles). Empty miles burn fuel and hours but pay nothing.</li>
+      <li><b>Fuel per mile</b> = diesel price ÷ miles per gallon, counted on every mile you drive.</li>
+    </ul>
+    <p class="src">An estimate only: it leaves out tolls, maintenance, insurance and your truck payment. Your inputs aren't sent anywhere; if analytics is on, we record the resulting rates to see how the tool is used; your last numbers are kept on this device only.</p>
+  </section>
+</main>
+</body>
+</html>

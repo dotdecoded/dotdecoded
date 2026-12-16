@@ -48,7 +48,7 @@ async function render() {
     unknown: ['info', 'No date on file', `We don’t have a usable MCS-150 date for this carrier. Check ${safer}.`],
   }[status];
   box.innerHTML = `<h2>Last update on file</h2>
-    <p><a href="carrier.html?dot=${dot}">${esc(carrierName(c))}</a>, USDOT ${dot}</p>
+    <p><a rel="nofollow" href="/carrier/?dot=${dot}">${esc(carrierName(c))}</a>, USDOT ${dot}</p>
     <div class="alert ${msg[0]}"><strong>${msg[1]}</strong>${msg[2]}</div>
     <p class="src">From FMCSA’s Company Census File${asOf}.</p>`;
 }

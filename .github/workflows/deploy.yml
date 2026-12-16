@@ -50,12 +50,12 @@ jobs:
 
       - name: Assemble the site (pages, assets, CNAME, article pages, sitemap)
         run: |
-          cp *.html _site/
-          cp -R assets _site/
-          [ -f CNAME ] && cp CNAME _site/ || true
+          # Fixed pages at their folder URLs (scripts/routes.mjs), assets, CNAME, old-name redirect stubs.
+          node scripts/build-fixed.mjs _site
           touch _site/.nojekyll
           node scripts/build-pages.mjs _site https://dotdecoded.com
           node scripts/build-sitemaps.mjs _site https://dotdecoded.com
+          node scripts/check-pages.mjs _site https://dotdecoded.com
           echo "files: $(find _site -type f | wc -l)  size: $(du -sh _site | cut -f1)"
           # GitHub Pages refuses sites over 1 GB: fail here, with the number, rather than at upload.
           bytes=$(find _site -type f -print0 | xargs -0 stat -c %s | awk '{s+=$1} END {print s}')

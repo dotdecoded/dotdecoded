@@ -7,7 +7,7 @@ import { placeName } from './states.js';
 import { goToPage, rankingPagePath, statePagePath, STATES_HUB } from './paths.js';
 
 // Breadcrumb link for a place: national lists have no state page.
-const placeCrumb = (st) => (st === 'US' ? 'United States' : `<a href="state.html?st=${st}">${st}</a>`);
+const placeCrumb = (st) => (st === 'US' ? 'United States' : `<a href="/state/?st=${st}">${st}</a>`);
 
 layout('ranking');
 main().catch(fail);
@@ -38,7 +38,7 @@ async function main() {
   // The list's first view (v2: first rows + description; old layout: the whole list).
   const r = info.count ? rankingFromFile(await getJSON(rankingPath(st, slug, s)), slug) : null;
   const head = `
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Home</a> › ${placeCrumb(st)} › <a href="ranking.html?st=${st}">Rankings</a> › ${esc(short(info.title))}</nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › ${placeCrumb(st)} › <a href="/rankings/?st=${st}">Rankings</a> › ${esc(short(info.title))}</nav>
     <h1>${esc(info.title)}</h1>
     <p class="lede">${esc((r && r.description) || info.description || '')}</p>`;
   const switcher = `<div class="toolbar"><label for="switch">Other rankings</label>
@@ -73,21 +73,21 @@ async function main() {
 }
 
 function bindSwitch(st) {
-  $('#switch').addEventListener('change', (e) => { location.href = `ranking.html?st=${st}&r=${e.target.value}`; });
+  $('#switch').addEventListener('change', (e) => { location.href = `/rankings/?st=${st}&r=${e.target.value}`; });
 }
 
 function renderIndex(st, s, meta, missing, short) {
   document.title = `${st === 'US' ? 'National' : placeName(st)} trucking rankings | DOTDecoded`;
   const card = (r) => (r.count
-    ? `<a class="result" href="ranking.html?st=${st}&r=${r.slug}"><b>${esc(short(r.title))}</b><span class="meta">${plural(r.count, 'carrier')} qualify</span></a>`
+    ? `<a class="result" href="/rankings/?st=${st}&r=${r.slug}"><b>${esc(short(r.title))}</b><span class="meta">${plural(r.count, 'carrier')} qualify</span></a>`
     : `<div class="result lists-empty"><b>${esc(short(r.title))}</b><span class="meta">Not enough data yet</span></div>`);
   const known = new Set(GROUPS.map((g) => g.key));
   const groups = [...GROUPS, { key: 'other', title: 'Other lists', note: '' }];
   const nc = s.newCompanies;
   $('#main').innerHTML = `
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="./">Home</a> › ${placeCrumb(st)} › Rankings</nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › ${placeCrumb(st)} › Rankings</nav>
     <h1>${st === 'US' ? 'National' : esc(placeName(st))} trucking rankings</h1>
-    ${st !== 'US' && meta.nationalRankings ? '<p class="muted"><a href="ranking.html?st=US">See the national lists</a></p>' : ''}
+    ${st !== 'US' && meta.nationalRankings ? '<p class="muted"><a href="/rankings/?st=US">See the national lists</a></p>' : ''}
     <p class="lede">Lists built from public FMCSA records. Safety lists only include fleets with enough inspections to judge; everything else says “not enough data”.</p>
     ${missing ? `<div class="alert warn"><strong>Ranking not found</strong>There is no “${esc(missing)}” list for ${st}.</div>` : ''}
     ${groups.map((g) => {
@@ -97,8 +97,8 @@ function renderIndex(st, s, meta, missing, short) {
         <div class="grid ${g.key === 'cargo' ? 'three' : 'two'} lists-grid">${list.map(card).join('')}</div></section>`;
     }).join('')}
     ${nc ? `<section class="card"><h2>New companies</h2><div class="grid two lists-grid">
-      <a class="result" href="new.html?st=${st}"><b>Registered in the last 7 days</b><span class="meta">${plural(nc.week, 'carrier')}</span></a>
-      <a class="result" href="new.html?st=${st}&span=month"><b>Registered in the last 30 days</b><span class="meta">${plural(nc.month, 'carrier')}</span></a>
+      <a class="result" href="/new/?st=${st}"><b>Registered in the last 7 days</b><span class="meta">${plural(nc.week, 'carrier')}</span></a>
+      <a class="result" href="/new/?st=${st}&span=month"><b>Registered in the last 30 days</b><span class="meta">${plural(nc.month, 'carrier')}</span></a>
     </div></section>` : ''}
     ${sourceLine(meta)}`;
 }

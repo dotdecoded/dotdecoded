@@ -437,3 +437,78 @@ body.consent-open .lookup-fab { display: none; }
 body.consent-open main { padding-bottom: 7rem; }
 .linkish { background: none; border: 0; padding: .3rem 0; min-height: 24px; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 @media print { .consent { display: none; } }
+
+/* ---- Terminal polish (2026-12-15). The look stays a financial data terminal: amber on near-black (paper
+   variant in light mode), a stock-ticker band, monospace tabular figures and small uppercase mono labels.
+   What changed is the order: one grid and spacing, thin rules, quote-box tiles with up/down moves against
+   the national figure, a one-row phone header, key columns only on phones, readable sans for post text. ---- */
+/* Ticker band: a fixed live label, then a slow scroll of figures that loops (the copy is aria-hidden). */
+.ticker .wrap { display: flex; overflow: hidden; }
+.ticker .tk-live { flex: none; padding-right: .9rem; border-right: 1px solid var(--line); color: var(--accent); }
+.ticker .tk-win { flex: 1; min-width: 0; overflow: hidden; }
+.ticker .tk-track { display: inline-flex; white-space: nowrap; animation: tk-scroll 260s linear infinite; }
+.ticker .tk-dup { display: inline-flex; }
+.ticker .tk-track span:first-child { padding-left: .9rem; color: inherit; }
+.ticker:hover .tk-track, .ticker:focus-within .tk-track { animation-play-state: paused; }
+@keyframes tk-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .ticker .tk-track { animation: none; }
+  .ticker .tk-dup { display: none; }
+  .ticker .tk-win { overflow-x: auto; scrollbar-width: none; }
+}
+:root:not([data-theme="dark"]) .ticker { --good-ink: #5fdc8f; --bad-ink: #ff8a80; }
+.ticker .dn { margin-left: .35rem; }
+/* Up/down against national: arrow and sign in text, colour as a second cue. */
+.dn { font: 600 .8em var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dn-bad { color: var(--bad-ink); }
+.dn-good { color: var(--good-ink); }
+.dn-flat { color: var(--text-2); }
+/* Quote-box tiles */
+.tile .value { font-size: 1.55rem; }
+.tile .note { font-size: .78rem; margin-top: .1rem; }
+.tile .note .dn { font-size: .78rem; margin-right: .15rem; }
+/* Phones: the six nav links on one row under the logo (scrolls sideways if a phone is very narrow). */
+@media (max-width: 640px) {
+  :root { --hdr-nav: 2.75rem; }
+  .site-header .site-nav { display: flex; justify-content: space-between; overflow-x: auto; scrollbar-width: none; margin: 0 -.3rem; border-top: 1px solid var(--line); }
+  .site-header .site-nav::-webkit-scrollbar { display: none; }
+  .site-header .site-nav a { flex: none; padding: 0 .3rem; font-size: .66rem; letter-spacing: .05em; white-space: nowrap; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tile { padding: .65rem .7rem; }
+  .tile .value { font-size: 1.25rem; }
+  td.name { min-width: 9rem; }
+  th, td { padding-left: .45rem; padding-right: .45rem; }
+}
+/* Phones: key columns only; secondary columns (.x) come back from 601 px. Never a sideways-scrolling table. */
+@media (max-width: 600px) { .t .x { display: none; } }
+/* Generated posts: readable sans for the prose, question headings in sentence case, data stays mono. */
+.post .answer { font-size: 1.15rem; line-height: 1.5; max-width: 48rem; margin: .2rem 0 .4rem; color: var(--text); }
+.post .prose { max-width: 48rem; }
+.post .prose p, .post .answer { font-family: var(--font); }
+.post .searchbar { max-width: 620px; margin: 1rem 0 .5rem; }
+.sec { margin: 2rem 0; }
+.sec > h2, .faq > h2 { font: 650 1.22rem/1.25 var(--font); letter-spacing: -.01em; text-transform: none; color: var(--text); padding-bottom: .45rem; margin-bottom: .75rem; border-bottom: 1px solid var(--line-2); }
+.sec > h2::before, .faq > h2::before { content: ""; display: inline-block; width: 3px; height: .8em; background: var(--accent-fill); margin-right: .55rem; vertical-align: -.05em; }
+.sec h3, .faq h3, .advice h3 { font: 650 1rem/1.3 var(--font); text-transform: none; letter-spacing: 0; color: var(--text); margin: 1rem 0 .3rem; }
+.sec .tbl { border: 1px solid var(--line); background: var(--surface); }
+.sec .tbl tr:last-child td { border-bottom: 0; }
+.sec .muted { font-size: .9rem; }
+.sec .tbl-foot { font-size: .92rem; }
+.advice { display: grid; gap: .5rem 2rem; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); max-width: 72rem; }
+.advice p { margin: 0; }
+.faq { margin: 2rem 0; max-width: 48rem; }
+.faq p { margin: 0 0 .4rem; }
+.facts-grid { display: grid; gap: 0 2.5rem; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); }
+.facts-grid .sec { margin: 1rem 0; }
+.facts-grid .sec > h2 { font-size: 1.08rem; }
+ol.facts { padding-left: 1.6rem; margin: 0 0 .6rem; font-variant-numeric: tabular-nums; }
+ol.facts li { padding: .2rem 0; border-bottom: 1px solid var(--line); }
+ol.facts li::marker { font: .85em var(--mono); color: var(--text-2); }
+@media (max-width: 640px) {
+  .sec .t th, .sec .t td.l { white-space: normal; }
+  .sec .t td.name { min-width: 7.5rem; }
+  .table-wrap { max-width: 100%; }
+}
+.post > h1:first-child { margin-top: 1.5rem; }
+.post .src { margin-bottom: 1rem; }
+.sec .t td.nw { white-space: nowrap; }

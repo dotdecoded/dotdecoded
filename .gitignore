@@ -13,11 +13,17 @@ node_modules/
 *.log
 
 # Written at deploy by scripts/build-pages.mjs and build-sitemaps.mjs (never committed)
-/state/
-/city/
+# (the interactive views /state/index.html and /city/index.html are fixed pages and stay tracked)
+/state/*
+!/state/index.html
+/city/*
+!/city/index.html
 /us/
 /states/
 /404.html
+# Old file names (about.html, tool-hos.html, ...): redirect stubs written by scripts/build-fixed.mjs
+/*.html
+!/index.html
 /pages.json
 /sitemap*.xml
 /robots.txt

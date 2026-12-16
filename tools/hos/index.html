@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- Google tag, with Consent Mode v2: denied by default in the EEA, UK and Switzerland, granted elsewhere; a saved choice from the banner overrides both -->
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  (function () {
+    var no = { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied' };
+    var yes = { ad_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted', analytics_storage: 'granted' };
+    gtag('consent', 'default', Object.assign({ region: ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH'], wait_for_update: 500 }, no));
+    gtag('consent', 'default', yes);
+    var c = null; try { c = localStorage.getItem('dd-consent'); } catch (e) {}
+    if (c === 'granted') gtag('consent', 'update', yes);
+    if (c === 'denied') gtag('consent', 'update', no);
+  })();
+  gtag('js', new Date());
+</script>
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-K33VF7V5"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="/">
+<title>Hours-of-service planner | DOTDecoded</title>
+<meta name="description" content="Plan your day under the federal hours-of-service rules: time left on the 11-hour and 14-hour clocks, when the 30-minute break is due, and hours left on the 60/70-hour cycle.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%222%22 fill=%22%2308090b%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-family=%22Arial%22 font-weight=%22bold%22 font-size=%2216%22 text-anchor=%22middle%22 fill=%22%23f59a1b%22%3EDD%3C/text%3E%3C/svg%3E">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f1ede4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#08090b" media="(prefers-color-scheme: dark)">
+<script>try{var t=localStorage.getItem('dd-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/tools.css">
+<script type="module" src="/assets/js/tools/hos.js"></script>
+</head>
+<body>
+<main id="main" class="wrap narrow tool">
+  <p class="crumbs"><a href="/tools/">Driver tools</a> / Hours of service</p>
+  <h1>Hours-of-service planner</h1>
+  <div class="alert warn notice" id="notice"><strong>Planning aid, not a log: your ELD is the official record</strong>Property carriers only. Leaves out sleeper-berth splits, adverse conditions, short-haul, passenger carriers and state rules.</div>
+  <form class="card tool-form" id="form" novalidate>
+    <div class="fields">
+      <div class="field"><label for="start">On duty at, after 10h off</label><input id="start" type="time"></div>
+      <div class="field"><label for="now">Time now</label><div class="inline"><input id="now" type="time"><button class="btn secondary" type="button" id="now-btn">Now</button></div></div>
+    </div>
+    <fieldset class="hm">
+      <legend>Driving so far this shift</legend>
+      <div class="fields pair">
+        <div class="field unit"><input id="dh" inputmode="numeric" autocomplete="off" placeholder="0"><label for="dh">hours</label></div>
+        <div class="field unit"><input id="dm" inputmode="numeric" autocomplete="off" placeholder="0"><label for="dm">min</label></div>
+      </div>
+    </fieldset>
+    <fieldset class="hm">
+      <legend>Driving since your last 30-minute break</legend>
+      <div class="fields pair">
+        <div class="field unit"><input id="bh" inputmode="numeric" autocomplete="off" placeholder="same" aria-describedby="b-hint"><label for="bh">hours</label></div>
+        <div class="field unit"><input id="bm" inputmode="numeric" autocomplete="off" placeholder="same" aria-describedby="b-hint"><label for="bm">min</label></div>
+      </div>
+      <small id="b-hint">Leave blank if no break yet.</small>
+    </fieldset>
+    <details id="cycle-box">
+      <summary>Weekly limit, 60 or 70 hours (optional)</summary>
+      <div class="field"><label for="cycle">Your cycle</label>
+        <select id="cycle"><option value="70">70 hours in 8 days (carrier runs every day)</option><option value="60">60 hours in 7 days (carrier does not run every day)</option></select>
+      </div>
+      <fieldset class="hm">
+        <legend id="cycle-legend">On duty in the last 8 days, today included</legend>
+        <div class="fields pair">
+          <div class="field unit"><input id="ch" inputmode="numeric" autocomplete="off" placeholder="0"><label for="ch">hours</label></div>
+          <div class="field unit"><input id="cm" inputmode="numeric" autocomplete="off" placeholder="0"><label for="cm">min</label></div>
+        </div>
+      </fieldset>
+    </details>
+  </form>
+  <section id="out" class="tool-out" aria-live="polite"></section>
+  <section class="card">
+    <h2>The rules this uses</h2>
+    <ul>
+      <li><b>10 hours off first.</b> You may not drive without first taking 10 consecutive hours off duty. <small>49 CFR 395.3(a)(1)</small></li>
+      <li><b>14-hour window.</b> You may not drive after 14 consecutive hours after coming on duty. Breaks and off-duty time inside the window do not stop that clock. <small>395.3(a)(2)</small></li>
+      <li><b>11 hours of driving</b> in that 14-hour window. <small>395.3(a)(3)(i)</small></li>
+      <li><b>30-minute break.</b> Driving is not allowed once more than 8 hours of <i>driving time</i> have passed without a 30-minute break in a row. The break can be off duty, sleeper berth or on duty not driving, or a mix. On-duty time that isn’t driving does not count toward the 8 hours. <small>395.3(a)(3)(ii); “driving time” is time at the controls, 395.2</small></li>
+      <li><b>60 or 70 hours.</b> No driving after 60 hours on duty in 7 days if your carrier doesn’t run every day, or 70 hours in 8 days if it does. Driving counts as on duty. <small>395.3(b)</small></li>
+      <li><b>34-hour restart.</b> The 7 or 8 day period can start over after 34 or more hours off duty in a row. <small>395.3(c)</small></li>
+    </ul>
+    <p class="src">This planner assumes your break is taken off duty. A break spent on duty (not driving) still satisfies the break rule but counts toward 60/70. Rules checked on <span class="checked"></span> against <a href="https://www.ecfr.gov/current/title-49/subtitle-B/chapter-III/subchapter-B/part-395/subpart-A/section-395.3">49 CFR 395.3 on eCFR</a>. FMCSA’s plain-English summary: <a href="https://www.fmcsa.dot.gov/regulations/hours-service/summary-hours-service-regulations">Summary of hours of service regulations</a>.</p>
+  </section>
+</main>
+</body>
+</html>

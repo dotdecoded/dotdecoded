@@ -21,7 +21,7 @@ form.addEventListener('submit', (e) => {
   e.preventDefault();
   ac.close();
   const v = input.value.trim();
-  history.replaceState(null, '', v ? `?q=${encodeURIComponent(v)}` : location.pathname);
+  history.replaceState(null, '', v ? `${location.pathname}?q=${encodeURIComponent(v)}` : location.pathname);
   run(v).catch(fail);
 });
 
@@ -55,7 +55,7 @@ function renderRecent() {
   recentBox.hidden = !list.length;
   recentBox.innerHTML = list.length ? `
     <div class="recent-head"><h2 id="recent-title">Recent lookups</h2><button type="button" class="linkish" id="recent-clear">Clear</button></div>
-    <ul class="recent-list" aria-labelledby="recent-title">${list.map((r) => `<li><a class="chip" href="carrier.html?dot=${r.dot}"><b>${esc(nice(r.name))}</b> <span>USDOT ${r.dot}${r.city ? ` · ${esc(nice(r.city))}${multiState && r.st ? `, ${esc(r.st)}` : ''}` : ''}</span></a></li>`).join('')}</ul>
+    <ul class="recent-list" aria-labelledby="recent-title">${list.map((r) => `<li><a class="chip" rel="nofollow" href="/carrier/?dot=${r.dot}"><b>${esc(nice(r.name))}</b> <span>USDOT ${r.dot}${r.city ? ` · ${esc(nice(r.city))}${multiState && r.st ? `, ${esc(r.st)}` : ''}` : ''}</span></a></li>`).join('')}</ul>
     <p class="src">Kept only in this browser, on this device.</p>` : '';
 }
 
@@ -70,7 +70,7 @@ async function run(q) {
     lastTerm = safeTerm(q);
     track('search', { search_term: lastTerm, results: c ? 1 : 0, state_filter: 'all' });
     if (!c) track('search_no_results', { search_term: lastTerm });
-    if (c) { rememberLookup(c); location.replace(`carrier.html?dot=${c.dot}`); return; }
+    if (c) { rememberLookup(c); location.replace(`/carrier/?dot=${c.dot}`); return; }
     out.innerHTML = `<p>No active carrier with ${p.type === 'mc' ? 'MC' : 'USDOT or MC'} number <b>${p.n}</b> among companies based in ${esc(coveragePhrase(meta.states.map((s) => s.st)))}. Try the official <a href="https://safer.fmcsa.dot.gov/CompanySnapshot.aspx">FMCSA SAFER snapshot</a>.</p>`;
     return;
   }
@@ -84,7 +84,7 @@ async function run(q) {
   out.innerHTML = shown.length
     ? `<div class="results-head"><p class="muted">${shown.length >= MAX_RESULTS ? `Top ${MAX_RESULTS} matches, closest names first. Add a word to narrow it down.` : `${shown.length} match${shown.length === 1 ? '' : 'es'}, closest names first.`}</p>
        ${states.length > 1 ? `<label class="st-filter">State <select id="st-filter"><option value="">All (${states.length})</option>${states.map((s) => `<option value="${esc(s)}">${esc(placeName(s))} (${shown.filter((r) => r.st === s).length})</option>`).join('')}</select></label><span class="muted" id="st-count" role="status"></span>` : ''}</div>
-       <div class="results">${shown.map((r) => `<a class="result" href="carrier.html?dot=${r.dot}" data-dot="${r.dot}"${r.st ? ` data-st="${esc(r.st)}"` : ''}>
+       <div class="results">${shown.map((r) => `<a class="result" rel="nofollow" href="/carrier/?dot=${r.dot}" data-dot="${r.dot}"${r.st ? ` data-st="${esc(r.st)}"` : ''}>
          <b>${esc(displayName(r))}</b>${r.dba ? ` <small class="muted">(${esc(nice(r.name))})</small>` : ''}
          <span class="meta">USDOT ${r.dot} · ${esc(placeText(r))} · ${esc(trucksText(r))}</span></a>`).join('')}</div>
        <p class="src">Truck counts are reported by each company and not checked by FMCSA. Counts that cannot be right are shown as “unclear”.
