@@ -492,6 +492,11 @@ async function pageList(samples, browser) {
     const ok = await fetch(BASE + url, { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
     if (ok) add('schools', url, { data: true, label: url.split('/')[1] });
   }
+  // New companies this week (pre-rendered, built only when there are enough): the national post and each tested state's post.
+  for (const url of ['us/new-this-week/', ...Object.keys(samples.states).map((st) => `state/${st.toLowerCase()}/new-this-week/`)]) {
+    const ok = await fetch(BASE + url, { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
+    if (ok) add('newWeek', url, { data: true, label: url.split('/')[1] });
+  }
   add('state', 'state/?st=ZZ', { notFound: true, label: 'unknown state' });
   add('compare', 'compare/', { label: 'empty' });
   add('check', 'check/', { label: 'empty' });

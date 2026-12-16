@@ -25,6 +25,7 @@
 .lists-tabs a:hover { color: var(--text); background: var(--surface-2); }
 .lists-tabs a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
 td.lists-wrap { white-space: normal; min-width: 9rem; }
+td.new-cargo { white-space: normal; min-width: 15rem; } /* cargo lists on the new-this-week posts (assets/js/new-week.js) */
 .lists-tile-date { font-size: 1.15rem; padding: .3rem 0 .25rem; }
 .lists-one-col { grid-template-columns: 1fr; }
 .lists-tiles-tight { margin: 0 0 .5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }

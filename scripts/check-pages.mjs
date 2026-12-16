@@ -3,8 +3,8 @@
 // Usage: node scripts/check-pages.mjs <siteDir> [origin]   (run after build-fixed, build-pages, build-sitemaps)
 // - every generated page: unique title and description, a self canonical, JSON-LD blocks that parse and
 //   include the types its kind needs (FAQPage questions must be visible on the page), no em or en dashes
-// - every page (generated and fixed): every internal link resolves to a file in the site, and no link the
-//   site writes points at an old .html address
+// - every page (generated and fixed): every internal link resolves to a file in the site (and a #fragment into a
+//   generated page to an id on it), and no link the site writes points at an old .html address
 // - sitemap.xml lists only pages that exist and are indexable
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,6 +21,7 @@ const NEED = {
   cityList: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
   city: ['Article', 'BreadcrumbList', 'FAQPage'],
   newWeek: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
+  newUs: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
   hub: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
   schools: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
   schoolsCity: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
@@ -45,8 +46,12 @@ function checkLinks(p, html) {
     if (u.pathname !== '/' && !u.pathname.endsWith('/')) { fail(p, `link without a trailing slash: ${raw}`); continue; }
     if (u.pathname !== u.pathname.toLowerCase()) fail(p, `link not lowercase: ${raw}`);
     if (!has(u.pathname)) fail(p, `broken link: ${raw}`);
+    else if (u.hash && kinds[u.pathname] && !idsOf(u.pathname).has(decodeURIComponent(u.hash.slice(1)))) fail(p, `link to a missing anchor: ${raw}`);
   }
 }
+// ids of a generated page, for links with a #fragment into it (state hubs link to their section of /us/new-this-week/).
+const ids = new Map();
+const idsOf = (p) => { if (!ids.has(p)) ids.set(p, new Set([...fs.readFileSync(fileOf(p), 'utf8').matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]))); return ids.get(p); };
 
 const titles = new Map(), descs = new Map();
 const typeCount = {};

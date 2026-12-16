@@ -26,8 +26,8 @@
  *                                        suspension notices, into <BUILD_PARTS_DIR>/global/
  *                               state    one part per place in STATES, into <BUILD_PARTS_DIR>/data-<ST>/
  *                                        (needs the global part there)
- *                               assemble everything across places (national lists, carrier shards, MC files,
- *                                        search, meta.json, build.json) from the global part and the
+ *                               assemble everything across places (national lists, the national new-this-week
+ *                                        files, carrier shards, MC files, search, meta.json, build.json) from the global part and the
  *                                        data-<ST> parts of every place in STATES, then the usual swap into data/
  *                               Unset (default): all three in one process, which is exactly the same code
  *                               path, so a staged build and a one-shot build of the same responses write the
@@ -52,7 +52,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { encodeCarrier, carrierShardPath, mcShardPath, CARRIER_FIELDS, normKey, slugify as layoutSlug, cityHash } from '../assets/js/datalayout.js';
+import { encodeCarrier, carrierShardPath, mcShardPath, CARRIER_FIELDS, normKey, slugify as layoutSlug, cityHash, NEW_WEEK_PART_ROWS, usNewWeekPath } from '../assets/js/datalayout.js';
 import { createSodaFetch } from './soda-fetch.mjs';
 import { AUTH_SOURCES, fetchSuspensions, fetchStateAuthority, buildAuthority } from './authority.mjs';
 
@@ -1290,6 +1290,31 @@ async function mergePart(dir, move) {
   }
 }
 
+/**
+ * The national "new this week" files (usNewWeekPath in datalayout.js): every place's registrations of
+ * the last 7 days, read back from the states/<ST>-new.json files the place parts wrote, newest first
+ * (then place order, then each place's own order). Assembly only, so staged and one-shot builds match.
+ */
+async function writeUsNewWeek() {
+  const rows = [];
+  let head = null;
+  for (const st of STATES) {
+    const n = JSON.parse(await readFile(path.join(OUT, 'states', `${st}-new.json`), 'utf8'));
+    if (!head) head = { asOf: n.asOf, from: n.from, days: n.days, cols: ['st', ...n.cols] };
+    const added = n.cols.indexOf('added');
+    for (const r of n.rows) if (r[added] > n.from.week) rows.push([st, ...r]);
+    if (n.latestAdded > (head.latestAdded || '')) head.latestAdded = n.latestAdded;
+  }
+  if (!head) return;
+  const a = head.cols.indexOf('added');
+  rows.sort((x, y) => y[a].localeCompare(x[a])); // stable: place order, then the place's own order
+  const parts = Math.max(1, Math.ceil(rows.length / NEW_WEEK_PART_ROWS));
+  const rel = (i) => usNewWeekPath(i).slice('data/'.length);
+  await writeJSON(rel(1), { st: 'US', ...head, total: rows.length, parts, rows: rows.slice(0, NEW_WEEK_PART_ROWS) });
+  for (let i = 2; i <= parts; i++) await writeJSON(rel(i), { part: i, rows: rows.slice((i - 1) * NEW_WEEK_PART_ROWS, i * NEW_WEEK_PART_ROWS) });
+  log(`New this week (US): ${rows.length.toLocaleString()} carriers in ${parts} file${parts === 1 ? '' : 's'}`);
+}
+
 async function main() {
   const t0 = Date.now();
   log(`Building ${STATES.join(', ')} | layout ${LAYOUT} | window ${WINDOW.start}–${WINDOW.end} | anchor ${now.toISOString()}${PHASE ? ` | phase ${PHASE}, parts in ${PARTS_DIR}` : ''}${APP_TOKEN ? '' : ' | no app token'}`);
@@ -1359,6 +1384,7 @@ async function main() {
     nationalIndex = index;
     await writeJSON('states/US.json', { st: 'US', name: 'United States', national: true, states: STATES, rankings: index });
   }
+  if (nationalLists) await writeUsNewWeek();
   const fin = await finalize(layoutMeta, patches);
   log(`Finalized: ${fin.shards.toLocaleString()} carrier shards (largest ${Math.round(fin.biggestShard / 1024)} KB raw${fin.gzMax ? `, ${(fin.gzMax / 1024).toFixed(1)} KB gz; median ${(fin.gzMedian / 1024).toFixed(1)} KB gz` : ''}), ${fin.mc.files} MC files, ${fin.search.files} search files${fin.search.biggest ? ` (largest ${Math.round(fin.search.biggest / 1024)} KB)` : ''}, ${patches.size} carriers with national ranks`);
   const fileCap = LAYOUT === 2 ? await checkFileCap() : null;

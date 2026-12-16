@@ -5,7 +5,7 @@
 //   origin:  default https://dotdecoded.com
 // Writes: states/index.html (hub), state/<st>/index.html (56), state/<st>/<ranking>/index.html (every
 //   list with a count), us/<ranking>/index.html (national lists), city/<st>/<city>/index.html (cities
-//   that pass CITY_PAGE_MIN in assets/js/paths.js), state/<st>/new-this-week/, the home page index.html
+//   that pass CITY_PAGE_MIN in assets/js/paths.js), state/<st>/new-this-week/, us/new-this-week/, the home page index.html
 //   (national facts; not when siteDir is the repo itself), the CDL school posts us/cdl-schools/, state/<st>/cdl-schools/
 //   and city/<st>/<city>/cdl-schools/ (when data/schools/ exists, from scripts/build-schools.mjs), 404.html, and pages.json (every path + lastmod,
 //   read by build-sitemaps.mjs and check-pages.mjs). Add --record to save new pages' first-publish dates.
@@ -19,6 +19,7 @@ import { FIXED } from './routes.mjs';
 import { sortableTables } from './table-markup.mjs';
 import { cityHasPage, cityPagePath, statePagePath, rankingPagePath, schoolsPagePath, schoolsCityPath, CITY_PAGE_MIN, STATES_HUB } from '../assets/js/paths.js';
 import { slugify } from '../assets/js/datalayout.js';
+import { newHead, newRow } from '../assets/js/new-week.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = path.resolve(process.argv[2] || '.');
@@ -221,7 +222,7 @@ const US_LIST_LABELS = { safest: 'Safest U.S. fleets', biggest: 'Biggest U.S. fl
 let footerCache = null;
 const footer = () => (footerCache ||= footerHtml({
   stateHref: (st) => (statePagesBuilt.has(st) ? statePagePath(st) : `/state/?st=${st}`),
-  lists: [...Object.entries(US_LIST_LABELS).filter(([slug]) => natSlugs.has(slug)).map(([slug, label]) => [label, rankingPagePath('US', slug)]), ['New companies this week', '/#new']],
+  lists: [...Object.entries(US_LIST_LABELS).filter(([slug]) => natSlugs.has(slug)).map(([slug, label]) => [label, rankingPagePath('US', slug)]), ['New companies this week', NEW_US ? NEW_US_PATH : '/#new']],
   asOf: longDate(BUILT), year: YEAR,
 }));
 
@@ -463,8 +464,9 @@ function listAdvice(it, place) {
 }
 
 /** Advice for a new-companies post: vetting a brand-new carrier. */
-function newAdvice(where, week, inter, intra, solo, inspected) {
-  const W = esc(where), n = week.length;
+// home: where an intrastate carrier stays (the place itself; "their home state" on the national post).
+function newAdvice(where, week, inter, intra, solo, inspected, home = where) {
+  const W = esc(where), H = esc(home), n = week.length;
   const gen = [`New registrations show where trucking is growing in ${W}: ${plural(n, 'company', 'companies')} this week.`, 'A new company has no inspection or crash history yet, so judge it by how it answers questions, not by its numbers.'];
   const drv = [`A brand-new company has no record yet${inspected ? ` (${plural(inspected, 'of these has', 'of these have')} a roadside inspection so far)` : ''}, so the numbers here cannot tell you how it runs.`];
   if (solo / n >= 0.5) drv.push(`Most of this week's registrations (${int(solo)} of ${int(n)}) report one truck or none, so most are owner-operators setting up, not fleets hiring.`);
@@ -472,8 +474,8 @@ function newAdvice(where, week, inter, intra, solo, inspected) {
   drv.push('If one offers you a job, ask how long it has run under this number, who maintains the trucks, and how and when you get paid, and get the offer in writing. Honest employers do not ask you to pay to get a job.');
   drv.push(`Run the USDOT number through our ${LINK.offer}.`);
   const shp = ['A new USDOT number is a registration, not proof the company is running trucks. FMCSA gives a new carrier a safety audit within its first 12 months (120 days for passenger carriers), so there is no audit and no rating yet.'];
-  if (intra && inter) shp.push(`${int(inter)} of this week's carriers registered as interstate; the other ${int(intra)} told FMCSA they stay in ${W} and are not set up for loads that cross state lines.`);
-  else if (!inter) shp.push(`None of this week's carriers registered as interstate, so none is set up for loads that leave ${W}.`);
+  if (intra && inter) shp.push(`${int(inter)} of this week's carriers registered as interstate; the other ${int(intra)} told FMCSA they stay in ${H} and are not set up for loads that cross state lines.`);
+  else if (!inter) shp.push(`None of this week's carriers registered as interstate, so none is set up for loads that leave ${H}.`);
   shp.push(`Before you book a new carrier, confirm its ${LINK.authority} is active (new authority only turns on once insurance is filed), check that the phone and email you were given match its FMCSA record, and start with small loads.`);
   return advice(gen, drv, shp);
 }
@@ -481,7 +483,7 @@ function newAdvice(where, week, inter, intra, solo, inspected) {
 // ---------------------------------------------------------------- output
 const out = [];      // [path, lastmod]
 let bytes = 0;
-const counts = { state: 0, ranking: 0, newWeek: 0, national: 0, city: 0, cityList: 0, hub: 0, home: 0, schools: 0, schoolsCity: 0, schoolsHub: 0 };
+const counts = { state: 0, ranking: 0, newWeek: 0, newUs: 0, national: 0, city: 0, cityList: 0, hub: 0, home: 0, schools: 0, schoolsCity: 0, schoolsHub: 0 };
 function emit(p, html, kind, lastmod = BUILT) {
   const file = path.join(SITE, p.endsWith('/') ? `${p}index.html` : p);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -649,16 +651,32 @@ function stateLists(st, head) {
   }).filter(Boolean);
 }
 
-// ---------------------------------------------------------------- new companies this week (state post)
-const NEW_MIN = MIN_ROWS; // at least this many registrations in the week, else no post that week
-const shortDate = (d) => { const s = String(d); return `${MONTHS[Number(s.slice(4, 6)) - 1].slice(0, 3)} ${Number(s.slice(6, 8))}`; };
-const weekCounts = {}; // st -> { week, month, p } for the home page
-function newPost(st, s, hubName) {
+// ---------------------------------------------------------------- new companies this week (state and national posts)
+// Every place's data/states/<ST>-new.json (registrations of the last 30 days, the week marked by from.week).
+// A state post needs NEW_MIN registrations in the week; the national post /us/new-this-week/ ranks all 56
+// places, lists the newest companies and gives every place below NEW_MIN a section of its own, so every
+// company of the week is reachable from it (the rest of the national list loads on demand, assets/js/new-us.js).
+const NEW_MIN = MIN_ROWS; // at least this many registrations in the week, else no state post that week
+const NEW_US_PATH = '/us/new-this-week/';
+const NEW_US_SHOW = 100;  // newest companies pre-rendered on the national post; the rest load on demand
+const NEW_RATE_MIN = 1000; // carriers, for "per 1,000 carriers" (tiny territories would swing it)
+const NEWS = {}; // st -> { n, ix, week }
+for (const st of states) {
   const f = path.join(DATA, 'states', `${st}-new.json`);
-  if (!fs.existsSync(f)) return null;
-  const n = read(f);
-  const ix = Object.fromEntries(n.cols.map((c, i) => [c, i]));
-  const week = n.rows.filter((r) => r[ix.added] > n.from.week);
+  if (!fs.existsSync(f)) continue;
+  const n = read(f), ix = Object.fromEntries(n.cols.map((c, i) => [c, i]));
+  NEWS[st] = { n, ix, week: n.rows.filter((r) => r[ix.added] > n.from.week) };
+}
+// Like the national lists: only with every place built (states/US.json) and one shared week.
+const NEW_US = fs.existsSync(path.join(DATA, 'states', 'US.json')) && states.every((st) => NEWS[st])
+  && new Set(states.map((st) => `${NEWS[st].n.asOf} ${NEWS[st].n.from.week}`)).size === 1;
+const NEW_H = { esc, nice, int, cargo: Object.fromEntries(meta.cargo.map((k) => [k.slug, k.label.replace(/ \(.*\)$/, '')])) };
+const newTable = (caption, items, state) => `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(caption)}</caption><thead><tr>${newHead(state)}</tr></thead><tbody>\n${items.map(([st, r]) => newRow(r, NEWS[st].ix, st, NEW_H, state)).join('\n')}\n</tbody></table></div></div>`;
+const newRankOf = (st) => 1 + states.filter((x) => NEWS[x] && NEWS[x].week.length > NEWS[st].week.length).length;
+const weekCounts = {}; // st -> { week, month, asOf, p } for the home page and the state hubs
+function newPost(st, s, hubName) {
+  if (!NEWS[st]) return null;
+  const { n, ix, week } = NEWS[st];
   weekCounts[st] = { week: week.length, month: n.rows.length, asOf: n.asOf };
   if (week.length < NEW_MIN) { cut.newThin++; return null; }
   const where = placeName(st), p = `${statePagePath(st)}new-this-week/`;
@@ -669,7 +687,6 @@ function newPost(st, s, hubName) {
   const byCity = {};
   for (const r of week) byCity[r[ix.city]] = (byCity[r[ix.city]] || 0) + 1;
   const topCities = Object.entries(byCity).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).filter(([, k]) => k >= 2).slice(0, 3);
-  const cargoLabel = Object.fromEntries(meta.cargo.map((k) => [k.slug, k.label.replace(/ \(.*\)$/, '')]));
   const byCargo = {};
   for (const r of week) for (const k of r[ix.cargo]) byCargo[k] = (byCargo[k] || 0) + 1;
   const topCargo = Object.entries(byCargo).sort((a, b) => b[1] - a[1]).slice(0, 3);
@@ -677,16 +694,18 @@ function newPost(st, s, hubName) {
   const inspected = week.filter((r) => r[ix.inspections] > 0).length;
   const W = esc(where);
   const answer = `${plural(week.length, 'new carrier')} based in ${W} registered with FMCSA in the 7 days to ${esc(longDate(n.asOf))}, and ${int(n.rows.length)} in the last 30 days.`;
+  const rank = NEW_US ? newRankOf(st) : 0;
   const ps = [
     `${int(inter)} of them registered as interstate (they may haul across state lines) and ${int(intra)} said they will stay in ${W}. ${int(solo)} report one truck or none. ${W} has ${int(s.summary.carriers)} active carriers in all.`,
-    topCities.length || topCargo.length ? `${topCities.length ? `Most came from ${list3(topCities.map(([c, k]) => `${esc(nice(c))} (${k})`))}.` : ''}${topCargo.length ? ` The cargo they ticked most often: ${list3(topCargo.map(([k, c]) => `${esc((cargoLabel[k] || k).toLowerCase())} (${c})`))}.` : ''}` : '',
+    topCities.length || topCargo.length ? `${topCities.length ? `Most came from ${list3(topCities.map(([c, k]) => `${esc(nice(c))} (${k})`))}.` : ''}${topCargo.length ? ` The cargo they ticked most often: ${list3(topCargo.map(([k, c]) => `${esc((NEW_H.cargo[k] || k).toLowerCase())} (${c})`))}.` : ''}` : '',
+    rank ? `That is the ${rank === 1 ? 'most' : `${ordinal(rank)} most`} of the ${states.length} states and territories this week. <a href="${NEW_US_PATH}">See every state and every new company in the U.S.</a>` : '',
   ];
-  const rows = week.slice(0, 50);
-  const tbl = `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(t)}</caption><thead><tr><th class="l" data-type="num">Added</th><th class="l">Carrier</th><th>Trucks</th><th class="l x">Operation</th></tr></thead><tbody>\n${rows.map((r) => `<tr><td class="l nw" data-sort-value="${r[ix.added]}">${esc(shortDate(r[ix.added]))}</td><td class="name"><a rel="nofollow" href="${carrierUrl(r[ix.dot])}">${esc(nice(r[ix.name]))}</a><br><small>USDOT ${r[ix.dot]}, ${esc(nice(r[ix.city]))}</small></td><td>${r[ix.powerUnits] == null ? 'Unclear' : int(r[ix.powerUnits])}</td><td class="l x">${r[ix.operation] === 'A' ? 'Interstate' : r[ix.operation] ? `Stays in ${esc(st)}` : 'Not given'}</td></tr>`).join('\n')}\n</tbody></table></div></div><p class="tbl-foot"><a href="/new/?st=${st}&amp;span=month">The last 30 days</a></p>`;
+  const items = week.map((r) => [st, r]);
+  const tbl = newTable(t, items, false) + `<p class="tbl-foot"><a href="/new/?st=${st}&amp;span=month">The last 30 days</a></p>`;
   const body = `${prose(ps)}
-${section(`Which companies registered in ${W} this week?`, (rows.length < week.length ? `<p class="muted">The newest ${rows.length} of ${week.length}.</p>` : '') + tbl, 'list')}
+${section(`Which companies registered in ${W} this week?`, `<p class="muted">All ${int(week.length)}, newest first. Trucks, drivers and cargo are self-reported.</p>` + tbl, 'list')}
 ${newAdvice(where, week, inter, intra, solo, inspected)}
-<p><a href="${statePagePath(st)}">${esc(hubName)}</a></p>`;
+<p><a href="${statePagePath(st)}">${esc(hubName)}</a>${NEW_US ? `<br><a href="${NEW_US_PATH}">New trucking companies in the U.S. this week</a>` : ''}</p>`;
   const faq = [
     [`How many new trucking companies registered in ${where} this week?`, `${int(week.length)} in the 7 days to ${esc(longDate(n.asOf))}, and ${int(n.rows.length)} in the last 30 days.`],
     [`How many of them can haul across state lines?`, `${int(inter)} registered as interstate and ${int(intra)} said they will stay in ${W}.`],
@@ -698,8 +717,86 @@ ${newAdvice(where, week, inter, intra, solo, inspected)}
   const lastmod = isoDay(n.latestAdded);
   const html = page({ path: p, title: `${t} | DOTDecoded`, description: desc, h1: t, answer, intro: asOf, crumbs: [['Home', '/'], ['States', STATES_HUB], [where, statePagePath(st)], ['New this week']], body, nav: 'state', faq,
     // A weekly post: published when the week opened, modified on the latest registration it lists.
-    jsonld: [article(t, desc, p, lastmod, weekStart <= lastmod ? weekStart : lastmod), itemList(t, rows, (r) => `${ORIGIN}${carrierUrl(r[ix.dot])}`, (r) => nice(r[ix.name]))] });
+    jsonld: [article(t, desc, p, lastmod, weekStart <= lastmod ? weekStart : lastmod), itemList(t, week, (r) => `${ORIGIN}${carrierUrl(r[ix.dot])}`, (r) => nice(r[ix.name]))] });
   return { p, html, lastmod, title: t };
+}
+
+/** The national post: every place ranked, the busiest cities, the newest companies (all on demand). Call after the state loop. */
+function usNewPost() {
+  const p = NEW_US_PATH, n0 = NEWS[states[0]].n;
+  const all = states.flatMap((st) => NEWS[st].week.map((r) => [st, r]));
+  const added = (x) => x[1][NEWS[x[0]].ix.added];
+  all.sort((a, b) => added(b).localeCompare(added(a))); // stable: place order, then the place's own order (as the data file)
+  const total = all.length, month = states.reduce((a, st) => a + NEWS[st].n.rows.length, 0);
+  const carriersOf = Object.fromEntries(meta.states.map((x) => [x.st, x.carriers]));
+  const wk = (st) => NEWS[st].week.length;
+  const per1k = (st) => (carriersOf[st] >= NEW_RATE_MIN ? wk(st) / carriersOf[st] * 1000 : null);
+  const ranked = [...states].sort((a, b) => wk(b) - wk(a) || placeName(a).localeCompare(placeName(b)));
+  const withAny = ranked.filter((st) => wk(st) > 0), posts = ranked.filter((st) => weekCounts[st]?.p);
+  const thin = withAny.filter((st) => !weekCounts[st]?.p), none = ranked.filter((st) => !wk(st));
+  const anchor = (st) => `st-${st.toLowerCase()}`;
+  const href = (st) => weekCounts[st]?.p || (wk(st) ? `${p}#${anchor(st)}` : statePagesBuilt.has(st) ? statePagePath(st) : null);
+  const placeA = (st) => (href(st) ? `<a href="${href(st)}">${esc(placeName(st))}</a>` : esc(placeName(st)));
+  const usTotal = (o) => o?.us?.[o.cols.indexOf('newWeek')];
+  const prev = H_WEEK && H_WEEK.cols.includes('newWeek') ? H_WEEK : null;
+  const prevOf = (st) => (prev ? histRow(prev, st)?.newWeek ?? null : null);
+  const chg = (cur, old) => (old == null ? 'n/a' : cur > old ? `+${int(cur - old)}` : cur < old ? `${int(cur - old)}` : '0');
+  const ix0 = (st) => NEWS[st].ix;
+  const count = (f) => all.filter(([st, r]) => f(r, ix0(st))).length;
+  const inter = count((r, ix) => r[ix.operation] === 'A'), intra = count((r, ix) => r[ix.operation] === 'B' || r[ix.operation] === 'C');
+  const solo = count((r, ix) => r[ix.powerUnits] != null && r[ix.powerUnits] <= 1), inspected = count((r, ix) => r[ix.inspections] > 0);
+  const dateTo = esc(longDate(n0.asOf));
+  const t = 'New trucking companies in the U.S. this week';
+  const top3 = withAny.slice(0, 3);
+  const rateBy = ranked.filter((st) => per1k(st) != null && wk(st) > 0).sort((a, b) => per1k(b) - per1k(a));
+  const answer = `${plural(total, 'new trucking or bus company', 'new trucking and bus companies')} registered with FMCSA in the 7 days to ${dateTo}, in ${int(withAny.length)} of ${states.length} states and territories. ${top3.length ? `${placeA(top3[0])} had the most (${int(wk(top3[0]))}).` : ''}`;
+  // Cities: the busiest of the week nationwide, linked to their city post when one exists.
+  const cityPages = new Set(states.flatMap((st) => (statePages[st]?.cities || []).map((c) => cityPagePath(st, c.slug))));
+  const byCity = new Map();
+  for (const [st, r] of all) { const k = `${st}|${r[ix0(st).city]}`; byCity.set(k, (byCity.get(k) || 0) + 1); }
+  const cities = [...byCity].filter(([, k]) => k >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 15).map(([k, c]) => {
+    const [st, city] = k.split('|'), cp = cityPagePath(st, slugify(city));
+    return { st, city, c, href: cityPages.has(cp) ? cp : null };
+  });
+  const cityName = (x) => (x.href ? `<a href="${x.href}">${esc(nice(x.city))}, ${x.st}</a>` : `${esc(nice(x.city))}, ${x.st}`);
+  const ps = [
+    `${int(inter)} of them registered as interstate (they may haul across state lines) and ${int(intra)} said they will stay in their home state. ${int(solo)} report one truck or none. There are ${int(US_CARRIERS)} active carriers in all.`,
+    top3.length >= 3 ? `${list3(top3.map((st) => `${placeA(st)} (${int(wk(st))})`))} had the most new companies.${rateBy.length ? ` For its size, ${placeA(rateBy[0])} added the most: ${per1k(rateBy[0]).toFixed(2)} for every 1,000 carriers already there, against ${(total / US_CARRIERS * 1000).toFixed(2)} nationally.` : ''}${cities.length ? ` The busiest city was ${cityName(cities[0])} with ${int(cities[0].c)}.` : ''}` : '',
+    prev && usTotal(prev) != null ? `That is ${total === usTotal(prev) ? 'the same number as' : `${int(Math.abs(total - usTotal(prev)))} ${total > usTotal(prev) ? 'more than' : 'fewer than'}`} in the 7 days to ${esc(longDate(prev.dataDate))} (${int(usTotal(prev))}), the last week we saved.` : '',
+    `${int(posts.length)} places had ${NEW_MIN} or more and have a post of their own. ${thin.length ? `${int(thin.length)} had fewer: <a href="${p}#small">their companies are listed below</a>.` : ''}${none.length ? ` ${int(none.length)} had none.` : ''}`,
+  ];
+  const rankHead = `<th>#</th><th class="l">Place</th><th>New this week</th><th>Share of U.S.</th><th>Per 1,000 carriers</th><th>Last 30 days</th>${prev ? `<th>vs ${esc(histDate(prev))}</th>` : ''}`;
+  const rankRow = (st) => `<tr><td>${newRankOf(st)}</td><td class="name">${placeA(st)}</td><td>${int(wk(st))}</td><td>${total ? pct(wk(st) / total) : 'n/a'}</td><td>${per1k(st) == null ? 'Too few' : per1k(st).toFixed(2)}</td><td>${int(NEWS[st].n.rows.length)}</td>${prev ? `<td>${chg(wk(st), prevOf(st))}</td>` : ''}</tr>`;
+  const usRow = `<tr data-pin><td></td><td class="name">United States</td><td>${int(total)}</td><td>100%</td><td>${(total / US_CARRIERS * 1000).toFixed(2)}</td><td>${int(month)}</td>${prev ? `<td>${chg(total, usTotal(prev))}</td>` : ''}</tr>`;
+  const rankTbl = `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">New trucking companies this week by state</caption><thead><tr>${rankHead}</tr></thead><tbody>\n${ranked.map(rankRow).join('\n')}\n${usRow}\n</tbody></table></div></div>`;
+  const cityTbl = cities.length ? `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">Cities with the most new trucking companies this week</caption><thead><tr><th>#</th><th class="l">City</th><th>New this week</th></tr></thead><tbody>\n${cities.map((x, i) => `<tr><td>${i + 1}</td><td class="name">${cityName(x)}</td><td>${int(x.c)}</td></tr>`).join('\n')}\n</tbody></table></div></div>` : '';
+  const shown = all.slice(0, NEW_US_SHOW);
+  const more = total - shown.length;
+  const loader = more > 0 ? `<p class="tbl-foot"><button class="btn" type="button" id="new-all" data-total="${total}" data-states="${withAny.join(',')}">Show all ${int(total)} companies</button></p>
+<noscript><p class="muted">Every company is also listed on its state's post (linked in the table of places above) or below.</p></noscript>
+<script type="module">const b=document.getElementById('new-all');b.addEventListener('click',()=>import('/assets/js/new-us.js').then((m)=>m.showAll(b)),{once:true})</script>` : '';
+  const small = thin.length || none.length ? section(`Which places had fewer than ${NEW_MIN} new companies?`, `<p class="muted">Too few for a post of their own, so their new companies are listed here, place by place.</p>${thin.map((st) => `<h3 id="${anchor(st)}">${esc(placeName(st))}: ${plural(wk(st), 'new company', 'new companies')}</h3>${newTable(`New trucking companies in ${placeName(st)} this week`, NEWS[st].week.map((r) => [st, r]), false)}${statePagesBuilt.has(st) ? `<p class="tbl-foot"><a href="${statePagePath(st)}">${esc(hubNames[st] || placeName(st))}</a></p>` : ''}`).join('\n')}${none.length ? `<p>No new registrations this week: ${list3(none.map((st) => esc(placeName(st))))}.</p>` : ''}`, 'small') : '';
+  const body = `${prose(ps)}
+${section('Where are the most new trucking companies this week?', `<p class="muted">Every state and territory by carriers registered in the 7 days to ${dateTo}. Per 1,000 carriers compares with the active carriers already based there (places with ${int(NEW_RATE_MIN)} or more).${prev ? ` The last column compares with the week we saved on ${esc(longDate(prev.dataDate))}.` : ''}</p>${rankTbl}`, 'states')}
+${cityTbl ? section('Which cities had the most new trucking companies?', cityTbl, 'cities') : ''}
+${section('Which companies registered this week?', `<p class="muted">${more > 0 ? `The newest ${int(shown.length)} of ${int(total)}, newest first.` : `All ${int(total)}, newest first.`} Trucks, drivers and cargo are self-reported.</p>${newTable(t, shown, true)}${loader}`, 'all')}
+${small}
+${newAdvice('the United States', all.map(([, r]) => r), inter, intra, solo, inspected, 'their home state')}
+<p><a href="/">National facts</a><br><a href="${STATES_HUB}">Trucking companies by state</a></p>`;
+  const faq = [
+    ['How many new trucking companies registered in the U.S. this week?', `${int(total)} in the 7 days to ${dateTo}, and ${int(month)} in the last 30 days.`],
+    top3.length ? ['Which state had the most new trucking companies this week?', `${esc(placeName(top3[0]))}, with ${int(wk(top3[0]))}${top3.length > 1 ? `, then ${list3(top3.slice(1).map((st) => `${esc(placeName(st))} (${int(wk(st))})`))}` : ''}.`] : null,
+    ['How many of them can haul across state lines?', `${int(inter)} registered as interstate and ${int(intra)} said they will stay in their home state.`],
+    none.length ? ['Which places had no new trucking companies this week?', `${list3(none.map((st) => esc(placeName(st))))}.`] : null,
+    ['Is a new USDOT number proof a company is running?', `No. It is a registration. ${inspected ? `${plural(inspected, 'of these has', 'of these have')} a roadside inspection on record so far.` : 'None of these has a roadside inspection on record yet.'} FMCSA's census can lag a few days.`],
+  ].filter(Boolean);
+  const desc = noDash(`${t}: ${int(total)} carriers registered with FMCSA in the 7 days to ${longDate(n0.asOf)}, every state ranked${top3.length ? `, most in ${list3(top3.map((st) => `${placeName(st)} (${int(wk(st))})`))}` : ''}.`);
+  const weekStart = isoDay(String(Number(n0.from.week) + 1).padStart(8, '0'));
+  const latest = states.map((st) => NEWS[st].n.latestAdded).filter((d) => d && d <= n0.asOf).sort().pop() || n0.asOf;
+  const lastmod = isoDay(latest);
+  const html = page({ path: p, title: `${t} | DOTDecoded`, description: desc, h1: t, answer, intro: asOf, crumbs: [['Home', '/'], ['States', STATES_HUB], ['New this week']], body, nav: 'state', faq,
+    jsonld: [article(t, desc, p, lastmod, weekStart <= lastmod ? weekStart : lastmod), itemList('States with the most new trucking companies this week', withAny, (st) => `${ORIGIN}${href(st)}`, (st) => placeName(st))] });
+  return { p, html, lastmod, total };
 }
 
 // ---------------------------------------------------------------- city hub + city lists
@@ -777,6 +874,17 @@ function stateTrend(st, sum) {
   return section(`How has ${W} changed week to week?`, `<p class="muted">Figures saved from each weekly FMCSA data build. Trucks are self-reported; inspections and out-of-service rates cover a rolling 24-month window.</p><div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${W} week by week</caption><thead><tr><th class="l">Data of</th><th>Carriers</th><th>Trucks</th><th class="x">New in 7 days</th><th class="x">Vehicle OOS</th></tr></thead><tbody>${rows.map(([d, o]) => `<tr><td class="l nw">${esc(histDate({ dataDate: d }))}</td><td>${int(o.carriers)}</td><td>${int(o.powerUnits)}</td><td class="x">${o.newWeek == null ? '' : int(o.newWeek)}</td><td class="x">${vr(o)}</td></tr>`).join('')}</tbody></table></div></div>`, 'trend');
 }
 
+// "New companies" links on a state hub: its own weekly post, and the national post (where a place below
+// NEW_MIN has its companies listed in a section of its own).
+function newLinks(st, extra) {
+  const k = weekCounts[st]?.week ?? 0;
+  const items = [];
+  if (extra) items.push(`<a href="${extra.p}">${esc(extra.title)} <span>${int(k)}</span></a>`);
+  if (NEW_US) items.push(extra ? `<a href="${NEW_US_PATH}">New trucking companies in the U.S. this week</a>`
+    : k ? `<a href="${NEW_US_PATH}#st-${st.toLowerCase()}">${plural(k, 'new company', 'new companies')} registered this week</a>`
+      : `<a href="${NEW_US_PATH}#small">No new companies registered this week</a>`);
+  return items.length ? `<h3>New companies</h3><ul class="linklist lists-one-col">${items.map((x) => `<li>${x}</li>`).join('')}</ul>` : '';
+}
 function stateHub(st, s, cities, lists, extra, stateRank) {
   const where = placeName(st), sum = s.summary, W = esc(where);
   const p = statePagePath(st);
@@ -803,7 +911,7 @@ function stateHub(st, s, cities, lists, extra, stateRank) {
   const linksHtml = GROUPS.map(([g, label]) => {
     const items = lists.filter((r) => r.group === g);
     return items.length ? `<h3>${label}</h3><ul class="linklist lists-one-col">${items.map((r) => `<li><a href="${rankingPagePath(st, r.slug)}">${esc(r.title)} <span>${int(r.count)}</span></a></li>`).join('')}</ul>` : '';
-  }).join('') + (schoolPages[st] ? `<h3>Driver training</h3><ul class="linklist lists-one-col"><li><a href="${schoolsPagePath(st)}">CDL schools in ${W} <span>${int(schoolData[st].rows.length)}</span></a></li></ul>` : '') + (extra ? `<h3>New companies</h3><ul class="linklist lists-one-col"><li><a href="${extra.p}">${esc(extra.title)}</a></li></ul>` : '');
+  }).join('') + (schoolPages[st] ? `<h3>Driver training</h3><ul class="linklist lists-one-col"><li><a href="${schoolsPagePath(st)}">CDL schools in ${W} <span>${int(schoolData[st].rows.length)}</span></a></li></ul>` : '') + newLinks(st, extra);
   const method = `<p class="muted"><b>How we pick the best.</b> The lowest combined out-of-service rate over 24 months of roadside inspections, among fleets with at least ${SAFE.minPowerUnits} trucks, ${SAFE.minDriverInsp} driver and ${SAFE.minVehicleInsp} vehicle inspections, no Unsatisfactory rating and no active out-of-service order. Bus and charter companies are listed separately. A fact from public records, not a verdict. <a href="/about/">The full method</a>.</p>`;
   const body = `${tiles(sum, { chg: placeChanges(st, sum) })}
 ${prose(ps)}
@@ -1098,6 +1206,10 @@ if (usHead) {
   };
   for (const l of natLists) { l.title = listTitle(l, 'US'); emit(rankingPagePath('US', l.slug), listPost(l, place, natLists), 'national'); }
 }
+// The national new-this-week post (after the state loop: it links to the state posts that were built).
+const newUs = NEW_US ? usNewPost() : null;
+if (newUs) emit(newUs.p, newUs.html, 'newUs', newUs.lastmod);
+const newUsLi = newUs ? `<li><a href="${NEW_US_PATH}">New trucking companies in the U.S. this week <span>${int(newUs.total)}</span></a></li>` : '';
 
 // CDL school posts (after the state loop, so breadcrumbs and links only point at pages that exist)
 if (SCH && schoolRank.length) {
@@ -1124,7 +1236,7 @@ const lo = ranked[0], hi = ranked[ranked.length - 1];
   const answer = `${statePagesBuilt.size} states and territories have a page here. ${lo && hi ? `${stateLink(lo)} has the lowest truck out-of-service rate (${pct(vrOf(lo))}) and ${stateLink(hi)} the highest (${pct(vrOf(hi))}).` : ''}`;
   const body = `${prose([`Pick a state to see how its trucking companies do at roadside inspections, how it compares with its neighbors, its cities, and its safest and biggest fleets. Nationally, ${pct(NAT.vehicleOosRate)} of vehicle inspections and ${pct(NAT.driverOosRate)} of driver inspections ended out of service between ${WIN_FROM} and ${WIN_TO}.`])}
 ${section('How do the states compare?', OOS_NOTE_ARROWS + allStatesTable('Trucking companies by state'))}
-${natLists.length || schoolsLi ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}${schoolsLi}</ul>`) : ''}`;
+${natLists.length || schoolsLi || newUsLi ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}${newUsLi}${schoolsLi}</ul>`) : ''}`;
   const faq = [
     ['Which state has the lowest truck out-of-service rate?', lo ? `${esc(placeName(lo))}, at ${pct(vrOf(lo))} of vehicle inspections, among the ${ranked.length} states and territories with a page here.` : ''],
     ['What is the national truck out-of-service rate?', `${pct(NAT.vehicleOosRate)} of ${int(NAT.vehicleInsp)} vehicle inspections between ${WIN_FROM} and ${WIN_TO}.`],
@@ -1157,7 +1269,7 @@ const HOME_STATE_MIN = 1000; // carriers, for "per carrier" comparisons (tiny te
   const facts = [
     section('Which state has the most trucking companies?', li(most.slice(0, 5).map((st) => `${stateLink(st)}: ${int(heads[st].summary.carriers)} carriers`)), 'most'),
     lo && hi ? section('Which states have the safest trucks?', `<p>Lowest share of vehicle inspections ending out of service, against ${pct(NAT.vehicleOosRate)} nationally:</p>${li(ranked.slice(0, 5).map((st) => `${stateLink(st)}: ${pct(vrOf(st))}`))}<p>Highest: ${list3(ranked.slice(-3).reverse().map((st) => `${stateLink(st)} (${pct(vrOf(st))})`))}.</p>`, 'safest-states') : '',
-    newBy.length ? section('Where are the most new trucking companies this week?', `${li(newBy.slice(0, 5).map((st) => `${newLink(st)}: ${plural(weekCounts[st].week, 'new carrier')}`))}<p class="muted">Registrations with FMCSA in the 7 days to ${esc(longDate(weekCounts[newBy[0]].asOf))}.</p>`, 'new') : '',
+    newBy.length ? section('Where are the most new trucking companies this week?', `${li(newBy.slice(0, 5).map((st) => `${newLink(st)}: ${plural(weekCounts[st].week, 'new carrier')}`))}<p class="muted">Registrations with FMCSA in the 7 days to ${esc(longDate(weekCounts[newBy[0]].asOf))}.</p>${newUs ? `<p class="tbl-foot"><a href="${NEW_US_PATH}">Every state and all ${int(newUs.total)} new companies</a></p>` : ''}`, 'new') : '',
     allCities.length ? section('What are the biggest trucking cities?', li(allCities.slice(0, 10).map((x) => `${cityA(x)}: ${int(x.c.summary.carriers)} carriers`)), 'cities') : '',
     crashBy.length ? section('Which states have the most crashes per carrier?', `<p>Reportable crashes in 24 months per 1,000 active carriers, among states with ${int(HOME_STATE_MIN)}+ carriers. Crash reports do not show who was at fault.</p>${li(crashBy.slice(0, 5).map((st) => `${stateLink(st)}: ${crashRate(st).toFixed(1)}`))}<p>Fewest: ${list3(crashBy.slice(-3).reverse().map((st) => `${stateLink(st)} (${crashRate(st).toFixed(1)})`))}.</p>`, 'crashes') : '',
     drvBy.length ? section('Where are drivers put out of service least?', li(drvBy.slice(0, 5).map((st) => `${stateLink(st)}: ${pct(rate(heads[st].summary.do, heads[st].summary.di))} of driver inspections`)) + `<p class="muted">National: ${pct(NAT.driverOosRate)}.</p>`, 'drivers') : '',
@@ -1168,7 +1280,7 @@ ${prose([`Inspectors ran ${int(NAT.totalInsp)} roadside inspections between ${WI
 <div class="facts-grid">${facts.join('\n')}</div>
 ${placeAdvice({ national: true, where: 'US', sum: usSum, nSafe: natLists.find((l) => l.slug === 'safest')?.count ?? -1, safeHref: rankingPagePath('US', 'safest'), bigHref: null })}
 ${section('How do all the states compare?', OOS_NOTE_ARROWS + allStatesTable('All states and territories'), 'states')}
-${natLists.length || schoolsLi ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}${schoolsLi}</ul>`) : ''}`;
+${natLists.length || schoolsLi || newUsLi ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}${newUsLi}${schoolsLi}</ul>`) : ''}`;
   const desc = noDash(`${int(US_CARRIERS)} active US trucking companies from FMCSA data: the state with the most (${placeName(top)}), safest and riskiest states, new companies this week and the biggest trucking cities (${YEAR}).`);
   const faq = [
     ['How many trucking companies are there in the US?', `${int(US_CARRIERS)} active trucking and bus companies are registered with FMCSA across ${states.length} states and territories, as of ${esc(longDate(BUILT))}.`],

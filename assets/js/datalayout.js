@@ -286,6 +286,16 @@ export const statePath = (st) => `data/states/${st}.json`;
  */
 export const stateCitiesPath = (st) => `data/states/${st}-cities.json`;
 
+/**
+ * Every carrier registered in the last 7 days across all 56 places, for the national post
+ * /us/new-this-week/ (written by build-data.mjs in the assembly, only when every place is built).
+ * Part 1 is the head ({ asOf, from, latestAdded, cols (with "st" first), total, parts, rows }); parts 2..n
+ * carry { part, rows }. NEW_WEEK_PART_ROWS rows per file keeps each far under the 35 KB gz cap.
+ * Older releases have no such file: the page then reads the states' own -new.json files.
+ */
+export const NEW_WEEK_PART_ROWS = 500;
+export const usNewWeekPath = (part = 1) => (part === 1 ? 'data/states/US-new-week.json' : `data/states/US-new-week-${part}.json`);
+
 /** True when this state file is the small v2 head (full city list in stateCitiesPath). */
 export const stateIsHead = (stateJson) => !!stateJson && Number.isInteger(stateJson.cityCount);
 
