@@ -362,8 +362,9 @@ function render(c, meta) {
     .then((m) => m.renderBadge($('#badge-slot'), c, meta, vV, dV, windowText, saferUrl))
     .catch(() => $('#badge-slot').remove()));
 
-  // Optional module from another workstream; the page must work without it. It is below the first screen, so it
-  // starts right after the first screen has painted (not before it), so it is ready for printing.
+  // Optional module from another workstream; the page must work without it. It is below the first screen, so its
+  // module, styles and data (about 14 KB gz) load only when the card comes near the screen, on the Print button,
+  // or when the browser starts printing (the print copy then has it once loaded; the Print button waits for it).
   const slot = $('#violations-slot');
   let violations = null;
   const loadViolations = () => (violations ||= import('./violations.js')
@@ -373,7 +374,8 @@ function render(c, meta) {
     .finally(() => slot.classList.remove('pending')));
   slot.classList.add('pending');
   if ((i?.n || 0) >= 5) slot.classList.add('big'); // companies with inspections get the full violations card
-  afterPaint(loadViolations);
+  whenNear(slot, loadViolations);
+  addEventListener('beforeprint', () => { loadViolations(); }, { once: true });
   $('.print-btn').addEventListener('click', () => { track('company_print', { dot: c.dot }); loadViolations().then(() => window.print()); });
   $('.page-actions a[href^="/compare/"]')?.addEventListener('click', () => track('company_compare_start', { dot: c.dot }));
   // "Show as table" boxes come from charts.js and violations.js; toggle doesn't bubble, so listen in the capture phase.
@@ -389,11 +391,6 @@ function whenNear(el, fn) {
     if (entries.some((e) => e.isIntersecting)) { io.disconnect(); fn(); }
   }, { rootMargin: '800px 0px' });
   io.observe(el);
-}
-
-/** Run fn once the browser has painted the current frame. */
-function afterPaint(fn) {
-  requestAnimationFrame(() => setTimeout(fn, 0));
 }
 
 /**

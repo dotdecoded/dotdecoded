@@ -3,7 +3,7 @@
 // an older release without them falls back to each place's own -new.json, filtered to the same week.
 // Rows use the same markup as the build (new-week.js), so sorting and the sticky header work unchanged.
 import { getJSON, getMeta, esc, nice, int, track } from './core.js';
-import { usNewWeekPath } from './datalayout.js';
+import { usNewWeekPath } from './datapaths.js';
 import { newRow } from './new-week.js';
 
 async function national() {

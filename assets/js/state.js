@@ -1,26 +1,27 @@
 import { $, params, layout, fail, getMeta, getState, getJSON, esc, int, pct, month, nice, plural, date } from './core.js';
 import { sourceText } from './source.js';
-import { columns, bars, compareRates } from './charts.js';
-import { sourceLine } from './lists.js';
 import { STATE_NAMES } from './states.js';
-import { stateIsHead, stateCitiesPath } from './datalayout.js';
-import { goToPage, statePagePath, STATES_HUB } from './paths.js';
-
-export { STATE_NAMES };
+import { goToPage } from './paths.js';
 
 layout('state');
 main().catch(fail);
 
 async function main() {
-  const st = (params.get('st') || 'GA').toUpperCase();
-  if (/^[A-Z]{2}$/.test(st) && await goToPage(st === 'US' ? STATES_HUB : statePagePath(st))) return;
-  const [meta, s] = await Promise.all([getMeta(), getState(st).catch(() => null)]);
+  const st = (params.get('st') || 'GA').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2);
+  // This query URL mostly forwards to the pre-rendered page: decide that before the view's modules load, and
+  // never ask for a page of a place we do not cover (that request would only 404).
+  const known = st === 'US' || st in STATE_NAMES;
+  if (known && await goToPage(st, 'hub')) return;
+  const mods = known ? Promise.all([import('./charts.js'), import('./lists.js'), import('./datapaths.js')]) : null;
+  const [meta, s] = await Promise.all([getMeta(), known ? getState(st).catch(() => null) : null]);
   if (!s) {
+    document.title = 'State not covered | DOTDecoded';
     $('#main').innerHTML = `<h1>State not covered yet</h1><p>We currently cover ${meta.states.map((x) => `<a href="/state/?st=${x.st}">${x.st}</a>`).join(', ')}.</p>`;
     return;
   }
   // states/US.json is the national lists index, not a state: its page is /rankings/?st=US.
   if (s.national || !s.summary) { location.replace('/rankings/?st=US'); return; }
+  const [{ columns, bars, compareRates }, { sourceLine }, { stateIsHead, stateCitiesPath }] = await mods;
   const name = STATE_NAMES[st] || st;
   document.title = `${name} trucking companies: safety data | DOTDecoded`;
   const sum = s.summary, nat = meta.national;

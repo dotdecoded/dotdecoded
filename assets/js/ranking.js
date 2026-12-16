@@ -1,10 +1,12 @@
 import { $, params, layout, fail, getMeta, getState, getJSON, esc, int, pct, plural } from './core.js';
-import { suspectSize } from './safety.js';
-import { ROW } from './carrier-row.js';
-import { sortTable, carrierCols, nameCol, ratingCol, rateOf, rateCell, sourceLine } from './lists.js';
-import { rankingPath, rankingFromFile, rankingMorePath, moreRows } from './datalayout.js';
-import { placeName } from './states.js';
-import { goToPage, rankingPagePath, statePagePath, STATES_HUB } from './paths.js';
+import { placeName, STATE_NAMES } from './states.js';
+import { goToPage } from './paths.js';
+
+// The view's modules, loaded only when the page does not forward to a pre-rendered post (loadView).
+let suspectSize, ROW, sortTable, carrierCols, nameCol, ratingCol, rateOf, rateCell, sourceLine, rankingPath, rankingFromFile, rankingMorePath, moreRows;
+const loadView = () => Promise.all([import('./safety.js'), import('./carrier-row.js'), import('./lists.js'), import('./datapaths.js')]).then(([a, b, c, d]) => {
+  ({ suspectSize } = a); ({ ROW } = b); ({ sortTable, carrierCols, nameCol, ratingCol, rateOf, rateCell, sourceLine } = c); ({ rankingPath, rankingFromFile, rankingMorePath, moreRows } = d);
+});
 
 // Breadcrumb link for a place: national lists have no state page.
 const placeCrumb = (st) => (st === 'US' ? 'United States' : `<a href="/state/?st=${st}">${st}</a>`);
@@ -23,12 +25,16 @@ const isSafety = (kind) => kind === 'safest' || kind === 'improved';
 const srcFor = (meta, kind) => sourceLine(meta, { safety: isSafety(kind) || kind === 'miles' });
 
 async function main() {
-  const st = (params.get('st') || 'GA').toUpperCase();
+  const st = (params.get('st') || 'GA').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2);
   const slug = (params.get('r') || '').replace(/[^a-z0-9-]/g, '');
-  if (/^[A-Z]{2}$/.test(st) && params.get('st')) {
-    if (slug ? await goToPage(rankingPagePath(st, slug)) : await goToPage(st === 'US' ? STATES_HUB : statePagePath(st), st === 'US' ? '' : '#rankings')) return;
+  if (params.get('st') && await goToPage(st, slug ? { list: slug } : 'hub', slug || st === 'US' ? '' : '#rankings')) return;
+  const known = st === 'US' || st in STATE_NAMES;
+  const [meta, s] = await Promise.all([getMeta(), known ? getState(st).catch(() => null) : null, known && loadView()]);
+  if (!s) {
+    document.title = 'Rankings not found | DOTDecoded';
+    $('#main').innerHTML = `<h1>Place not covered</h1><p>We have no rankings for “${esc(st)}”. We cover ${meta.states.map((x) => `<a href="/rankings/?st=${x.st}">${x.st}</a>`).join(', ')}.</p>`;
+    return;
   }
-  const [meta, s] = await Promise.all([getMeta(), getState(st)]);
   const info = s.rankings.find((r) => r.slug === slug);
   const short = (t) => (/stay in \w+$/.test(t) ? t : t.replace(` in ${st}`, ''));
 

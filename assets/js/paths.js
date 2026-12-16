@@ -1,6 +1,7 @@
 // Clean path URLs of the pre-rendered article pages (scripts/build-pages.mjs) and the rule for which
 // cities get one. Pure module: used by the build and by the old query-string pages, which send
 // visitors on to the path URL when it exists. Keep both sides reading this one file.
+import { STATE_NAMES } from './states.js';
 
 /** A city gets its own page only with enough data to say something real about it. */
 export const CITY_PAGE_MIN = { carriers: 100, inspected: 25, insp: 200 };
@@ -28,16 +29,31 @@ export const crashCountyPath = (st, slug) => `${crashPagePath(st)}${slug}/`;
 /** True when the old page was opened with ?live=1 (the interactive view, linked from the article pages). */
 export const wantsLive = () => new URLSearchParams(location.search).get('live') === '1';
 
+/** The pre-rendered pages of a place, { hub, lists: [slug], cities: [slug], cityCargo: ['city/cargo'] } (build-pages.mjs writes
+ *  /state/<st>/pages.json and /us/pages.json), or null: not a covered place, or a site without posts. */
+const placeCache = {};
+export function placePages(st) {
+  if (st !== 'US' && !(st in STATE_NAMES)) return Promise.resolve(null);
+  return (placeCache[st] ||= fetch(st === 'US' ? '/us/pages.json' : `/state/${st.toLowerCase()}/pages.json`)
+    .then((r) => (r.ok ? r.json() : null)).catch(() => null));
+}
+
 /**
- * Send the visitor of an old query-string page on to its pre-rendered page, when that page exists
- * (a HEAD request; GitHub Pages answers 404 for pages the build skipped). Resolves true when leaving.
- * ?live=1 keeps the interactive view.
+ * Send the visitor of an old query-string page on to its pre-rendered page, when the build wrote one. The
+ * place's pages.json says which pages exist, so a place, list or city without a page is never requested
+ * (no 404). what: 'hub' (the state page; national: /states/), { list: slug }, { city: slug } or { city: slug, cargo }
+ * (a city x cargo post, cityCargoPagePath).
+ * Resolves true when leaving. ?live=1 keeps the interactive view.
  */
-export async function goToPage(p, hash = '') {
+export async function goToPage(st, what, hash = '') {
   if (wantsLive()) return false;
-  try {
-    const res = await fetch(p, { method: 'HEAD' });
-    if (res.ok) { location.replace(p + hash); return true; }
-  } catch { /* offline or blocked: stay on the interactive view */ }
-  return false;
+  const pages = await placePages(st);
+  if (!pages) return false;
+  const p = what === 'hub' ? (st === 'US' ? STATES_HUB : pages.hub && statePagePath(st))
+    : what.list ? pages.lists.includes(what.list) && rankingPagePath(st, what.list)
+      : what.city && what.cargo ? (pages.cityCargo || []).includes(`${what.city}/${what.cargo}`) && cityCargoPagePath(st, what.city, what.cargo)
+        : what.city ? pages.cities.includes(what.city) && cityPagePath(st, what.city) : null;
+  if (!p) return false;
+  location.replace(p + hash);
+  return true;
 }

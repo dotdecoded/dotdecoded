@@ -38,6 +38,7 @@ async function main() {
   const dot = params.get('dot'), q = params.get('q');
   if (dot && /^\d{1,8}$/.test(dot)) await showDot(Number(dot));
   else if (q) { input.value = q; await run(q); }
+  else out.replaceChildren(); // the page ships "Loading" until the data source line is in
 }
 
 /** Source line: "FMCSA data" and the build date (dataset names live on /about/ only). */

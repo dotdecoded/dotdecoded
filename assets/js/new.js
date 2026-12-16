@@ -1,16 +1,16 @@
 import { $, params, layout, fail, getMeta, getJSON, esc, int, nice, date, plural } from './core.js';
-import { sortTable, sourceLine } from './lists.js';
 import { STATE_NAMES } from './states.js';
-import { goToPage, statePagePath } from './paths.js';
+import { goToPage } from './paths.js';
 
 layout('state');
 main().catch(fail);
 
 async function main() {
-  const st = (params.get('st') || 'GA').toUpperCase();
+  const st = (params.get('st') || 'GA').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2);
   const span = params.get('span') === 'month' ? 'month' : 'week';
-  if (span === 'week' && /^[A-Z]{2}$/.test(st) && await goToPage(`${statePagePath(st)}new-this-week/`)) return;
-  const [meta, n] = await Promise.all([getMeta(), getJSON(`data/states/${st}-new.json`).catch(() => null)]);
+  if (span === 'week' && await goToPage(st, { list: 'new-this-week' })) return;
+  // The table module loads only for the live view (most visits forward to the pre-rendered post above).
+  const [meta, n, { sortTable, sourceLine }] = await Promise.all([getMeta(), st in STATE_NAMES ? getJSON(`data/states/${st}-new.json`).catch(() => null) : null, import('./lists.js')]);
   const name = STATE_NAMES[st] || st;
   if (!n) {
     $('#main').innerHTML = `<h1>State not covered yet</h1><p>We currently cover ${meta.states.map((x) => `<a href="/state/?st=${x.st}">${x.st}</a>`).join(', ')}.</p>`;

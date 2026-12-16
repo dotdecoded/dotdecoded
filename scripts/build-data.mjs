@@ -98,23 +98,32 @@ const FOLDER_CAP_GZ = {
   carriers: envInt('CARRIER_FILE_GZ_KB', 20) * 1024,             // company, check, compare, saved pages
   mc: envInt('MC_FILE_GZ_KB', 20) * 1024,                        // MC-number lookups
   insurance: envInt('INSURANCE_FILE_GZ_KB', 20) * 1024,          // company view insurance card, job-offer check (on scroll)
-  search: envInt('SEARCH_FILE_GZ_KB', 35) * 1024,                // one or two per search
+  search: envInt('SEARCH_FILE_GZ_KB', 16) * 1024,                // one or two per search (35 until 2026-12-16: 34 KB per typed name)
 };
 const capFor = (folder) => FOLDER_CAP_GZ[folder] || MAX_FILE_GZ;
 const targetFor = (folder) => Math.floor(capFor(folder) * 0.97); // what packing aims for
 const PACK_TARGET = targetFor('default');
 // Loaded only on request (-cities, -new) or read only by the page build (-revoked; the browser reads the
-// national US-revoked-week files, which are split to the cap).
-const FILE_CAP_EXCEPTIONS = [/^states\/[A-Z]{2}-cities\.json$/, /^states\/[A-Z]{2}-new\.json$/, /^states\/[A-Z]{2}-revoked\.json$/];
+// national US-revoked-week files, which are split to the cap); search/index.json (the flat list of every search
+// file's first key) only by pages built before the two-level index (search/ix.json), kept so they keep working
+// until they are replaced.
+const FILE_CAP_EXCEPTIONS = [/^states\/[A-Z]{2}-cities\.json$/, /^states\/[A-Z]{2}-new\.json$/, /^states\/[A-Z]{2}-revoked\.json$/, /^search\/index\.json$/];
 const CARRIER_SHARDS = Number(process.env.CARRIER_SHARDS || 0);  // 0 = smallest dot % N whose biggest shard fits the cap
 const MC_SHARDS = Number(process.env.MC_SHARDS || 0);            // 0 = the same rule for MC -> USDOT files
 const CITY_PACK_MIN = envInt('CITY_PACK_MIN', 200);              // cities this big are packed first-fit (state file maps them)
 const CITY_OWN_MIN = Number(process.env.CITY_OWN_MIN || 0);      // 0 = every city in a hash bundle; N = cities with N+ carriers get their own file
 const BUNDLE_MAX = envInt('CITY_BUNDLE_KB', 100) * 1024;        // target size of a small-city bundle (hash-split)
-const CARGO_BUNDLE_MAX = envInt('CITY_CARGO_KB', 110) * 1024;   // city cargo-list bundle cap (one city may exceed it alone)
+// City files a city view reads (first-screen bundles _p and _b, cargo bundles _c) aim well under the cities cap:
+// a view reads one of each (2026-12-16: hashed small-city bundles 16 KB gz, packed big-city bundles 12 KB gz so the
+// biggest cities (11 to 13 KB each) sit alone, cargo bundles 50 KB raw; until then 35 KB gz and 110 KB raw). The cap
+// stays 35 because one big city's cargo lists alone can be about 29 KB gz.
+const CITY_TARGET = Math.floor(envInt('CITY_FILE_GZ_KB', 16) * 1024 * 0.97);
+const CITY_PACKED_TARGET = Math.floor(envInt('CITY_PACKED_GZ_KB', 12) * 1024 * 0.97);
+const CARGO_BUNDLE_MAX = envInt('CITY_CARGO_KB', 50) * 1024;    // city cargo-list bundle cap, raw (one city may exceed it alone)
 const SEARCH_FILE_MAX = Math.round(capFor('search') * 3.4);       // raw size rows gather to before the gzip fit
 const SEARCH_TOP = envInt('SEARCH_TOP', 1500);                  // biggest fleets nationally, for short or very common queries
 const SEARCH_QUICK = envInt('SEARCH_QUICK', 300);                // rows in search/top-s.json
+const SEARCH_GROUP = envInt('SEARCH_GROUP', 64);                // search files per group file of the two-level index
 const STATE_TOP_CITIES = 10;                                    // cities kept in the small state file
 const CRASH_COUNTIES = JSON.parse(await readFile(path.join(ROOT, 'scripts', 'crash-counties.json'), 'utf8')); // build-county-names.mjs
 const APP_TOKEN = process.env.SODA_APP_TOKEN || '';
@@ -348,15 +357,15 @@ function groupByModulus(keys, n) {
  * Split named items (each [name, jsonText]) into hash bundles: item -> bundle hash(name) % n, with
  * the smallest n whose biggest bundle stays under PACK_TARGET gzipped. Returns { n, bundles: [[name, text]...][] }.
  */
-function hashBundles(items, hash, wrap) {
+function hashBundles(items, hash, wrap, target = PACK_TARGET) {
   if (!items.length) return { n: 0, bundles: [] };
   const est = items.reduce((a, [, t]) => a + gzLen(t), 0);
-  let n = Math.max(1, Math.ceil(est / (PACK_TARGET * 1.1)));
+  let n = Math.max(1, Math.ceil(est / (target * 1.1)));
   for (;;) {
     const bundles = Array.from({ length: n }, () => []);
     for (const it of items) bundles[hash(it[0]) % n].push(it);
     const worst = Math.max(...bundles.map((b) => gzLen(wrap(b))));
-    if (worst <= PACK_TARGET || n >= items.length) return { n, bundles };
+    if (worst <= target || n >= items.length) return { n, bundles };
     n += Math.max(1, Math.ceil(n * 0.03));
   }
 }
@@ -404,7 +413,7 @@ function packRankings(st, index, list) {
 }
 
 /** First-fit-decreasing pack of named items into bundles whose gzipped text stays under PACK_TARGET. */
-function packFirstFit(items, wrap) {
+function packFirstFit(items, wrap, target = PACK_TARGET) {
   // Sum of single-item gzip sizes overestimates a bundle's; only bundles whose estimate is near
   // the target are gzipped for real.
   const sized = items.map((it) => [it, gzLen(wrap([it]))]).sort((a, b) => b[1] - a[1]);
@@ -412,8 +421,8 @@ function packFirstFit(items, wrap) {
   for (const [it, g] of sized) {
     let placed = false;
     for (const b of bins) {
-      if ((b.est + g) * 0.8 > PACK_TARGET) continue;
-      if ((b.est + g) <= PACK_TARGET || gzLen(wrap([...b.items, it])) <= PACK_TARGET) { b.items.push(it); b.est += g; placed = true; break; }
+      if ((b.est + g) * 0.8 > target) continue;
+      if ((b.est + g) <= target || gzLen(wrap([...b.items, it])) <= target) { b.items.push(it); b.est += g; placed = true; break; }
     }
     if (!placed) bins.push({ items: [it], est: g });
   }
@@ -605,17 +614,19 @@ const writers = {
         prevLast = part[part.length - 1][0];
       };
       // Rows gather up to a raw size a bit past the cap; the file then takes the longest run of
-      // them that gzips under the search target, and the rest start the next file.
+      // them that gzips under the search target, and the rest start the next file (until 2026-12-16
+      // the rest became a small file of its own: about half the files were a few KB).
       const target = targetFor('search');
       const fits = (n) => gzLen(JSON.stringify(cur.slice(0, n).map((x) => x[1]))) <= target;
-      const flushFile = async () => {
+      const flushFile = async (last = false) => {
         while (cur.length) {
           let n = cur.length;
           if (!fits(n)) { let lo = 1, hi = n - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (fits(mid)) lo = mid; else hi = mid - 1; } n = lo; }
           await emit(cur.slice(0, n));
           cur = cur.slice(n);
+          if (!last) break;
         }
-        curBytes = 2;
+        curBytes = 2 + cur.reduce((a, x) => a + JSON.stringify(x[1]).length + 1, 0);
       };
       for (const [h] of buckets) {
         const rows = await readLines(path.join(TMP, 'search', h));
@@ -626,7 +637,7 @@ const writers = {
           cur.push([key, r]); curBytes += size; searchStats.rows++;
         }
       }
-      await flushFile();
+      await flushFile(true);
       const top = this.top;
       top.sort((a, b) => b[5] - a[5] || a[0] - b[0]);
       top.length = Math.min(top.length, SEARCH_TOP);
@@ -636,7 +647,15 @@ const writers = {
       // A small head of the same list, for instant suggestions before any range file arrives.
       await writeJSON('search/top-s.json', top.slice(0, SEARCH_QUICK));
       await writeJSON('search/index.json', { v: 2, top: 'top', quick: 'top-s', rows: searchStats.rows, maxBytes: SEARCH_FILE_MAX, name: 'r', digits: 4, files });
-      searchStats.files = files.length + 3;
+      // Two-level index (datalayout.js searchPlanTree, meta.search.tree): ix.json holds the first key of every group
+      // of SEARCH_GROUP files, ix/<g>.json the first keys of group g's files. A query reads about 1 to 2 KB of index.
+      const groups = [];
+      for (let g = 0; g * SEARCH_GROUP < files.length; g++) {
+        groups.push(files[g * SEARCH_GROUP]);
+        await writeJSON(`search/ix/${g}.json`, files.slice(g * SEARCH_GROUP, (g + 1) * SEARCH_GROUP));
+      }
+      await writeJSON('search/ix.json', { v: 3, top: 'top', quick: 'top-s', rows: searchStats.rows, name: 'r', digits: 4, group: SEARCH_GROUP, files: files.length, groups });
+      searchStats.files = files.length + 4 + groups.length;
     }
       return searchStats;
     },
@@ -1130,10 +1149,10 @@ async function buildState(st, national, sharedOos, ctx) {
     const carriersOf = (slug) => entryOf.get(slug).carriers;
     const packed = cityFiles.filter(([slug]) => carriersOf(slug) >= CITY_PACK_MIN && carriersOf(slug) < ownMin).map(([slug, first]) => [slug, JSON.stringify(first)]);
     const hashed = cityFiles.filter(([slug]) => carriersOf(slug) < CITY_PACK_MIN).map(([slug, first]) => [slug, JSON.stringify(first)]);
-    const pbins = packFirstFit(packed, wrap);
+    const pbins = packFirstFit(packed, wrap, CITY_PACKED_TARGET);
     cityLayout.cityPacked = {};
     pbins.forEach((b, k) => { cityOut.push([`cities/${st}/_p${k}.json`, wrap(b)]); for (const [slug] of b) cityLayout.cityPacked[slug] = k; });
-    const { n, bundles } = hashBundles(hashed, cityHash, wrap);
+    const { n, bundles } = hashBundles(hashed, cityHash, wrap, CITY_TARGET);
     cityLayout.cityBundles = n;
     bundles.forEach((b, k) => cityOut.push([`cities/${st}/_b${k}.json`, wrap(b)]));
     for (const [slug, first] of cityFiles) {
@@ -1550,7 +1569,7 @@ async function main() {
       mcShards: layoutMeta.mcShards,
       ...(layoutMeta.insShards ? { insShards: layoutMeta.insShards } : {}),
       maxFileGzKb: MAX_FILE_GZ / 1024, // default; build.json has the per-folder caps
-      search: { index: 'data/search/index.json' },
+      search: { index: 'data/search/index.json', tree: 'data/search/ix.json' },
       nationalRankings: nationalIndex ? 'US' : null,
       details: 'data/build.json',
     } : {}),

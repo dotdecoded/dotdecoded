@@ -3,7 +3,7 @@
 // only written when the release has them. Rows use the same markup as the build (revoked-week.js), so
 // sorting and the sticky header work unchanged.
 import { getJSON, esc, nice, int, track } from './core.js';
-import { usRevokedWeekPath } from './datalayout.js';
+import { usRevokedWeekPath } from './datapaths.js';
 import { revokedRow } from './revoked-week.js';
 
 async function national() {
