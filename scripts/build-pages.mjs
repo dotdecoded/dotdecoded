@@ -151,13 +151,18 @@ const delta = (r, ref, { pts = false, arrow = false } = {}) => {
 // OLDER data date than this build count: with one week saved (or none) nothing is shown, never a fake 0%.
 // HISTORY_DIR overrides the folder (local tests with a scratch copy; never commit a fake week).
 const HIST_DIR = path.resolve(process.env.HISTORY_DIR || path.join(ROOT, 'history'));
-const HIST = (fs.existsSync(HIST_DIR) ? fs.readdirSync(HIST_DIR) : []).filter((f) => /^\d{4}-W\d{2}\.json$/.test(f))
-  .map((f) => read(path.join(HIST_DIR, f))).filter((h) => h.v === 1 && h.dataDate < BUILT).sort((a, b) => a.dataDate.localeCompare(b.dataDate));
+const HIST_ALL = (fs.existsSync(HIST_DIR) ? fs.readdirSync(HIST_DIR) : []).filter((f) => /^\d{4}-W\d{2}\.json$/.test(f))
+  .map((f) => read(path.join(HIST_DIR, f))).filter((h) => h.v === 1 && h.dataDate <= BUILT).sort((a, b) => a.dataDate.localeCompare(b.dataDate));
+const HIST = HIST_ALL.filter((h) => h.dataDate < BUILT);
 const daysBefore = (d) => Math.round((Date.parse(BUILT) - Date.parse(d)) / 864e5);
 // Week over week: the newest earlier file within 35 days. Year over year: the file closest to 364 days back (within 10).
 const H_WEEK = [...HIST].reverse().find((h) => daysBefore(h.dataDate) <= 35) || null;
 const H_YEAR = HIST.filter((h) => Math.abs(daysBefore(h.dataDate) - 364) <= 10).sort((a, b) => Math.abs(daysBefore(a.dataDate) - 364) - Math.abs(daysBefore(b.dataDate) - 364))[0] || null;
-const histRow = (h, st) => { const r = st === 'US' ? h.us : h.states?.[st]; return r ? Object.fromEntries(h.cols.map((k, i) => [k, r[i]])) : null; };
+// A place's saved row as { col: value }: 'US', a state, or a city (slug; cities use cityCols).
+const histRow = (h, st, slug) => {
+  const r = slug ? h.cities?.[st]?.[slug] : st === 'US' ? h.us : h.states?.[st];
+  return r ? Object.fromEntries((slug ? h.cityCols : h.cols).map((k, i) => [k, r[i]])) : null;
+};
 const histDate = (h) => { const [y, m, d] = h.dataDate.split('-').map(Number); return `${MONTHS[m - 1].slice(0, 3)} ${d}${String(y) === YEAR && h !== H_YEAR ? '' : `, ${y}`}`; };
 // "▲ 0.3% vs Dec 8": neutral colour, since more or fewer companies is neither good nor bad.
 const chgCount = (cur, old, h) => {
@@ -173,16 +178,26 @@ const chgRate = (cur, old, h) => {
   return `<span class="dn ${d > 0 ? 'dn-bad' : 'dn-good'}">${d > 0 ? '▲ +' : '▼ -'}${Math.abs(d).toFixed(1)} pts vs ${histDate(h)}</span>`;
 };
 /** Changes for a place's stat tiles: { carriers, vr, dr } as HTML, or null without an earlier saved week. */
-function placeChanges(st, sum) {
+function placeChanges(st, sum, slug) {
   const out = { carriers: [], vr: [], dr: [] };
   for (const h of [H_WEEK, H_YEAR].filter(Boolean)) {
-    const o = histRow(h, st);
+    const o = histRow(h, st, slug);
     if (!o) continue;
     out.carriers.push(chgCount(sum.carriers, o.carriers, h));
     out.vr.push(chgRate(rate(sum.vo, sum.vi), rate(o.vo, o.vi), h));
     out.dr.push(chgRate(rate(sum.do, sum.di), rate(o.do, o.di), h));
   }
   return out.carriers.some(Boolean) ? out : null;
+}
+// Left / joined the active list (census.left / census.joined, build-history.mjs with two snapshots): saved in
+// the file of THIS data, so read only from a file with this build's data date. Absent: nothing shown.
+const H_CENSUS = HIST_ALL.find((h) => h.dataDate === BUILT && h.census?.since && h.census.since < BUILT) || null;
+function censusLine(st) {
+  const c = H_CENSUS?.census, k = st === 'US' ? 'us' : st;
+  if (!c || !(k in c.left || k in c.joined)) return '';
+  const l = c.left[k] || 0, j = c.joined[k] || 0, W = st === 'US' ? 'U.S.' : esc(placeName(st));
+  const net = j - l;
+  return `<p class="muted census"><b>Left and joined the active list:</b> between ${esc(longDate(c.since))} and ${esc(longDate(BUILT))}, ${plural(l, `${W} company`, `${W} companies`)} dropped off FMCSA's list of active carriers and ${int(j)} joined it (${net === 0 ? 'no net change' : `net ${net > 0 ? 'gain' : 'loss'} of ${int(Math.abs(net))}`}). Joined counts new registrations and companies made active again${st === 'US' ? '' : '; a company that moved to or from another state counts in neither'}.</p>`;
 }
 const histNote = (ch) => (ch ? `<p class="muted tiles-chg">Changes compare this data (${esc(longDate(BUILT))}) with the figures we saved on ${list3([H_WEEK, H_YEAR].filter(Boolean).map((h) => esc(longDate(h.dataDate))))}. Out-of-service rates cover a rolling 24-month window, so they move slowly.</p>` : '');
 
@@ -842,9 +857,9 @@ function cityHub(st, c, ctx, lists) {
     + (l.slug === 'biggest' ? `<p class="tbl-foot"><a href="/city/?st=${st}&amp;city=${c.slug}&amp;live=1">Sort, filter by cargo and see more ${C} carriers</a></p>` : `<p class="tbl-foot"><a href="${cityPagePath(st, c.slug)}${l.slug}/">See the ${l.rows.length < l.count ? `top ${l.rows.length}` : 'full list'}</a></p>`));
   const desc = noDash(`${t} (${YEAR}): ${int(sum.carriers)} carriers, ${int(sum.insp)} roadside inspections${vr != null ? `, ${pct(vr)} vehicle out-of-service rate vs ${sv != null ? `${pct(sv)} in ${where}` : `${pct(NAT.vehicleOosRate)} nationally`}` : ''}, ${int(sum.crashes)} crashes. FMCSA data.`);
   const near = peers.filter((x) => x.slug !== c.slug && !cmpCities.includes(x)).slice(0, 12);
-  const body = `${tiles(sum)}
+  const body = `${tiles(sum, { chg: placeChanges(st, sum, c.slug) })}
 ${prose(ps)}
-${section(`How does ${C} compare with other ${W} cities?`, OOS_NOTE_ARROWS + placeTable(`${city} compared with other ${where} cities`, 'City', placeRows, c.slug), 'compare')}
+${stateTrend(st, sum, c.slug, city)}${section(`How does ${C} compare with other ${W} cities?`, OOS_NOTE_ARROWS + placeTable(`${city} compared with other ${where} cities`, 'City', placeRows, c.slug), 'compare')}
 ${byName.safest ? preview(byName.safest, 'safest', `What are the safest trucking companies in ${C}?`) : nSafe ? section(`What are the safest trucking companies in ${C}?`, table(c.safest, columns('safest', c.cols, { city: false }), `Safest trucking companies in ${city}`)) : ''}
 ${byName.biggest ? preview(byName.biggest, 'size', `What are the biggest trucking companies in ${C}?`) : ''}
 ${placeAdvice({ where: city, sum, ref: sv, refName: where, nSafe, safeHref: byName.safest ? `${p}safest/` : `${p}#list`, bigHref: null })}
@@ -865,11 +880,13 @@ ${section(`More in ${W}`, `<p><a href="${statePagePath(st)}">${esc(ctx.hubName)}
 // ---------------------------------------------------------------- state hubs
 // Week by week (history/): only once 4+ weeks in the last 9 exist for the place, this data included. Newest first, up to 8.
 const TREND_MIN = 4;
-function stateTrend(st, sum) {
-  const past = HIST.filter((h) => daysBefore(h.dataDate) <= 63).map((h) => [h, histRow(h, st)]).filter(([, o]) => o);
+// City pages pass the city slug and name; their rows come from the saved cities (cityCols).
+function stateTrend(st, sum, slug, name) {
+  const past = HIST.filter((h) => daysBefore(h.dataDate) <= 63).map((h) => [h, histRow(h, st, slug)]).filter(([, o]) => o);
   if (past.length + 1 < TREND_MIN) return '';
-  const rows = [[BUILT, { ...sum, newWeek: weekCounts[st]?.week }], ...past.reverse().map(([h, o]) => [h.dataDate, o])].slice(0, 8);
-  const W = esc(placeName(st));
+  const newNow = slug ? (NEWS[st] ? NEWS[st].week.filter((r) => slugify(r[NEWS[st].ix.city]) === slug).length : null) : weekCounts[st]?.week;
+  const rows = [[BUILT, { ...sum, newWeek: newNow }], ...past.reverse().map(([h, o]) => [h.dataDate, o])].slice(0, 8);
+  const W = esc(name || placeName(st));
   const vr = (o) => { const r = rate(o.vo, o.vi); return r == null ? 'Too few' : pct(r); };
   return section(`How has ${W} changed week to week?`, `<p class="muted">Figures saved from each weekly FMCSA data build. Trucks are self-reported; inspections and out-of-service rates cover a rolling 24-month window.</p><div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${W} week by week</caption><thead><tr><th class="l">Data of</th><th>Carriers</th><th>Trucks</th><th class="x">New in 7 days</th><th class="x">Vehicle OOS</th></tr></thead><tbody>${rows.map(([d, o]) => `<tr><td class="l nw">${esc(histDate({ dataDate: d }))}</td><td>${int(o.carriers)}</td><td>${int(o.powerUnits)}</td><td class="x">${o.newWeek == null ? '' : int(o.newWeek)}</td><td class="x">${vr(o)}</td></tr>`).join('')}</tbody></table></div></div>`, 'trend');
 }
@@ -913,7 +930,7 @@ function stateHub(st, s, cities, lists, extra, stateRank) {
     return items.length ? `<h3>${label}</h3><ul class="linklist lists-one-col">${items.map((r) => `<li><a href="${rankingPagePath(st, r.slug)}">${esc(r.title)} <span>${int(r.count)}</span></a></li>`).join('')}</ul>` : '';
   }).join('') + (schoolPages[st] ? `<h3>Driver training</h3><ul class="linklist lists-one-col"><li><a href="${schoolsPagePath(st)}">CDL schools in ${W} <span>${int(schoolData[st].rows.length)}</span></a></li></ul>` : '') + newLinks(st, extra);
   const method = `<p class="muted"><b>How we pick the best.</b> The lowest combined out-of-service rate over 24 months of roadside inspections, among fleets with at least ${SAFE.minPowerUnits} trucks, ${SAFE.minDriverInsp} driver and ${SAFE.minVehicleInsp} vehicle inspections, no Unsatisfactory rating and no active out-of-service order. Bus and charter companies are listed separately. A fact from public records, not a verdict. <a href="/about/">The full method</a>.</p>`;
-  const body = `${tiles(sum, { chg: placeChanges(st, sum) })}
+  const body = `${tiles(sum, { chg: placeChanges(st, sum) })}${censusLine(st)}
 ${prose(ps)}
 ${stateTrend(st, sum)}${best ? section(`What are the safest trucking companies in ${W}?`, method + table(byName.safest.rows.slice(0, 10), columns('safest', byName.safest.cols), byName.safest.title) + `<p class="tbl-foot"><a href="${rankingPagePath(st, 'safest')}">See the top ${byName.safest.rows.length}</a></p>`, 'safest') : `<p>Fewer than ${MIN_ROWS} ${W} fleets meet the minimums for a safety ranking, so there is no safest list here. We would rather show nothing than rank on too few inspections.</p>`}
 ${byName.biggest ? section(`What are the biggest trucking companies in ${W}?`, table(byName.biggest.rows.slice(0, 10), columns('size', byName.biggest.cols), byName.biggest.title) + `<p class="tbl-foot"><a href="${rankingPagePath(st, 'biggest')}">See the top ${byName.biggest.rows.length}</a></p>`, 'biggest') : ''}
@@ -1275,7 +1292,7 @@ const HOME_STATE_MIN = 1000; // carriers, for "per carrier" comparisons (tiny te
     drvBy.length ? section('Where are drivers put out of service least?', li(drvBy.slice(0, 5).map((st) => `${stateLink(st)}: ${pct(rate(heads[st].summary.do, heads[st].summary.di))} of driver inspections`)) + `<p class="muted">National: ${pct(NAT.driverOosRate)}.</p>`, 'drivers') : '',
   ].filter(Boolean);
   const hero = `<form class="searchbar" role="search" action="/search/"><label class="sr-only" for="hero-q">Company name, USDOT or MC number</label><input id="hero-q" name="q" autocomplete="off" placeholder="Look up a company: name, USDOT or MC number"><button class="btn lookup">Search</button></form>`;
-  const body = `${tiles(usSum, { national: true, chg: placeChanges('US', usSum) })}
+  const body = `${tiles(usSum, { national: true, chg: placeChanges('US', usSum) })}${censusLine('US')}
 ${prose([`Inspectors ran ${int(NAT.totalInsp)} roadside inspections between ${WIN_FROM} and ${WIN_TO}. ${pct(NAT.vehicleOosRate)} of vehicle inspections and ${pct(NAT.driverOosRate)} of driver inspections ended with the truck or driver taken off the road. Pick a state for its safest and biggest fleets, its cities and its new companies.`])}
 <div class="facts-grid">${facts.join('\n')}</div>
 ${placeAdvice({ national: true, where: 'US', sum: usSum, nSafe: natLists.find((l) => l.slug === 'safest')?.count ?? -1, safeHref: rankingPagePath('US', 'safest'), bigHref: null })}
