@@ -30,10 +30,13 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 
 ## Next (code)
 - [x] (2026-12-15) Weekly per-carrier snapshots stored outside the repo: `weekly-history.yml` attaches `snapshot-<week>.json.gz` to the Release `snap-<week>` (DOT, trucks, drivers, status, added, rating only). `SNAPSHOT=1` in build-data now writes to the gitignored `snapshots/`.
-- [ ] Weekly data workflow (replaces the old `build-data.yml`, which commits data). Next: Action that builds data, publishes a `data-*` release, deploys the data site, then this site. **Gap until then**: `weekly-history.yml` reads the newest `data-*` release, so a week with no new release saves no new history (that week is lost). Until it exists, publish a data release by hand every week.
+- [x] (2026-12-16) Weekly data workflow `weekly-data.yml` (Mondays 08:00 UTC and January 1): builds all 56 places, guard (`scripts/check-data-release.mjs` + page build + check-pages) before anything is published, `data-YYYYMMDD-all56` release as Latest, dispatches `weekly-history.yml`, deploys the data site then this site, keeps the newest 4 `data-*` releases. Old `build-data.yml` retired. "Newest release" now sorts by `publishedAt`.
+- [ ] Owner: after merging, run `gh workflow run weekly-data.yml` once and watch it (first full build on a runner: time, memory, guard numbers). Needs the `DATA_DISPATCH_TOKEN` secret (Owner tasks) to deploy the data site.
+- [ ] dotdecoded-data `deploy.yml`: sort the default "newest data-* release" by `publishedAt`, not `createdAt` (createdAt is the target commit's date; same-commit releases tie). The weekly workflow always passes the tag, so only hand runs without `-f tag=` are affected.
+- [ ] Weekly releases add new post paths and cities, but nothing commits `scripts/published.json` (`build-pages.mjs --record`) or `scripts/city-coords.json` (`build-city-coords.mjs`) yet: new posts show the data date as `datePublished` until recorded, new cities are left out of Near me. Decide: a bot commit of those two files in `weekly-data.yml`, or record by hand after each month.
 - [ ] History follow-ups: city page tiles with moves (the data is saved, not shown yet); show `census.left` / `census.joined` (needs two snapshots) as "left the active list this week" per state; Tier 4 posts once enough weeks exist (#36 growth and #37 drops need a few weeks of snapshots, #38 survival needs a year or more).
 - [ ] Blog layer: `/blog/`, topic hubs, national question posts, related posts, `/feed.xml`, `BlogPosting` schema (spec in CLAUDE.md). Next: plan the post list and the size cost.
-- [ ] January 2027 year lists ("Safest trucking fleets in <state> 2027"). Next: title variant in build-pages for January.
+- [x] (2026-12-16) New Year titles: every "(YEAR)" title, h1, description, headline, og:title and sitemap lastmod comes from the data date (`YEAR` in build-pages), and `weekly-data.yml` builds fresh data on January 1 (retry January 2), so posts say "(2027)" from New Year's Day. Checked with a faked 2027-01-01 build: 3,869 pages "(2027)", none "(2026)".
 - [ ] Analytics events for list pages (city, ranking, state, new)
 - [ ] Lighter city and ranking first view (first 25 rows under 20 KB; parked code "parked-firstview")
 - [ ] Prune old backups in `dotdecoded-cache/backups`
@@ -60,7 +63,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 ## Owner tasks (accounts and settings)
 - [ ] Search Console: add dotdecoded.com and submit `https://dotdecoded.com/sitemap.xml` (there is no index.xml)
 - [x] (2026-12-15) DNS: `data.dotdecoded.com` answers (serves `meta.json`)
-- [ ] Secret `DATA_DISPATCH_TOKEN` (lets the site deploy trigger the data deploy) and free Socrata token as `SODA_APP_TOKEN`
+- [ ] Secret `DATA_DISPATCH_TOKEN` (lets `weekly-data.yml` and the site deploy trigger the data deploy; without it every weekly run stops after publishing the release and saving history) and free Socrata token as `SODA_APP_TOKEN` (faster weekly build)
 - [ ] Tag Manager: GA4 Event tag for the custom events (`dd_.*|company_.*|search.*|suggestion_select|check_result|compare_.*|tool_calculate|lookup_.*|chart_table_open|badge_snippet_copy|saved_.*`), publish
 - [ ] GA4: filter to hostname dotdecoded.com (drops localhost test hits)
 - [ ] GA4 "tag detected" check
