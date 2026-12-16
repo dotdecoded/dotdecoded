@@ -7,7 +7,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-16.
 ## Work in progress (helpers' branches; each is ticked here with its date when the coordinator merges it)
 - [ ] `revoked-week`: #21 trucking authority revoked or inactive this week, national and state posts (Motus AuthHist `p9yb-q9bt`)
 - [ ] `page-weight`: acceptance budget failures (check and company views over budget because of the carrier shard; built assets served without comment lines)
-- [ ] `city-cargo`: #6 city x cargo posts ("Reefer trucking companies in Atlanta, GA")
+- [x] (2026-12-16) `city-cargo`: #6 city x cargo posts, merged (1,551 posts, tighter bar chosen by the owner)
 - [ ] `crash-posts`: #14 crash pages by state and county, #31 crash conditions
 - [ ] `insurance-history`: #18 insurance on file and cancellation history (Motus Complete Insur `6w58-hmdi`, InsHist `8smm-x75n`)
 - [ ] `driver-lists`: #9 lease-on lists, #22 rookie-friendly (safest companies to start your career)
@@ -57,6 +57,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-16.
 - [x] (2026-12-16) New Year titles: every "(YEAR)" title, h1, description, headline, og:title and sitemap lastmod comes from the data date (`YEAR` in build-pages), and `weekly-data.yml` builds fresh data on January 1 (retry January 2), so posts say "(2027)" from New Year's Day. Checked with a faked 2027-01-01 build: 3,869 pages "(2027)", none "(2026)".
 - [x] (2026-12-16) National new-companies post `/us/new-this-week/` (owner 2026-12-16, "show all"): every place ranked by new registrations, top cities, every new company of the week (newest server-side, the rest on demand from the data site), sections for states below the 10-company post minimum; state posts list the whole week (no 50 cap); links from home, /states/, state hubs and state posts. Branch `new-us`.
 - [ ] Analytics events for list pages (city, ranking, state, new)
+- [ ] City x cargo posts go live: after deploying, run `build-pages.mjs <site> --record` and commit `scripts/published.json` for the 1,551 new paths (else `datePublished` shows the data date)
 - [ ] Lighter city and ranking first view (first 25 rows under 20 KB; parked code "parked-firstview")
 - [x] (2026-12-16) `weekly-data.yml` runs `build-schools.mjs` (not fatal) before packing the release.
 - [x] (2026-12-16) Data build survives Socrata throttling on runners (dry run 49874850802 died at CA on 429/503): shared `scripts/soda-fetch.mjs` for `build-data.mjs` and `build-violations.mjs` (Retry-After, up to 10 jittered retries, shared pause and adaptive gap, 500 ms between anonymous requests, 30 min budget per request, other 4xx fail fast), tests in `scripts/tests/soda-fetch.test.mjs`; `weekly-data.yml` step limits 180/100 min, job 355 min.
@@ -73,7 +74,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-16.
 - [x] (2026-12-16) `violations-page.js` wrote the season labels "Dec to Feb" and "Jun to Aug" with an en dash (U+2013) in visible text: now "to". Same sweep: the "n/a" placeholder replaces the lone en dash for missing figures (`core.js` `int`/`pct`/`compact`/`date`, company view, check, compare, lookup), date ranges in `new.js`/`lists.js`/deadlines, fleet-size band labels (`build-data.mjs`, and `state.js` cleans old data), glossary "0-9"
 
 ## Features still to build (see ROADMAP for status and warnings)
-- Tier 1: [x] (2026-12-16) #13 CDL school finder · [ ] #9 Lease-on lists · [ ] #6 city x cargo posts
+- Tier 1: [x] (2026-12-16) #13 CDL school finder · [ ] #9 Lease-on lists · [x] (2026-12-16) #6 city x cargo posts (branch `city-cargo`: 1,551 posts above `CITY_CARGO_MIN`, `scripts/city-cargo.mjs`)
 - Tier 2: [ ] #14 crash pages by state and county · [ ] #15 mover pages · [x] (2026-12-16) #16 broker check · [ ] #17 self-check tips · [ ] #18 insurance history · [ ] #21 revoked this week · [ ] #22 rookie-friendly · [ ] #24 Spanish
 - Tier 3: [ ] #25 best and worst states post · [ ] #26 toughest inspection states · [ ] #29 monthly state report · [ ] #30 hotspot map · [ ] #31 crash conditions · [ ] #32 blitz calendar · [ ] #33 fleet age · [ ] #34 ELD checker · [ ] #35 cross-border
 - Tier 4 (history saved weekly since 2026-W51; needs weeks to months of it): [ ] #36 growth · [ ] #37 drops · [ ] #38 survival · [ ] #39 chameleon (needs addresses, not in the snapshot) · [ ] #40 DOT physical finder

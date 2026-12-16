@@ -7,7 +7,8 @@
 //   list with a count), us/<ranking>/index.html (national lists), city/<st>/<city>/index.html (cities
 //   that pass CITY_PAGE_MIN in assets/js/paths.js), state/<st>/new-this-week/, us/new-this-week/, the home page index.html
 //   (national facts; not when siteDir is the repo itself), the CDL school posts us/cdl-schools/, state/<st>/cdl-schools/
-//   and city/<st>/<city>/cdl-schools/ (when data/schools/ exists, from scripts/build-schools.mjs), 404.html, and pages.json (every path + lastmod,
+//   and city/<st>/<city>/cdl-schools/ (when data/schools/ exists, from scripts/build-schools.mjs), the city x cargo posts
+//   city/<st>/<city>/cargo-<cargo>/ (scripts/city-cargo.mjs, above CITY_CARGO_MIN), 404.html, and pages.json (every path + lastmod,
 //   read by build-sitemaps.mjs and check-pages.mjs). Add --record to save new pages' first-publish dates.
 // Every number on a page comes from the data. A missing figure drops its sentence; nothing is padded.
 import fs from 'node:fs';
@@ -22,6 +23,7 @@ import { cityHasPage, cityPagePath, statePagePath, rankingPagePath, schoolsPageP
 import { slugify } from '../assets/js/datalayout.js';
 import { newHead, newRow } from '../assets/js/new-week.js';
 import { buildBlog, BLOG, FEED } from './blog.mjs';
+import { createCityCargo } from './city-cargo.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = path.resolve(process.argv[2] || '.');
@@ -79,7 +81,7 @@ const NEIGHBORS = {
 const MIN_ROWS = 10;          // every list page shows a table of at least this many carriers
 const STATE_MIN = { carriers: 200, insp: 500 }; // a state page needs this much to compare it with anything
 const DUP_OVERLAP = 0.6;      // a list sharing this share of its top carriers with a list already kept is dropped
-const cut = { schoolThin: 0, schoolCityThin: 0, stateThin: 0, rankShort: 0, rankDup: 0, cityThin: 0, cityShort: 0, cityListShort: 0, cityListDup: 0, natShort: 0, natDup: 0, newThin: 0 };
+const cut = { schoolThin: 0, schoolCityThin: 0, stateThin: 0, rankShort: 0, rankDup: 0, cityThin: 0, cityShort: 0, cityListShort: 0, cityListDup: 0, natShort: 0, natDup: 0, newThin: 0, cityCargoShort: 0, cityCargoThin: 0, cityCargoDupCity: 0, cityCargoDupCargo: 0, cityCargoDupState: 0 };
 // Lists kept first when two overlap: the headline lists, then safety, then work, then size and cargo.
 const LIST_ORDER = ['safest', 'biggest', 'safest-10-49', 'safest-50-199', 'safest-200-plus', 'most-improved', 'hazmat-safest', 'bus-safest', 'intrastate-safest', 'miles-per-truck', 'intrastate'];
 const listRank = (slug) => { const i = LIST_ORDER.indexOf(slug); return i < 0 ? LIST_ORDER.length : i; };
@@ -503,7 +505,7 @@ function newAdvice(where, week, inter, intra, solo, inspected, home = where) {
 // ---------------------------------------------------------------- output
 const out = [];      // [path, lastmod]
 let bytes = 0;
-const counts = { state: 0, ranking: 0, newWeek: 0, newUs: 0, national: 0, city: 0, cityList: 0, hub: 0, home: 0, schools: 0, schoolsCity: 0, schoolsHub: 0, question: 0, blog: 0, blogTopic: 0 };
+const counts = { state: 0, ranking: 0, newWeek: 0, newUs: 0, national: 0, city: 0, cityList: 0, hub: 0, home: 0, schools: 0, schoolsCity: 0, schoolsHub: 0, question: 0, blog: 0, blogTopic: 0, cityCargo: 0 };
 function emit(p, html, kind, lastmod = BUILT) {
   const file = path.join(SITE, p.endsWith('/') ? `${p}index.html` : p);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -646,7 +648,7 @@ function listPost(it, place, siblings) {
 ${section(`Which are the ${esc(lowerFirst(t))}?`, table(rows, columns(kind, it.cols, { city: place.showCity }), t) + OOS_NOTE.replace('muted', 'muted tbl-foot') + (place.live ? `<p class="tbl-foot"><a href="${place.live(it.slug)}">Sort and filter the full list</a></p>` : ''), 'list')}
 ${section('How were they picked?', `<p>${how}</p>`)}
 ${listAdvice(it, place)}
-${place.hubPath ? `<p><a href="${place.hubPath}">${esc(place.hubName)}</a>${it.twin ? ` · <a href="${it.twin}">The same list for the whole US</a>` : ''}</p>` : ''}
+${it.after || ''}${place.hubPath ? `<p><a href="${place.hubPath}">${esc(place.hubName)}</a>${it.twin ? ` · <a href="${it.twin}">The same list for the whole US</a>` : ''}</p>` : ''}
 ${others ? section(`More lists for ${esc(where)}`, `<ul class="linklist lists-one-col">${others}</ul>`) : ''}`;
   const r1 = rows[0];
   const faq = [
@@ -868,7 +870,7 @@ ${stateTrend(st, sum, c.slug, city)}${section(`How does ${C} compare with other 
 ${byName.safest ? preview(byName.safest, 'safest', `What are the safest trucking companies in ${C}?`) : nSafe ? section(`What are the safest trucking companies in ${C}?`, table(c.safest, columns('safest', c.cols, { city: false }), `Safest trucking companies in ${city}`)) : ''}
 ${byName.biggest ? preview(byName.biggest, 'size', `What are the biggest trucking companies in ${C}?`) : ''}
 ${placeAdvice({ where: city, sum, ref: sv, refName: where, nSafe, safeHref: byName.safest ? `${p}safest/` : `${p}#list`, bigHref: null })}
-${cargo.length ? section(`What do ${C} carriers haul?`, `<p class="muted">Carriers ticking each cargo box on their MCS-150. One carrier can tick several. <a href="/city/?st=${st}&amp;city=${c.slug}&amp;live=1">Carriers by cargo</a>.</p><div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">Carriers by cargo in ${C}</caption><thead><tr><th class="l">Cargo</th><th>Carriers</th></tr></thead><tbody>${cargo.map((k) => `<tr><td class="l">${esc(noDash(k.label))}</td><td>${int(k.carriers)}</td></tr>`).join('')}</tbody></table></div></div>`) : ''}
+${cargo.length ? section(`What do ${C} carriers haul?`, `<p class="muted">Carriers ticking each cargo box on their MCS-150. One carrier can tick several. <a href="/city/?st=${st}&amp;city=${c.slug}&amp;live=1">Carriers by cargo</a>.</p><div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">Carriers by cargo in ${C}</caption><thead><tr><th class="l">Cargo</th><th>Carriers</th></tr></thead><tbody>${cargo.map((k) => { const x = ctx.cargoPosts?.find((y) => y.k === k.slug); return `<tr><td class="l">${x ? `<a href="${x.path}">${esc(noDash(k.label))}</a>` : esc(noDash(k.label))}</td><td>${int(k.carriers)}</td></tr>`; }).join('')}</tbody></table></div></div>`) : ''}
 ${section(`More in ${W}`, `<p><a href="${statePagePath(st)}">${esc(ctx.hubName)}</a>${schoolPages[st]?.cities.has(c.slug) ? `. <a href="${schoolsCityPath(st, c.slug)}">CDL schools in ${C}</a>` : ''}</p>${near.length ? `<ul class="linklist">${near.map((x) => `<li><a href="${cityPagePath(st, x.slug)}">${esc(nice(x.name))} <span>${int(x.summary.carriers)}</span></a></li>`).join('')}</ul>` : ''}`)}`;
   const faq = [
     [`How many trucking companies are in ${city}, ${st}?`, `${C} has ${int(sum.carriers)} active trucking and bus companies registered with FMCSA, ${pct(sum.carriers / ctx.sum.carriers)} of all ${W} carriers.`],
@@ -1149,6 +1151,11 @@ ${schoolAdvice('the US', all, { travel, priv, national: true })}`;
     jsonld: [article(`${t} (${YEAR})`, desc, p, modified), itemList('CDL schools by state', schoolRank, (st) => `${ORIGIN}${schoolsPagePath(st)}`, (st) => placeName(st))] }) };
 }
 
+// ---------------------------------------------------------------- city x cargo posts (scripts/city-cargo.mjs, ROADMAP #6)
+const CC = createCityCargo({ R, MIN_ROWS, DUP_OVERLAP, RANK_ROWS, DATA, meta, NAT, YEAR, BUILT, cut, fine, nice, esc, int, pct, plural, list3, noDash, rate, combined,
+  rowSum, ordinal, longDate, placeName, table, columns, page, section, prose, article, itemList, advice, band, LINK, OOS_NOTE, asOf,
+  cityPagePath, rankingPagePath, statePagePath, STATES_HUB });
+
 // ---------------------------------------------------------------- build
 const usHead = fs.existsSync(path.join(DATA, 'states', 'US.json')) ? read(path.join(DATA, 'states', 'US.json')) : null;
 const natAll = usHead ? stateLists('US', usHead) : [];
@@ -1195,6 +1202,8 @@ for (const st of states) {
     cityData.push([c, keep]);
   }
   const cities = cityData.map(([c]) => c).sort((a, b) => b.summary.carriers - a.summary.carriers || a.slug.localeCompare(b.slug));
+  const cargoPicked = CC.pick(st, cityData, lists); // city x cargo posts that clear the bar
+  for (const l of lists) if (l.slug.startsWith('cargo-')) l.after = CC.stateBlock(st, l.slug.slice(6), cargoPicked, cities);
   const extra = newPost(st, s, hubName);
   emit(statePagePath(st), stateHub(st, s, cities, lists, extra, { pos: ranked.indexOf(st) + 1, of: ranked.length }), 'state');
   const place = {
@@ -1207,7 +1216,8 @@ for (const st of states) {
   const ctx = { sum: s.summary, cities, hubName };
   for (const [c, keep] of cityData) {
     const city = nice(c.name);
-    emit(cityPagePath(st, c.slug), cityHub(st, c, ctx, keep), 'city');
+    const cargoPosts = cargoPicked.get(c.slug) || [];
+    emit(cityPagePath(st, c.slug), cityHub(st, c, { ...ctx, cargoPosts }, keep), 'city');
     const cplace = {
       st, name: `${city}, ${st}`, noun: city, sum: c.summary, showCity: false, path: (slug) => `${cityPagePath(st, c.slug)}${slug}/`,
       hubPath: cityPagePath(st, c.slug), hubName: `Trucking companies in ${city}, ${st}`,
@@ -1215,6 +1225,10 @@ for (const st of states) {
       live: () => `/city/?st=${st}&amp;city=${c.slug}&amp;live=1`,
     };
     for (const l of keep) if (l.slug !== 'biggest') emit(cplace.path(l.slug), listPost(l, cplace, keep.filter((x) => x.slug !== 'biggest')), 'cityList');
+    for (const it of cargoPosts) {
+      emit(it.path, CC.post(it, { st, c, cityItems: cargoPosts, peers: CC.peersOf(it.k, cities, cargoPicked), stateSum: s.summary, stateCargo: (s.cargo || []).find((x) => x.slug === it.k),
+        stateList: lists.find((l) => l.slug === `cargo-${it.k}`) || null, safestPath: keep.some((l) => l.slug === 'safest') ? cplace.path('safest') : null }), 'cityCargo');
+    }
   }
   statePages[st] = { cities };
 }
