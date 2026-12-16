@@ -65,7 +65,10 @@ function build() {
     if (!('geolocation' in navigator)) { fail('unsupported'); return; }
     out.innerHTML = '<p class="drv-muted">Finding the nearest city…</p>';
     locBtn.disabled = true;
+    getNear().catch(() => {});
+    const slow = setTimeout(() => { if (locBtn.disabled) out.innerHTML = '<p class="drv-muted">Still waiting for your device to share its location. You can pick your state above meanwhile.</p>'; }, 4000);
     navigator.geolocation.getCurrentPosition(async (pos) => {
+      clearTimeout(slow);
       locBtn.disabled = false;
       let N;
       try { N = await getNear(); } catch { out.innerHTML = '<p class="drv-muted">The city list could not load. Pick your state above instead.</p>'; return; }
@@ -80,12 +83,13 @@ function build() {
 ${c.d > 100 ? `<p class="drv-muted">The closest city with a page here is about ${int(Math.round(c.d))} miles away.</p>` : ''}
 ${stateLinks(N, c.st, c.slug, `<li><a href="${cityPagePath(c.st, c.slug)}">Trucking companies in ${esc(c.name)}</a></li>`)}
 ${others.length ? `<h3 class="drv-h">Other cities nearby</h3><ul class="drv-links">${others.map((o) => `<li><a href="${cityPagePath(o.st, o.slug)}">${esc(o.name)}, ${o.st} <span>${int(Math.round(o.d))} mi</span></a></li>`).join('')}</ul>` : ''}`;
-    }, (err) => { locBtn.disabled = false; fail(err.code === 1 ? 'denied' : 'error'); }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
+    }, (err) => { clearTimeout(slow); locBtn.disabled = false; fail(err.code === 1 ? 'denied' : 'error'); }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 1800000 });
   });
 }
 
 export function open(opener) {
   if (!dlg) build();
+  getNear().catch(() => {});
   track('near_me_open');
   show(dlg, opener);
 }
