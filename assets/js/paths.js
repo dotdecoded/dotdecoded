@@ -14,6 +14,9 @@ export const cityPagePath = (st, slug) => `/city/${st.toLowerCase()}/${slug}/`;
 /** National lists live under /us/, state lists under their state. Only lists with a count get a page. */
 export const rankingPagePath = (st, slug) => (st === 'US' ? `/us/${slug}/` : `/state/${st.toLowerCase()}/${slug}/`);
 export const STATES_HUB = '/states/';
+/** CDL school posts (Training Provider Registry): /us/cdl-schools/, /state/<st>/cdl-schools/, /city/<st>/<city>/cdl-schools/. */
+export const schoolsPagePath = (st) => rankingPagePath(st, 'cdl-schools');
+export const schoolsCityPath = (st, slug) => `${cityPagePath(st, slug)}cdl-schools/`;
 
 /** True when the old page was opened with ?live=1 (the interactive view, linked from the article pages). */
 export const wantsLive = () => new URLSearchParams(location.search).get('live') === '1';

@@ -6,7 +6,8 @@
 // Writes: states/index.html (hub), state/<st>/index.html (56), state/<st>/<ranking>/index.html (every
 //   list with a count), us/<ranking>/index.html (national lists), city/<st>/<city>/index.html (cities
 //   that pass CITY_PAGE_MIN in assets/js/paths.js), state/<st>/new-this-week/, the home page index.html
-//   (national facts; not when siteDir is the repo itself), 404.html, and pages.json (every path + lastmod,
+//   (national facts; not when siteDir is the repo itself), the CDL school posts us/cdl-schools/, state/<st>/cdl-schools/
+//   and city/<st>/<city>/cdl-schools/ (when data/schools/ exists, from scripts/build-schools.mjs), 404.html, and pages.json (every path + lastmod,
 //   read by build-sitemaps.mjs and check-pages.mjs). Add --record to save new pages' first-publish dates.
 // Every number on a page comes from the data. A missing figure drops its sentence; nothing is padded.
 import fs from 'node:fs';
@@ -16,7 +17,8 @@ import { STATE_NAMES } from '../assets/js/states.js';
 import { footerHtml } from '../assets/js/footer.js';
 import { FIXED } from './routes.mjs';
 import { sortableTables } from './table-markup.mjs';
-import { cityHasPage, cityPagePath, statePagePath, rankingPagePath, CITY_PAGE_MIN, STATES_HUB } from '../assets/js/paths.js';
+import { cityHasPage, cityPagePath, statePagePath, rankingPagePath, schoolsPagePath, schoolsCityPath, CITY_PAGE_MIN, STATES_HUB } from '../assets/js/paths.js';
+import { slugify } from '../assets/js/datalayout.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = path.resolve(process.argv[2] || '.');
@@ -74,7 +76,7 @@ const NEIGHBORS = {
 const MIN_ROWS = 10;          // every list page shows a table of at least this many carriers
 const STATE_MIN = { carriers: 200, insp: 500 }; // a state page needs this much to compare it with anything
 const DUP_OVERLAP = 0.6;      // a list sharing this share of its top carriers with a list already kept is dropped
-const cut = { stateThin: 0, rankShort: 0, rankDup: 0, cityThin: 0, cityShort: 0, cityListShort: 0, cityListDup: 0, natShort: 0, natDup: 0, newThin: 0 };
+const cut = { schoolThin: 0, schoolCityThin: 0, stateThin: 0, rankShort: 0, rankDup: 0, cityThin: 0, cityShort: 0, cityListShort: 0, cityListDup: 0, natShort: 0, natDup: 0, newThin: 0 };
 // Lists kept first when two overlap: the headline lists, then safety, then work, then size and cargo.
 const LIST_ORDER = ['safest', 'biggest', 'safest-10-49', 'safest-50-199', 'safest-200-plus', 'most-improved', 'hazmat-safest', 'bus-safest', 'intrastate-safest', 'miles-per-truck', 'intrastate'];
 const listRank = (slug) => { const i = LIST_ORDER.indexOf(slug); return i < 0 ? LIST_ORDER.length : i; };
@@ -223,7 +225,7 @@ const footer = () => (footerCache ||= footerHtml({
   asOf: longDate(BUILT), year: YEAR,
 }));
 
-function page({ path: p, title, description, h1, answer, intro = '', crumbs, body, jsonld = [], faq = [], noindex = false, nav = 'state', hero = '' }) {
+function page({ path: p, title, description, h1, answer, intro = '', crumbs, body, jsonld = [], faq = [], noindex = false, nav = 'state', hero = '', src = sources }) {
   const url = `${ORIGIN}${p}`;
   const crumbLd = crumbs && {
     '@context': 'https://schema.org', '@type': 'BreadcrumbList',
@@ -277,7 +279,7 @@ ${answer ? `<p class="answer">${answer}</p>` : ''}
 ${hero}${intro}
 ${body}
 ${faqHtml}
-${noindex ? '' : sources}
+${noindex ? '' : src}
 </main>
 ${footer()}
 <button class="btn lookup lookup-fab" type="button" aria-haspopup="dialog">Quick DOT lookup</button>
@@ -341,10 +343,10 @@ const LINK = {
 };
 const adviceSeen = new Map(); // paragraph -> count, for the build report
 // general: for anyone reading (families, researchers, the curious); then drivers and shippers as sub-cases.
-function advice(general, driver, shipper) {
+function advice(general, driver, shipper, [dh, sh] = ['If you drive', 'If you ship or broker freight']) {
   const g = general.filter(Boolean).join(' '), d = driver.filter(Boolean).join(' '), s = shipper.filter(Boolean).join(' ');
   for (const x of [g, d, s]) adviceSeen.set(x, (adviceSeen.get(x) || 0) + 1);
-  return section('What does this mean for you?', `<p>${g}</p><div class="advice"><div><h3>If you drive</h3><p>${d}</p></div><div><h3>If you ship or broker freight</h3><p>${s}</p></div></div>`, 'advice');
+  return section('What does this mean for you?', `<p>${g}</p><div class="advice"><div><h3>${dh}</h3><p>${d}</p></div><div><h3>${sh}</h3><p>${s}</p></div></div>`, 'advice');
 }
 // Where a rate sits against a yardstick, in rate points.
 const band = (r, ref) => (r == null || ref == null ? 'none' : r - ref >= 0.05 ? 'much-higher' : r - ref >= 0.01 ? 'higher' : r - ref <= -0.05 ? 'much-lower' : r - ref <= -0.01 ? 'lower' : 'same');
@@ -479,7 +481,7 @@ function newAdvice(where, week, inter, intra, solo, inspected) {
 // ---------------------------------------------------------------- output
 const out = [];      // [path, lastmod]
 let bytes = 0;
-const counts = { state: 0, ranking: 0, newWeek: 0, national: 0, city: 0, cityList: 0, hub: 0, home: 0 };
+const counts = { state: 0, ranking: 0, newWeek: 0, national: 0, city: 0, cityList: 0, hub: 0, home: 0, schools: 0, schoolsCity: 0, schoolsHub: 0 };
 function emit(p, html, kind, lastmod = BUILT) {
   const file = path.join(SITE, p.endsWith('/') ? `${p}index.html` : p);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -750,7 +752,7 @@ ${byName.safest ? preview(byName.safest, 'safest', `What are the safest trucking
 ${byName.biggest ? preview(byName.biggest, 'size', `What are the biggest trucking companies in ${C}?`) : ''}
 ${placeAdvice({ where: city, sum, ref: sv, refName: where, nSafe, safeHref: byName.safest ? `${p}safest/` : `${p}#list`, bigHref: null })}
 ${cargo.length ? section(`What do ${C} carriers haul?`, `<p class="muted">Carriers ticking each cargo box on their MCS-150. One carrier can tick several. <a href="/city/?st=${st}&amp;city=${c.slug}&amp;live=1">Carriers by cargo</a>.</p><div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">Carriers by cargo in ${C}</caption><thead><tr><th class="l">Cargo</th><th>Carriers</th></tr></thead><tbody>${cargo.map((k) => `<tr><td class="l">${esc(noDash(k.label))}</td><td>${int(k.carriers)}</td></tr>`).join('')}</tbody></table></div></div>`) : ''}
-${section(`More in ${W}`, `<p><a href="${statePagePath(st)}">${esc(ctx.hubName)}</a></p>${near.length ? `<ul class="linklist">${near.map((x) => `<li><a href="${cityPagePath(st, x.slug)}">${esc(nice(x.name))} <span>${int(x.summary.carriers)}</span></a></li>`).join('')}</ul>` : ''}`)}`;
+${section(`More in ${W}`, `<p><a href="${statePagePath(st)}">${esc(ctx.hubName)}</a>${schoolPages[st]?.cities.has(c.slug) ? `. <a href="${schoolsCityPath(st, c.slug)}">CDL schools in ${C}</a>` : ''}</p>${near.length ? `<ul class="linklist">${near.map((x) => `<li><a href="${cityPagePath(st, x.slug)}">${esc(nice(x.name))} <span>${int(x.summary.carriers)}</span></a></li>`).join('')}</ul>` : ''}`)}`;
   const faq = [
     [`How many trucking companies are in ${city}, ${st}?`, `${C} has ${int(sum.carriers)} active trucking and bus companies registered with FMCSA, ${pct(sum.carriers / ctx.sum.carriers)} of all ${W} carriers.`],
     vr != null ? [`How often are ${city} trucks put out of service?`, `In ${pct(vr)} of ${int(sum.vi)} vehicle inspections over 24 months, against ${sv != null ? `${pct(sv)} in ${W} and ` : ''}${pct(NAT.vehicleOosRate)} nationally.`] : null,
@@ -801,7 +803,7 @@ function stateHub(st, s, cities, lists, extra, stateRank) {
   const linksHtml = GROUPS.map(([g, label]) => {
     const items = lists.filter((r) => r.group === g);
     return items.length ? `<h3>${label}</h3><ul class="linklist lists-one-col">${items.map((r) => `<li><a href="${rankingPagePath(st, r.slug)}">${esc(r.title)} <span>${int(r.count)}</span></a></li>`).join('')}</ul>` : '';
-  }).join('') + (extra ? `<h3>New companies</h3><ul class="linklist lists-one-col"><li><a href="${extra.p}">${esc(extra.title)}</a></li></ul>` : '');
+  }).join('') + (schoolPages[st] ? `<h3>Driver training</h3><ul class="linklist lists-one-col"><li><a href="${schoolsPagePath(st)}">CDL schools in ${W} <span>${int(schoolData[st].rows.length)}</span></a></li></ul>` : '') + (extra ? `<h3>New companies</h3><ul class="linklist lists-one-col"><li><a href="${extra.p}">${esc(extra.title)}</a></li></ul>` : '');
   const method = `<p class="muted"><b>How we pick the best.</b> The lowest combined out-of-service rate over 24 months of roadside inspections, among fleets with at least ${SAFE.minPowerUnits} trucks, ${SAFE.minDriverInsp} driver and ${SAFE.minVehicleInsp} vehicle inspections, no Unsatisfactory rating and no active out-of-service order. Bus and charter companies are listed separately. A fact from public records, not a verdict. <a href="/about/">The full method</a>.</p>`;
   const body = `${tiles(sum, { chg: placeChanges(st, sum) })}
 ${prose(ps)}
@@ -826,6 +828,188 @@ ${section(`How many trucks do ${W} carriers run?`, `<p class="muted">Carriers by
     crumbs: [['Home', '/'], ['States', STATES_HUB], [where]], body, faq,
     jsonld: [article(`${t} (${YEAR})`, desc, p), dataset(`Trucking company safety figures for ${where}`, `Active trucking and bus companies based in ${where}, with roadside inspections, out-of-service rates and reportable crashes from ${longDate(meta.window.start)} to ${longDate(meta.window.end)}, built from FMCSA public data.`, where, p),
       ...(best ? [itemList(byName.safest.title, byName.safest.rows)] : byName.biggest ? [itemList(byName.biggest.title, byName.biggest.rows)] : [])] });
+}
+
+// ---------------------------------------------------------------- CDL schools (ROADMAP #13)
+// Entry-level driver training (ELDT) locations from FMCSA's Training Provider Registry, written by
+// scripts/build-schools.mjs into data/schools/. Only active locations open to the public are listed
+// (private-enrollment ones, such as carriers training their own hires and school districts training bus
+// drivers, are only counted). No phone, email, website or street address is in the data at all.
+// Quality bar: a state post needs SCHOOL_MIN public in-person locations, a city post SCHOOL_CITY_MIN;
+// smaller cities fold into the state post. Without data/schools/ (an older data release) nothing is built.
+const SCHOOL_MIN = MIN_ROWS;
+const SCHOOL_CITY_MIN = MIN_ROWS;
+const SCHOOL_DIR = path.join(DATA, 'schools');
+const SCH = fs.existsSync(path.join(SCHOOL_DIR, 'meta.json')) ? read(path.join(SCHOOL_DIR, 'meta.json')) : null;
+const schoolData = {};   // st -> { rows: [{ name, provider, city, slug, f }], travel, counts, cities: [{ slug, name, rows }] }
+const schoolPages = {};  // st -> { cities: Set of slugs with a city post }
+const mixedCase = (s) => /[a-z]/.test(s) && /[A-Z]/.test(s);
+const tidy = (s) => (mixedCase(s) ? s : nice(s));
+const F = {};            // flag name -> bit, from the file's own list
+const has = (r, k) => (r.f & F[k]) !== 0;
+const COURSES = [['a', 'Class A'], ['b', 'Class B'], ['p', 'Passenger'], ['s', 'School bus']];
+const course = (r, c) => { const parts = [['T', 'Theory'], ['R', 'Range'], ['P', 'Road']].filter(([k]) => has(r, c + k)); return parts.length === 3 ? 'All' : parts.length ? parts.map(([, l]) => l).join(', ') : 'None'; };
+const fullA = (r) => has(r, 'aT') && has(r, 'aR') && has(r, 'aP');
+const offers = (r, c) => has(r, `${c}T`) || has(r, `${c}R`) || has(r, `${c}P`);
+const btwOnlyA = (r) => !has(r, 'aT') && (has(r, 'aR') || has(r, 'aP'));
+if (SCH) {
+  for (const st of Object.keys(SCH.states)) {
+    const j = read(path.join(SCHOOL_DIR, `${st}.json`));
+    j.flags.forEach((k, i) => { F[k] = 1 << i; });
+    const ci = Object.fromEntries(j.cols.map((c, i) => [c, i])), ti = Object.fromEntries(j.travelCols.map((c, i) => [c, i]));
+    const rows = j.rows.map((r) => ({ name: tidy(r[ci.name]), provider: r[ci.provider] ? tidy(r[ci.provider]) : '', city: r[ci.city], slug: slugify(r[ci.city]), f: r[ci.f] })).filter((r) => r.slug);
+    const by = new Map();
+    for (const r of rows) { if (!by.has(r.slug)) by.set(r.slug, []); by.get(r.slug).push(r); }
+    const cities = [...by].map(([slug, rs]) => ({ slug, rows: rs, name: tidy(rs.map((r) => r.city).find(mixedCase) || rs[0].city) }))
+      .sort((a, b) => b.rows.length - a.rows.length || a.name.localeCompare(b.name));
+    for (const c of cities) for (const r of c.rows) r.city = c.name;
+    rows.sort((a, b) => a.city.localeCompare(b.city) || a.name.localeCompare(b.name));
+    schoolData[st] = { rows, cities, counts: j.counts, travel: j.travel.map((r) => ({ name: tidy(r[ti.name]), provider: r[ti.provider] ? tidy(r[ti.provider]) : '', f: r[ti.f] })) };
+  }
+  for (const [st, d] of Object.entries(schoolData)) {
+    if (!STATE_NAMES[st]) continue;
+    if (d.rows.length < SCHOOL_MIN) { cut.schoolThin++; continue; }
+    const cities = new Set(d.cities.filter((c) => c.rows.length >= SCHOOL_CITY_MIN).map((c) => c.slug));
+    cut.schoolCityThin += d.cities.length - cities.size;
+    schoolPages[st] = { cities };
+  }
+}
+const SCH_DATE = SCH ? SCH.asOf.replace(/-/g, '') : null;
+const schoolRank = Object.keys(schoolPages).sort((a, b) => schoolData[b].rows.length - schoolData[a].rows.length);
+const schoolsLink = (st) => (schoolPages[st] ? `<a href="${schoolsPagePath(st)}">${esc(placeName(st))}</a>` : esc(placeName(st)));
+const schoolAsOf = () => `<p class="src">Registry list as of ${esc(longDate(SCH_DATE))}. Source: <a href="${esc(SCH.source.url)}">FMCSA Training Provider Registry</a>. <a href="/about/#schools">How we build these lists</a>.</p>`;
+const schoolSrc = () => `<p class="src">Source: FMCSA Training Provider Registry, <a href="${esc(SCH.source.file)}">list of all registered training locations</a> as of ${esc(longDate(SCH_DATE))}. Only active locations open to the public are listed. Providers register and self-certify that they meet the federal training rules; a listing is not a rating of quality. Phone numbers, emails and street addresses are left out: get them from the <a href="${esc(SCH.source.url)}">registry's search</a> or the school itself.</p>`;
+const SCHOOL_LEGEND = '<p class="muted">Theory: classroom or online lessons. Range: behind the wheel on a practice range. Road: behind the wheel on public roads. All: all three. Hazmat training is theory only.</p>';
+const schoolName = (r) => `${esc(r.name)}${r.provider ? `<br><small>${esc(r.provider)}</small>` : ''}`;
+function schoolTable(rows, caption, { city = true } = {}) {
+  const cols = [...(city ? [['City', (r) => esc(r.city), 'l']] : []), ...COURSES.map(([c, l]) => [l, (r) => course(r, c), 'l']), ['Hazmat', (r) => (has(r, 'hT') ? 'Yes' : 'None'), 'l']];
+  return `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(caption)}</caption><thead><tr><th class="l">School</th>${cols.map(([l, , c]) => `<th class="${c}">${l}</th>`).join('')}</tr></thead><tbody>\n${rows.map((r) => `<tr><td class="name">${schoolName(r)}</td>${cols.map(([, fn, c]) => `<td class="${c}">${fn(r)}</td>`).join('')}</tr>`).join('\n')}\n</tbody></table></div></div>`;
+}
+const schoolStats = (rows) => ({ n: rows.length, fullA: rows.filter(fullA).length, a: rows.filter((r) => offers(r, 'a')).length, b: rows.filter((r) => offers(r, 'b')).length,
+  p: rows.filter((r) => offers(r, 'p')).length, s: rows.filter((r) => offers(r, 's')).length, h: rows.filter((r) => has(r, 'hT')).length, btwA: rows.filter(btwOnlyA).length });
+const schoolItemList = (name, rows, st) => ({
+  '@context': 'https://schema.org', '@type': 'ItemList', name, numberOfItems: Math.min(rows.length, 10),
+  itemListElement: rows.slice(0, 10).map((r, i) => ({ '@type': 'ListItem', position: i + 1, item: { '@type': 'EducationalOrganization', name: r.name, address: { '@type': 'PostalAddress', addressLocality: r.city, addressRegion: st, addressCountry: 'US' } } })),
+});
+const ELDT_RULE = 'Since February 7, 2022, you must finish entry-level driver training with a provider on FMCSA\'s Training Provider Registry before you can take the test for a first Class A or Class B CDL, an upgrade from Class B to Class A, or a first school bus, passenger or hazmat endorsement.';
+const ELDT_LINK = '<a href="https://tpr.fmcsa.dot.gov/Drivers/Applicability">FMCSA\'s ELDT rules</a>';
+
+// Advice built from the page's own counts: how many teach the full Class A course, whether behind-the-wheel-only
+// training exists, how many cities have a school, trainers that travel, company-only programs.
+function schoolAdvice(where, s, { cities = 0, travel = 0, priv = 0, city = null, national = false } = {}) {
+  const W = esc(where);
+  const general = [
+    s.fullA === s.n ? `Every location listed here teaches the full Class A course.` : s.fullA / s.n >= 0.6 ? `Most of these locations (${int(s.fullA)} of ${int(s.n)}) teach the full Class A course, so a new truck driver has real choice in ${W}.` : s.fullA ? `Only ${int(s.fullA)} of the ${int(s.n)} locations teach the full Class A course; the rest teach part of it, Class B, or endorsements only. Read the columns before you call.` : `None of these locations teaches the full Class A course on its own: you would combine theory with behind-the-wheel training elsewhere.`,
+    'A school being on the registry means it registered and says it meets the federal rules. It is not a rating, so compare price, truck time and pass rates yourself.',
+  ];
+  const driver = [
+    s.btwA ? `If you already did theory online, ${plural(s.btwA, 'location here offers', 'locations here offer')} Class A behind-the-wheel training without theory. FMCSA warns that many schools make you buy both, so ask first.` : 'No location here sells Class A behind-the-wheel training on its own, so plan to take theory and driving at the same school.',
+    national ? 'You can train in one state and take the skills test in another.' : city ? `You can also train elsewhere in ${esc(city)} or in another state and test there.` : cities >= 3 ? `Schools sit in ${plural(cities, 'city', 'cities')}; you can also train in a neighboring state and test there.` : 'You can also train in a neighboring state and test there.',
+    travel ? `${plural(travel, 'trainer comes', 'trainers come')} to you instead of teaching at a fixed site.` : '',
+    `Ask your state workforce office about funding, and ask carriers about paid training. Before your test, <a href="https://tpr.fmcsa.dot.gov/Check">check that your school reported your training</a>.`,
+  ];
+  const hirer = [
+    priv ? `${int(priv)} more locations${national ? ' nationwide' : ` in ${W}`} train only their own people. If you run a fleet or a school district, you can register your own program too.` : 'If you run a fleet or a school district, you can register your own training program on the registry.',
+    'New drivers can look up their own training record on the registry, so you can ask to see it before a road test.',
+  ];
+  return advice(general, driver, hirer, ['If you want to drive', 'If you hire drivers']);
+}
+
+function schoolsStatePage(st) {
+  const d = schoolData[st], where = placeName(st), W = esc(where), p = schoolsPagePath(st);
+  const s = schoolStats(d.rows);
+  const t = `CDL schools in ${where}`;
+  const pos = schoolRank.indexOf(st) + 1;
+  const top = d.cities.slice(0, 3);
+  const cityRef = (c) => (schoolPages[st].cities.has(c.slug) ? `<a href="${schoolsCityPath(st, c.slug)}">${esc(c.name)}</a>` : esc(c.name));
+  const answer = `${W} has ${plural(s.n, 'CDL training location', 'CDL training locations')} open to the public on FMCSA's Training Provider Registry, in ${plural(d.cities.length, 'city', 'cities')}; ${int(s.fullA)} of them teach the full Class A course (theory, range and public road).`;
+  const ps = [
+    ELDT_RULE,
+    `${W} ranks ${ordinal(pos)} of ${schoolRank.length} states for public training locations. ${top.length >= 3 ? `The most are in ${list3(top.map((c) => `${cityRef(c)} (${int(c.rows.length)})`))}. ` : ''}${int(s.b)} teach Class B, ${int(s.s)} school bus, ${int(s.p)} passenger and ${int(s.h)} hazmat.`,
+    `${d.counts.private ? `Another ${int(d.counts.private)} ${W} locations train only their own people, for example carriers training new hires and school districts training bus drivers, so they are not listed. ` : ''}${d.travel.length ? `${plural(d.travel.length, 'trainer', 'trainers')} open to the public come to the student instead of teaching at a fixed site.` : ''}`,
+  ];
+  const cityRows = d.cities.slice(0, 15);
+  const nb = (NEIGHBORS[st] || '').split(' ').filter((x) => x && schoolData[x]);
+  const nbTable = nb.length ? section(`How does ${W} compare with neighboring states?`, `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">CDL schools in ${W} and neighboring states</caption><thead><tr><th class="l">State</th><th>Public locations</th><th>Full Class A</th><th>Travel to you</th></tr></thead><tbody>\n${[st, ...nb].map((x) => { const y = schoolStats(schoolData[x].rows); return `<tr><td class="name">${x === st ? `<b>${W}</b>` : schoolsLink(x)}</td><td>${int(y.n)}</td><td>${int(y.fullA)}</td><td>${int(schoolData[x].travel.length)}</td></tr>`; }).join('\n')}\n</tbody></table></div></div>`, 'neighbors') : '';
+  const desc = noDash(`${t} (${YEAR}): ${int(s.n)} public training locations on FMCSA's registry in ${int(d.cities.length)} cities, ${int(s.fullA)} with the full Class A course, plus Class B, school bus, passenger and hazmat.`);
+  const body = `${prose(ps)}
+${section(`Where can you train for a CDL in ${W}?`, `${SCHOOL_LEGEND}${schoolTable(d.rows, `CDL schools in ${where}`)}`, 'schools')}
+${section(`Which ${W} cities have the most CDL schools?`, `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">CDL schools by city in ${W}</caption><thead><tr><th class="l">City</th><th>Locations</th><th>Full Class A</th><th>Class B</th></tr></thead><tbody>\n${cityRows.map((c) => { const y = schoolStats(c.rows); return `<tr><td class="name">${cityRef(c)}</td><td>${int(y.n)}</td><td>${int(y.fullA)}</td><td>${int(y.b)}</td></tr>`; }).join('\n')}\n</tbody></table></div></div>${d.cities.length > cityRows.length ? `<p class="muted">The ${int(d.cities.length - cityRows.length)} other cities are in the full list above. A city gets its own page with ${SCHOOL_CITY_MIN} or more locations.</p>` : ''}`, 'cities')}
+${d.travel.length ? section('Which trainers come to you?', `<p class="muted">Registered trainers open to the public that teach at the student's or employer's location in ${W}.</p>${schoolTable(d.travel, `CDL trainers that travel in ${where}`, { city: false })}`, 'travel') : ''}
+${schoolAdvice(where, s, { cities: d.cities.length, travel: d.travel.length, priv: d.counts.private })}
+${nbTable}
+${section(`More about trucking in ${W}`, `<ul class="linklist lists-one-col">${statePagesBuilt.has(st) ? `<li><a href="${statePagePath(st)}">${esc(hubNames[st] || `Trucking companies in ${where}`)}</a></li>` : ''}<li><a href="${schoolsPagePath('US')}">CDL schools by state</a></li><li><a href="/learn/">Guides for drivers</a></li></ul>`)}`;
+  const faq = [
+    [`How many CDL schools are in ${where}?`, `${int(s.n)} training locations open to the public are on FMCSA's Training Provider Registry in ${W}, as of ${esc(longDate(SCH_DATE))}, plus ${int(d.travel.length)} trainers that travel to you.`],
+    top.length ? [`Which ${where} city has the most CDL schools?`, `${esc(top[0].name)}, with ${plural(top[0].rows.length, 'location')}${top[1] ? `, then ${esc(top[1].name)} (${int(top[1].rows.length)})` : ''}.`] : null,
+    [`How many ${where} schools teach the full Class A course?`, `${int(s.fullA)} of ${int(s.n)} teach Class A theory, range and public road driving. ${int(s.a - s.fullA)} more teach part of the Class A course.`],
+    ['Do I need a registered school to get a CDL?', `Yes for a first Class A or B CDL, a B to A upgrade, or a first school bus, passenger or hazmat endorsement, since February 7, 2022. See ${ELDT_LINK}.`],
+    [`Can I train in another state and test in ${where}?`, 'Federal rules let you train and take the skills test in a state other than your home state. Some states add their own training rules, so check with your licensing agency.'],
+  ].filter(Boolean);
+  const modified = isoDay(SCH_DATE) > (published.get(p) || BUILT) ? isoDay(SCH_DATE) : (published.get(p) || BUILT);
+  return { modified, html: page({ path: p, title: `${t} (${YEAR}) | DOTDecoded`, description: desc, h1: `${t} (${YEAR})`, answer, intro: schoolAsOf(), src: schoolSrc(),
+    crumbs: [['Home', '/'], ['States', STATES_HUB], ...(statePagesBuilt.has(st) ? [[where, statePagePath(st)]] : []), ['CDL schools']], body, faq,
+    jsonld: [article(`${t} (${YEAR})`, desc, p, modified), schoolItemList(`CDL schools in ${where}`, d.rows, st)] }) };
+}
+
+function schoolsCityPage(st, c) {
+  const d = schoolData[st], where = placeName(st), W = esc(where), C = esc(c.name), p = schoolsCityPath(st, c.slug);
+  const s = schoolStats(c.rows), all = schoolStats(d.rows);
+  const t = `CDL schools in ${c.name}, ${st}`;
+  const peers = d.cities.filter((x) => schoolPages[st].cities.has(x.slug));
+  const pos = d.cities.indexOf(c) + 1;
+  const answer = `${C} has ${plural(s.n, 'CDL training location', 'CDL training locations')} open to the public on FMCSA's Training Provider Registry, ${pct(s.n / all.n)} of all in ${W}; ${int(s.fullA)} teach the full Class A course.`;
+  const ps = [
+    `${C} has the ${pos === 1 ? 'most' : `${ordinal(pos)} most`} public training locations of any ${W} city. ${int(s.b)} teach Class B, ${int(s.s)} school bus, ${int(s.p)} passenger and ${int(s.h)} hazmat. Across ${W}, ${pct(all.fullA / all.n)} of locations teach the full Class A course; here it is ${pct(s.fullA / s.n)}.`,
+    ELDT_RULE,
+  ];
+  const hubCity = statePages[st]?.cities.find((x) => x.slug === c.slug);
+  const desc = noDash(`${t} (${YEAR}): ${int(s.n)} public training locations on FMCSA's registry, ${int(s.fullA)} with the full Class A course, ${int(s.b)} with Class B, ${int(s.h)} with hazmat. As of ${longDate(SCH_DATE)}.`);
+  const body = `${prose(ps)}
+${section(`Where can you train for a CDL in ${C}?`, `${SCHOOL_LEGEND}${schoolTable(c.rows, `CDL schools in ${c.name}`, { city: false })}`, 'schools')}
+${schoolAdvice(c.name, s, { city: where })}
+${section(`More CDL schools in ${W}`, `<p><a href="${schoolsPagePath(st)}">All ${int(all.n)} CDL schools in ${W}</a>${hubCity ? `. <a href="${cityPagePath(st, c.slug)}">Trucking companies in ${C}</a>` : ''}.</p>${peers.length > 1 ? `<ul class="linklist">${peers.filter((x) => x !== c).map((x) => `<li><a href="${schoolsCityPath(st, x.slug)}">${esc(x.name)} <span>${int(x.rows.length)}</span></a></li>`).join('')}</ul>` : ''}`)}`;
+  const faq = [
+    [`How many CDL schools are in ${c.name}, ${st}?`, `${int(s.n)} training locations open to the public are on FMCSA's Training Provider Registry in ${C}, as of ${esc(longDate(SCH_DATE))}.`],
+    [`How many ${c.name} schools teach Class A?`, `${int(s.fullA)} teach the full Class A course (theory, range and public road); ${int(s.a)} teach at least part of it.`],
+    [`Can I get a hazmat endorsement course in ${c.name}?`, s.h ? `${plural(s.h, 'location here teaches', 'locations here teach')} hazmat theory, which is the only training the hazmat endorsement needs.` : `None of the ${C} locations lists hazmat theory. ${int(all.h)} ${W} locations do, and many teach it online.`],
+    ['Do I need a registered school to get a CDL?', `Yes for a first Class A or B CDL, a B to A upgrade, or a first school bus, passenger or hazmat endorsement, since February 7, 2022. See ${ELDT_LINK}.`],
+  ];
+  const modified = isoDay(SCH_DATE) > (published.get(p) || BUILT) ? isoDay(SCH_DATE) : (published.get(p) || BUILT);
+  return { modified, html: page({ path: p, title: `${t} (${YEAR}) | DOTDecoded`, description: desc, h1: `${t} (${YEAR})`, answer, intro: schoolAsOf(), src: schoolSrc(),
+    crumbs: [['Home', '/'], ['States', STATES_HUB], ...(statePagesBuilt.has(st) ? [[where, statePagePath(st)]] : []), ['CDL schools', schoolsPagePath(st)], [c.name]], body, faq,
+    jsonld: [article(`${t} (${YEAR})`, desc, p, modified), schoolItemList(`CDL schools in ${c.name}, ${st}`, c.rows, st)] }) };
+}
+
+function schoolsUsPage() {
+  const p = schoolsPagePath('US');
+  const sts = Object.keys(schoolData).filter((st) => STATE_NAMES[st] && schoolData[st].rows.length).sort((a, b) => schoolData[b].rows.length - schoolData[a].rows.length);
+  const n = sts.reduce((a, st) => a + schoolData[st].rows.length, 0);
+  const travel = sts.reduce((a, st) => a + schoolData[st].travel.length, 0);
+  const priv = Object.values(SCH.states).reduce((a, x) => a + x.private, 0);
+  const all = schoolStats(sts.flatMap((st) => schoolData[st].rows));
+  const t = 'CDL schools by state';
+  const top = sts[0], low = schoolRank[schoolRank.length - 1];
+  const answer = `FMCSA's Training Provider Registry lists ${int(n)} CDL training locations open to the public across ${sts.length} states and territories; ${schoolsLink(top)} has the most (${int(schoolData[top].rows.length)}).`;
+  const ps = [
+    ELDT_RULE,
+    `${int(all.fullA)} of the ${int(n)} locations teach the full Class A course. ${int(travel)} more public trainers travel to the student, ${int(SCH.counts.online.public)} providers teach theory online, and ${int(priv)} locations train only their own people (carriers, school districts and others), so they are not listed. ${schoolRank.length} states have enough schools for a page of their own (${SCHOOL_MIN} or more locations).`,
+  ];
+  const rows = sts.map((st) => { const y = schoolStats(schoolData[st].rows); return `<tr><td class="name">${schoolsLink(st)}</td><td>${int(y.n)}</td><td>${int(y.fullA)}</td><td>${int(y.b)}</td><td>${int(y.h)}</td><td>${int(schoolData[st].travel.length)}</td><td>${int(schoolData[st].counts.private)}</td></tr>`; }).join('\n');
+  const desc = noDash(`${t} (${YEAR}): ${int(n)} public CDL training locations on FMCSA's Training Provider Registry, ${int(all.fullA)} with the full Class A course. ${placeName(top)} has the most. As of ${longDate(SCH_DATE)}.`);
+  const body = `${prose(ps)}
+${section('Which states have the most CDL schools?', `<p class="muted">Public locations: open to anyone, at a fixed site. Company only: locations that train only their own people.</p><div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">CDL schools by state</caption><thead><tr><th class="l">State</th><th>Public locations</th><th>Full Class A</th><th>Class B</th><th>Hazmat</th><th>Travel to you</th><th>Company only</th></tr></thead><tbody>\n${rows}\n</tbody></table></div></div>`, 'states')}
+${schoolAdvice('the US', all, { travel, priv, national: true })}`;
+  const faq = [
+    ['How many CDL schools are there in the US?', `${int(n)} training locations open to the public are on FMCSA's Training Provider Registry, as of ${esc(longDate(SCH_DATE))}, plus ${int(travel)} trainers that travel to you and ${int(SCH.counts.online.public)} online theory providers.`],
+    ['Which state has the most CDL schools?', `${esc(placeName(top))}, with ${int(schoolData[top].rows.length)} public locations${sts[1] ? `, then ${esc(placeName(sts[1]))} (${int(schoolData[sts[1]].rows.length)})` : ''}.`],
+    low ? ['Which states have the fewest CDL schools?', `Among states with a page here, ${esc(placeName(low))} has the fewest (${int(schoolData[low].rows.length)}). ${int(sts.length - schoolRank.length)} places have fewer than ${SCHOOL_MIN}.`] : null,
+    ['Do I need a registered school to get a CDL?', `Yes for a first Class A or B CDL, a B to A upgrade, or a first school bus, passenger or hazmat endorsement, since February 7, 2022. See ${ELDT_LINK}.`],
+  ].filter(Boolean);
+  const modified = isoDay(SCH_DATE) > (published.get(p) || BUILT) ? isoDay(SCH_DATE) : (published.get(p) || BUILT);
+  return { modified, html: page({ path: p, title: `${t} (${YEAR}) | DOTDecoded`, description: desc, h1: `${t} (${YEAR})`, answer, intro: schoolAsOf(), src: schoolSrc(),
+    crumbs: [['Home', '/'], ['States', STATES_HUB], ['CDL schools']], body, faq, nav: 'ranking',
+    jsonld: [article(`${t} (${YEAR})`, desc, p, modified), itemList('CDL schools by state', schoolRank, (st) => `${ORIGIN}${schoolsPagePath(st)}`, (st) => placeName(st))] }) };
 }
 
 // ---------------------------------------------------------------- build
@@ -908,6 +1092,16 @@ if (usHead) {
   for (const l of natLists) { l.title = listTitle(l, 'US'); emit(rankingPagePath('US', l.slug), listPost(l, place, natLists), 'national'); }
 }
 
+// CDL school posts (after the state loop, so breadcrumbs and links only point at pages that exist)
+if (SCH && schoolRank.length) {
+  const e = schoolsUsPage(); emit(schoolsPagePath('US'), e.html, 'schoolsHub', e.modified);
+  for (const st of schoolRank) {
+    const sp = schoolsStatePage(st); emit(schoolsPagePath(st), sp.html, 'schools', sp.modified);
+    for (const c of schoolData[st].cities) if (schoolPages[st].cities.has(c.slug)) { const cp = schoolsCityPage(st, c); emit(schoolsCityPath(st, c.slug), cp.html, 'schoolsCity', cp.modified); }
+  }
+}
+const schoolsLi = SCH && schoolRank.length ? `<li><a href="${schoolsPagePath('US')}">CDL schools by state <span>${int(schoolRank.length)}</span></a></li>` : '';
+
 // ---------------------------------------------------------------- states hub
 const builtStates = states.filter((st) => statePagesBuilt.has(st));
 const stateLink = (st) => (statePagesBuilt.has(st) ? `<a href="${statePagePath(st)}">${esc(placeName(st))}</a>` : esc(placeName(st)));
@@ -923,7 +1117,7 @@ const lo = ranked[0], hi = ranked[ranked.length - 1];
   const answer = `${statePagesBuilt.size} states and territories have a page here. ${lo && hi ? `${stateLink(lo)} has the lowest truck out-of-service rate (${pct(vrOf(lo))}) and ${stateLink(hi)} the highest (${pct(vrOf(hi))}).` : ''}`;
   const body = `${prose([`Pick a state to see how its trucking companies do at roadside inspections, how it compares with its neighbors, its cities, and its safest and biggest fleets. Nationally, ${pct(NAT.vehicleOosRate)} of vehicle inspections and ${pct(NAT.driverOosRate)} of driver inspections ended out of service between ${WIN_FROM} and ${WIN_TO}.`])}
 ${section('How do the states compare?', OOS_NOTE_ARROWS + allStatesTable('Trucking companies by state'))}
-${natLists.length ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}</ul>`) : ''}`;
+${natLists.length || schoolsLi ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}${schoolsLi}</ul>`) : ''}`;
   const faq = [
     ['Which state has the lowest truck out-of-service rate?', lo ? `${esc(placeName(lo))}, at ${pct(vrOf(lo))} of vehicle inspections, among the ${ranked.length} states and territories with a page here.` : ''],
     ['What is the national truck out-of-service rate?', `${pct(NAT.vehicleOosRate)} of ${int(NAT.vehicleInsp)} vehicle inspections between ${WIN_FROM} and ${WIN_TO}.`],
@@ -967,7 +1161,7 @@ ${prose([`Inspectors ran ${int(NAT.totalInsp)} roadside inspections between ${WI
 <div class="facts-grid">${facts.join('\n')}</div>
 ${placeAdvice({ national: true, where: 'US', sum: usSum, nSafe: natLists.find((l) => l.slug === 'safest')?.count ?? -1, safeHref: rankingPagePath('US', 'safest'), bigHref: null })}
 ${section('How do all the states compare?', OOS_NOTE_ARROWS + allStatesTable('All states and territories'), 'states')}
-${natLists.length ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}</ul>`) : ''}`;
+${natLists.length || schoolsLi ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}${schoolsLi}</ul>`) : ''}`;
   const desc = noDash(`${int(US_CARRIERS)} active US trucking companies from FMCSA data: the state with the most (${placeName(top)}), safest and riskiest states, new companies this week and the biggest trucking cities (${YEAR}).`);
   const faq = [
     ['How many trucking companies are there in the US?', `${int(US_CARRIERS)} active trucking and bus companies are registered with FMCSA across ${states.length} states and territories, as of ${esc(longDate(BUILT))}.`],

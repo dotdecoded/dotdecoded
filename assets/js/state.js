@@ -110,7 +110,7 @@ async function main() {
     caption: 'Reportable crashes per month', labels, tickLabels: ticks,
     series: [{ name: 'Crashes', cls: 's1', values: s.monthly.map((x) => x.crashes) }],
   });
-  bars($('#sizes'), { caption: 'Carriers by fleet size', rows: s.sizes.map((x) => ({ label: `${x.label} truck${x.label === '1' ? '' : 's'}`, value: x.carriers })) });
+  bars($('#sizes'), { caption: 'Carriers by fleet size', rows: s.sizes.map((x) => ({ label: `${x.label.replace(/\u2013/g, " to ")} truck${x.label === '1' ? '' : 's'}`, value: x.carriers })) });
   bars($('#cargo'), {
     caption: 'Carriers by cargo type',
     rows: [...s.cargo].sort((a, b) => b.carriers - a.carriers).map((x) => ({ label: x.label.replace(/ \(.*\)$/, ''), value: x.carriers, href: `/rankings/?st=${st}&r=cargo-${x.slug}` })),

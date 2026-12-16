@@ -10,7 +10,7 @@ const NS = 'http://www.w3.org/2000/svg';
 const MIN = 5;
 /** Out-of-service share; never rounds a non-zero share down to 0% or a partial one up to 100%. */
 export const share = (part, whole) => {
-  if (!whole) return '–';
+  if (!whole) return 'n/a';
   const r = part / whole;
   if (part && r < 0.005) return '<1%';
   if (part < whole && r >= 0.995) return r >= 0.9995 ? '>99.9%' : pct(r, 1);

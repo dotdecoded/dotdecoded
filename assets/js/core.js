@@ -128,18 +128,18 @@ export function esc(s) {
 }
 const nf = new Intl.NumberFormat('en-US');
 const cf = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
-export const int = (n) => (n == null ? '–' : nf.format(n));
-export const compact = (n) => (n == null ? '–' : n < 10000 ? nf.format(n) : cf.format(n));
-export const pct = (r, digits = 1) => (r == null ? '–' : `${(r * 100).toFixed(digits)}%`);
+export const int = (n) => (n == null ? 'n/a' : nf.format(n));
+export const compact = (n) => (n == null ? 'n/a' : n < 10000 ? nf.format(n) : cf.format(n));
+export const pct = (r, digits = 1) => (r == null ? 'n/a' : `${(r * 100).toFixed(digits)}%`);
 export const plural = (n, one, many = `${one}s`) => `${int(n)} ${n === 1 ? one : many}`;
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "20261006" or "2026-10-06" -> "Oct 6, 2026" */
 export function date(d) {
-  if (!d) return '–';
+  if (!d) return 'n/a';
   const s = String(d).replace(/-/g, '');
   const y = s.slice(0, 4), m = Number(s.slice(4, 6)), day = Number(s.slice(6, 8));
-  if (!y || !m) return '–';
+  if (!y || !m) return 'n/a';
   return day ? `${MONTHS[m - 1]} ${day}, ${y}` : `${MONTHS[m - 1]} ${y}`;
 }
 /** "2026-10" -> "Oct 2026" or "Oct" */

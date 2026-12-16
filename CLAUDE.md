@@ -42,7 +42,7 @@ names appear only in supporting tables. Never write "Marten LLC is this and that
 
 ## URLs (clean paths only, since 2026-12-15)
 - Every page is a folder URL with a trailing slash, lowercase, never `.html`: `/about/`, `/search/`, `/compare/`, `/check/`, `/saved/`, `/glossary/`, `/learn/`, `/learn/<topic>/`, `/tools/`, `/tools/<tool>/`, `/violations/?st=`, `/new/?st=`, `/rankings/?st=&r=`, `/state/?st=` and `/city/?st=&city=` (interactive views, `live=1` keeps them), `/carrier/?dot=`.
-- Generated posts: `/` (home), `/states/`, `/state/<st>/`, `/state/<st>/<list>/`, `/state/<st>/new-this-week/`, `/us/<list>/`, `/city/<st>/<city>/`, `/city/<st>/<city>/safest/`. Path helpers: `assets/js/paths.js` (shared with the browser).
+- Generated posts: `/` (home), `/states/`, `/state/<st>/`, `/state/<st>/<list>/`, `/state/<st>/new-this-week/`, `/us/<list>/`, `/city/<st>/<city>/`, `/city/<st>/<city>/safest/`, and the CDL school posts `/us/cdl-schools/`, `/state/<st>/cdl-schools/`, `/city/<st>/<city>/cdl-schools/` (a city CDL post can exist without a city hub). Path helpers: `assets/js/paths.js` (shared with the browser).
 - **Company views** (`/carrier/?dot=N`) are noindex lookups. Every link to one carries `rel="nofollow"`; they are never in the sitemap and no new single-company pages are made (the data site is already ~795 MB of its own 1 GB Pages limit).
 - `scripts/routes.mjs` is the one table of fixed pages: clean URL, old file name, source file, indexable. Add a row when adding a fixed page. Source files live at `<folder>/index.html` and carry `<base href="/">`, so their relative `assets/` and links resolve from the root (data paths go through `dataUrl()`, see Data hosting); write links root-absolute (`/learn/mc-number/`) and in-page anchors with the page path (`/about/#sources`), because `#x` alone resolves to `/#x` under that base. `history.replaceState` must use `location.pathname + '?...'` for the same reason.
 - Old `<name>.html` addresses are tiny noindex stubs written at build time (`build-fixed.mjs`) with a canonical to the new URL and an immediate redirect that keeps query and hash. Never link to them.
@@ -61,6 +61,7 @@ A page exists only with enough real, distinct data to say something specific: se
 - List posts: 10+ rows; a list sharing 60%+ of its top carriers with one already kept (order: safest, biggest, size bands, then the rest) is dropped.
 - City hub: 100+ carriers, 25+ inspected, 200+ inspections, 10+ plausible fleets. City safest post: 10+ qualifying fleets.
 - New this week: 10+ registrations in the 7 days. Home "per carrier" comparisons: states with 1,000+ carriers.
+- CDL schools (`SCHOOL_MIN`, `SCHOOL_CITY_MIN`): a state post needs 10+ public in-person training locations, a city post 10+; smaller cities stay in the state post's table. List of 2026-12-16: 49 state posts (cut: AS, GU, MP, VI with none, DC 3, PR 1, RI 4), 22 city posts, plus `/us/cdl-schools/`.
 
 ### Writing and advice
 - Plain words, short sentences, no wall of figures. Sentence-case headings. US spelling.
@@ -112,7 +113,7 @@ Every data table sorts by clicking a column header (asc/desc toggle, ▲/▼ aft
 - Analytics: GTM `GTM-K33VF7V5` to GA4, Consent Mode v2 (denied by default in EEA/UK/CH), banner in `consent.js`, choice in localStorage `dd-consent`. Events via `track()`; `page_type` keeps the old names (`learn-mc-number`, `tool-hos`, `ranking`) so reports stay comparable.
 
 ## Data
-- Sources: data.transportation.gov (Socrata): census `az4n-8mr2`, inspections `fx4q-ay7w`, crashes `aayw-vxb3`, licensing `6eyk-hxee`, OOS orders `p2mt-9ige`, Motus `b7hi-urve`, violations `876r-jsdb`. 24-month window.
+- Sources: data.transportation.gov (Socrata): census `az4n-8mr2`, inspections `fx4q-ay7w`, crashes `aayw-vxb3`, licensing `6eyk-hxee`, OOS orders `p2mt-9ige`, Motus `b7hi-urve`, violations `876r-jsdb`. 24-month window. CDL schools: FMCSA's Training Provider Registry download (not on Socrata; see "CDL schools").
 - `scripts/build-data.mjs` (env: `STATES`, `DATA_LAYOUT=2`, `CACHE_DIR`, `BUILD_OUT_DIR`, caps) and `scripts/build-violations.mjs` (env: `STATES`, `VIOL_PARTS_DIR`, `NATIONAL_STATES=all`, `RESUME=1`; run with `node --max-old-space-size=256`).
 - Raw downloads and backups live OUTSIDE the site folder in `/Users/gradikayamba/dotdecoded-cache/`; never deploy it.
 - Coverage: 56 places (50 states, DC, PR, GU, VI, AS, MP).
@@ -185,6 +186,7 @@ All FMCSA data comes from data.transportation.gov (Socrata). Join everything on 
 | Daily change files (carrier, insurance, revocations) | `nakq-58th`, `x96h-evps`, `e67p-xyd5` | | not yet ("revoked this week") |
 | Inspections Per Unit (VINs, plates: never publish) | `wt8s-2hbx` | | not yet (fleet age, averages only) |
 | Inspections and Citations | `qbt8-7vic` | | not yet |
+| ELDT training locations (Training Provider Registry, Excel download, not Socrata) | tpr.fmcsa.dot.gov `/Search` | "Training Conducted In" (state name) | yes, `build-schools.mjs` |
 
 Query keys (append to `https://data.transportation.gov/resource/<id>.json?`):
 - `$limit` rows per call, 50,000 at most; `$offset` rows to skip. **Always pair `$offset` with a stable `$order`** (`$order=dot_number` or `$order=:id`), or pages repeat or skip rows. Stop when a call returns fewer rows than `$limit`.
@@ -198,10 +200,21 @@ Query keys (append to `https://data.transportation.gov/resource/<id>.json?`):
 `weekly-data.yml` does all of this every Monday (Pipeline step 0). By hand:
 1. `STATES=ALL node scripts/build-data.mjs` (add `CACHE_DIR=/Users/gradikayamba/dotdecoded-cache/...` while developing, `SNAPSHOT=1` to also write a gitignored `snapshots/<st>/<date>.json.gz`, `SODA_APP_TOKEN` if set). Pulls census, inspections, crashes, authority and OOS orders for the 24-month window, computes national averages, writes `data/` (carriers, mc, search, cities, rankings, states, meta.json) in a temp folder and swaps it in only if the whole build succeeds. Fails on any file over its size cap or more than `MAX_FILES`.
 2. `node --max-old-space-size=256 scripts/build-violations.mjs` with the env in the Data section. Writes `data/viol/`. When the 24-month window moves, the national parts need one full refetch (see the script header).
+   Then `node scripts/build-schools.mjs data` (add `CACHE_DIR=/Users/gradikayamba/dotdecoded-cache/tpr` to keep the downloaded list). Writes `data/schools/`. Without it the release has no CDL school posts (the build skips them quietly).
 3. Check it: `node scripts/tests/datalayout.test.mjs`, a local build of the pages (below) and the acceptance suite.
 4. Ship it: `tar -czf data.tar.gz data`, publish a GitHub Release tagged `data-YYYYMMDD-<what>` with that file, then `gh workflow run deploy.yml` (the deploy always uses the newest `data-*` release).
 5. New posts get a first-publish date: `node scripts/build-pages.mjs <site> --record` adds new paths to `scripts/published.json`; commit that file.
 6. After a release that adds cities, re-run anything that depends on the city list (for example the "Near me" coordinates, once that branch lands).
+
+## CDL schools (ROADMAP #13, since 2026-12-16)
+- **Source**: FMCSA's Training Provider Registry (tpr.fmcsa.dot.gov) publishes every registered entry-level driver training (ELDT) location as one public Excel file, the "Download all Training Locations" button on `/Search` (`/content/Locations/Location-List-<YYYYMMDD_HHMM>.xlsx`, renamed on every refresh, so `scripts/build-schools.mjs` reads the link from the search page). It is not on data.transportation.gov (checked 2026-12-16). A US government work, no login or terms against download; never scrape the registry's search results or record pages. The registry's web services (Developer's Toolkit) are only for state licensing agencies and providers, with credentials: do not use them.
+- **Script**: `node scripts/build-schools.mjs <dataDir> [file.xlsx]`, no dependencies (a small zip reader plus regexes). It checks the header row and column groups and fails if FMCSA changes the layout, rather than guess. Writes `data/schools/<ST>.json` (cols `name`, `provider`, `city`, `f`; `travel` rows; `counts`) and `data/schools/meta.json` (list date, source, national counts), swapped in whole; 35 KB gz cap per file (CA is about 9 KB).
+- **What is kept**: active locations only. Listed: public enrollment, in-person (with city) and traveling trainers. Counted only: private enrollment ("train only their own people": carriers, school districts) and online theory providers. `f` is a bit mask of the 13 training flags in the file's own `flags` list (Class A, B, passenger, school bus: theory, range, public road; hazmat: theory only, by rule).
+- **Privacy**: the file has phone, email, website, street address and ZIP columns; the script never reads them (column allow-list) and drops any name that looks like a phone, email, URL or ID number. "Person DBA Business" keeps only the business name. Rows a provider marks "Do NOT Use" are dropped. School names can still be a person's name (a sole proprietor without a DBA): the same open owner decision as for carriers.
+- **Pages** (`build-pages.mjs`, "CDL schools" block): `/us/cdl-schools/` (kind `schoolsHub`), `/state/<st>/cdl-schools/` (`schools`), `/city/<st>/<city>/cdl-schools/` (`schoolsCity`); Article, BreadcrumbList, FAQPage and an ItemList of `EducationalOrganization` items (name, city, state; never an address). The source line under these posts is the registry's (`page({ src })`), and every post says a listing is self-certified, not a rating. `dateModified` is the list's "as of" date. Linked from the state hub ("Driver training"), the city hub (when the city has a CDL post), and "National lists" on home and `/states/`. No browser code reads `data/schools/`. Advice uses `advice(..., ['If you want to drive', 'If you hire drivers'])`.
+- **Acceptance**: page type `schools` (the national post and each tested state's post, when built), default budget `BUDGET_OTHER` 47 KB; CA, the biggest, is about 19 KB gz of HTML.
+- **ELDT facts used on the pages** (49 CFR 380, checked 2026-12-16): required since February 7, 2022 for a first Class A or B CDL, a B to A upgrade, and a first S, P or H endorsement; hazmat training is theory only; you may train and test in another state (FMCSA "Selecting a Provider"). Re-check when FMCSA changes the rule.
+- **Featured or paid school spots** are income: not before the hosting decision (ROADMAP decision f).
 
 ## Weekly history (since 2026-12-15, owner approved)
 FMCSA only shows today's numbers, so the site saves a small summary every week; Tier 4 (fleet growth, fleet drops, survival) and every "up/down since" figure depend on it. **Start now: history cannot be rebuilt later.**
@@ -244,7 +257,8 @@ FMCSA only shows today's numbers, so the site saves a small summary every week; 
 - **"Newest data release" means newest `publishedAt`, not `createdAt`.** GitHub sets a release's `createdAt` to the date of the commit it points at, so two releases on the same `main` commit tie and an older commit sorts first. `deploy.yml`, `weekly-history.yml` and `weekly-data.yml` sort by `publishedAt`; the data site's own deploy (dotdecoded-data) still sorts by `createdAt` when run without a tag (TODO), so pass `-f tag=` when running it by hand.
 - **New Year titles.** Every "(YEAR)" in post titles, h1s, descriptions, Article headlines, og:title and the sitemap lastmod comes from one place: `YEAR = BUILT.slice(0, 4)` in `build-pages.mjs`, where `BUILT` is the data date (`meta.builtAt`). There is no other year in titles (fixed pages and browser `document.title` carry none; the generated footer year uses the same `YEAR`). So titles flip only when data dated in the new year is deployed: `weekly-data.yml` runs on January 1 for that (verified 2026-12-16 with a faked `builtAt` of 2027-01-01: 3,869 pages say "(2027)", none "(2026)", check-pages passes). If the January 1 and 2 runs both fail, titles keep the old year until the next good release: never stamp the year from the clock, the figures are that data's.
 - **Socrata paging** without `$order` silently duplicates or drops rows; text-typed numbers need `::number`.
-- **Dashes in browser-built text** slip past `noDash()` (example: the season labels in `violations-page.js`). Grep the JS too.
+- **The registry's file name changes on every refresh** (`Location-List-<date>_<time>.xlsx`): never hard-code it; `build-schools.mjs` reads the link from `/Search`. A layout change makes the script fail on purpose.
+- **Dashes in browser-built text** slip past `noDash()` (example: the season labels in `violations-page.js`, fixed 2026-12-16). Grep the JS too. A missing figure reads "n/a" (`core.js` formatters), never a lone dash; `sortable.js` already sorts "n/a" last.
 - **`.sr-only` inside a scrolling box widens the page.** An absolutely positioned element is clipped by an `overflow` box only if that box (or something inside it) is its containing block; `.table-wrap` is `position: relative` for this. Without it the "below national" screen-reader text in off-screen columns pushed 390 px phones 65 px sideways.
 
 ## Way of working (branches, TODO, ROADMAP)

@@ -154,9 +154,9 @@ function result(c, p, via = p.type === 'mc' ? 'mc' : 'dot') {
       <dt>${allMc ? 'MC number' : 'Authority number'}${mcs.length === 1 ? '' : 's'}</dt><dd>${authUnknown ? `<span class="muted">${esc(authGapText(meta))}</span>` : mcs.length ? mcs.map((a) => { const [cls, word] = STATUS_BADGE[entryStatus(a)]; const kind = nonCarrierKind(a); return `<span class="mono">${esc(a.docket)}</span> ${badge(cls, word)}${kind ? ` <small class="muted">${esc(kind)}</small>` : ''}`; }).join('<br>') : '<span class="muted">None on file</span>'}</dd>
       <dt>Based in</dt><dd>${esc(nice(c.city))}, ${esc(c.st)}</dd>
       <dt>USDOT status</dt><dd>${badge('neutral', 'Active')}</dd>
-      <dt>Registered</dt><dd>${c.added ? `${date(c.added)} <small class="muted">(${span(age)} ago)</small>` : '–'}</dd>
+      <dt>Registered</dt><dd>${c.added ? `${date(c.added)} <small class="muted">(${span(age)} ago)</small>` : 'n/a'}</dd>
       <dt>Out-of-service order</dt><dd>${c.oos ? badge('bad', `Yes, since ${date(c.oos.date)}`) : 'None on file'}</dd>
-      <dt>Operation</dt><dd>${esc(OPERATION[c.op] || '–')}</dd>
+      <dt>Operation</dt><dd>${esc(OPERATION[c.op] || 'n/a')}</dd>
       <dt>Size</dt><dd>${suspectSize(c.pu, c.drv, c.insp ? c.insp.di + c.insp.vi : 0) ? 'Truck count unclear' : plural(c.pu, 'truck')}, ${plural(c.drv, 'driver')} <small class="muted">(self-reported)</small></dd>
     </dl>
     <div class="check-actions">

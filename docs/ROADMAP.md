@@ -59,9 +59,9 @@ Where the book and a later owner decision disagree, the decision wins. Read "Dec
 | 10 | Company A vs Company B | Two companies side by side | All of the above | **done** as the noindex tool `/compare/`. Indexed "X vs Y" pages: **on hold** (decision b) | Same as company pages |
 | 11 | Job scam checker | Is the company in a job offer active? | Census name, DBA, city, status | **done**: `/check/` | Say "matches an active company", never "this offer is safe"; tell drivers to call a number they find themselves |
 | 12 | Explainer pages (incl. safety ratings explained) | What is a DOT number, MC number, OOS, safety rating... | Written once | **done**: 9 `/learn/` pages and `/glossary/` | "Not rated" is not a bad mark |
-| 13 | CDL school finder | Registered schools by state and city | Training Provider Registry (tpr.fmcsa.dot.gov, monthly list) | **not started** | Featured spots are income: settle hosting first (decision f) |
+| 13 | CDL school finder | Registered schools by state and city | Training Provider Registry (tpr.fmcsa.dot.gov, public Excel download of all locations, refreshed often) | **done** (2026-12-16, branch `cdl-schools`): `scripts/build-schools.mjs` -> `data/schools/`; posts `/us/cdl-schools/`, 49 state and 22 city posts (10+ public locations each); goes live with the first data release that includes `data/schools/`. Featured spots: not started | Featured spots are income: settle hosting first (decision f). A listing is self-certified, not a rating |
 
-Tier 1: 10 done, 1 partly, 2 not started.
+Tier 1: 11 done, 1 partly, 1 not started.
 
 ## Tier 2: money and audience
 
