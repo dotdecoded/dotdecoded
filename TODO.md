@@ -10,7 +10,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-16.
 - [x] (2026-12-16) `city-cargo`: #6 city x cargo posts, merged (1,551 posts, tighter bar chosen by the owner)
 - [ ] `crash-posts`: #14 crash pages by state and county, #31 crash conditions
 - [ ] `insurance-history`: #18 insurance on file and cancellation history (Motus Complete Insur `6w58-hmdi`, InsHist `8smm-x75n`)
-- [ ] `driver-lists`: #9 lease-on lists, #22 rookie-friendly (safest companies to start your career)
+- [ ] `driver-lists`: #22 done as "Fleets with their own CDL training" (`/us/company-cdl-training/` + 48 state posts, registry providers tied to carriers by name, `scripts/trainers.mjs`, `scripts/driver-lists.mjs`); #9 lease-on lists declined, the census cannot tell owner-operator leases from rented trucks (ROADMAP #9). Goes live with the first data release whose `data/schools/` has `providers.json`; then `--record` the 49 new paths
 - [ ] Manual staged data cycle `stage-man-20261216` (`weekly-data.yml -f mode=staged -f parallel=4`, 4 fetch jobs a run): publishes the first data release with Motus authority and CDL schools; then record new post dates (`--record`, `scripts/published.json`)
 
 ## Done
@@ -86,8 +86,8 @@ commit, and new work gets an item here before it starts. Updated 2026-12-16.
 - [x] (2026-12-16) `violations-page.js` wrote the season labels "Dec to Feb" and "Jun to Aug" with an en dash (U+2013) in visible text: now "to". Same sweep: the "n/a" placeholder replaces the lone en dash for missing figures (`core.js` `int`/`pct`/`compact`/`date`, company view, check, compare, lookup), date ranges in `new.js`/`lists.js`/deadlines, fleet-size band labels (`build-data.mjs`, and `state.js` cleans old data), glossary "0-9"
 
 ## Features still to build (see ROADMAP for status and warnings)
-- Tier 1: [x] (2026-12-16) #13 CDL school finder · [ ] #9 Lease-on lists · [x] (2026-12-16) #6 city x cargo posts (branch `city-cargo`: 1,551 posts above `CITY_CARGO_MIN`, `scripts/city-cargo.mjs`)
-- Tier 2: [x] (2026-12-16) #14 crash pages by state and county · [ ] #15 mover pages · [x] (2026-12-16) #16 broker check · [ ] #17 self-check tips · [ ] #18 insurance history · [x] (2026-12-16) #21 revoked this week · [ ] #22 rookie-friendly · [ ] #24 Spanish
+- Tier 1: [x] (2026-12-16) #13 CDL school finder · [ ] #9 Lease-on lists (declined 2026-12-16: data cannot support it, see ROADMAP) · [x] (2026-12-16) #6 city x cargo posts (branch `city-cargo`: 1,551 posts above `CITY_CARGO_MIN`, `scripts/city-cargo.mjs`)
+- Tier 2: [x] (2026-12-16) #14 crash pages by state and county · [ ] #15 mover pages · [x] (2026-12-16) #16 broker check · [ ] #17 self-check tips · [ ] #18 insurance history · [x] (2026-12-16) #21 revoked this week · [x] (2026-12-16) #22 fleets with their own CDL training ("rookie-friendly" as facts) · [ ] #24 Spanish
 - Tier 3: [ ] #25 best and worst states post · [ ] #26 toughest inspection states · [ ] #29 monthly state report · [ ] #30 hotspot map · [x] (2026-12-16) #31 crash conditions · [ ] #32 blitz calendar · [ ] #33 fleet age · [ ] #34 ELD checker · [ ] #35 cross-border
 - Tier 4 (history saved weekly since 2026-W51; needs weeks to months of it): [ ] #36 growth · [ ] #37 drops · [ ] #38 survival · [ ] #39 chameleon (needs addresses, not in the snapshot) · [ ] #40 DOT physical finder
 

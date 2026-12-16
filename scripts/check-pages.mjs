@@ -49,6 +49,8 @@ const NEED = {
   crash: ['Article', 'BreadcrumbList', 'FAQPage', 'Dataset', 'ItemList'],
   crashCounty: ['Article', 'BreadcrumbList', 'FAQPage', 'Dataset'],
   crashUs: ['Article', 'BreadcrumbList', 'FAQPage', 'Dataset', 'ItemList'],
+  training: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
+  trainingUs: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
 };
 const fails = [];
 const IN_REPO = SITE === path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
