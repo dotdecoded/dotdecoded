@@ -63,7 +63,8 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 ## Owner tasks (accounts and settings)
 - [ ] Search Console: add dotdecoded.com and submit `https://dotdecoded.com/sitemap.xml` (there is no index.xml)
 - [x] (2026-12-15) DNS: `data.dotdecoded.com` answers (serves `meta.json`)
-- [ ] Secret `DATA_DISPATCH_TOKEN` (lets `weekly-data.yml` and the site deploy trigger the data deploy; without it every weekly run stops after publishing the release and saving history) and free Socrata token as `SODA_APP_TOKEN` (faster weekly build)
+- [x] (2026-12-16) Secret `DATA_DISPATCH_TOKEN` set (fine-grained, org `dotdecoded`, only `dotdecoded-data`, Contents read and write; verified push access). It expires: see CLAUDE.md "Secrets".
+- [ ] Optional: free Socrata token as `SODA_APP_TOKEN` (faster weekly build)
 - [ ] Tag Manager: GA4 Event tag for the custom events (`dd_.*|company_.*|search.*|suggestion_select|check_result|compare_.*|tool_calculate|lookup_.*|chart_table_open|badge_snippet_copy|saved_.*`), publish
 - [ ] GA4: filter to hostname dotdecoded.com (drops localhost test hits)
 - [ ] GA4 "tag detected" check
