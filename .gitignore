@@ -1,6 +1,11 @@
 # Generated data is never committed (plan rule: "Don't commit the generated pages or JSON to your repo").
 data/
-history/
+# history/ IS committed, but only the weekly summary files history/<YYYY>-W<NN>.json (scripts/build-history.mjs,
+# owner approved 2026-12-15). Per-carrier snapshots go to GitHub Releases, never to git.
+history/*
+!history/*-W[0-9][0-9].json
+snapshots/
+*.json.gz
 
 # Old weekly workflow commits data/ and history/ into the repo; kept out until it is replaced
 # by a build-and-deploy workflow that publishes data straight to the host.

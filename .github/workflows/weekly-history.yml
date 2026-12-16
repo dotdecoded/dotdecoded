@@ -1,0 +1,132 @@
+# Weekly history: saves this week's figures so the site can show how US, state and city fleets move
+# (owner approved 2026-12-15). FMCSA only publishes today's numbers: a week not saved cannot be rebuilt.
+#
+# What it does, from the newest data-* release (data.tar.gz, unpacked OUTSIDE the checkout, never committed):
+#   1. history/<YYYY>-W<NN>.json (scripts/build-history.mjs): aggregates only, named after the ISO week of the
+#      DATA date. Committed to main by the bot, history/ only. Same data again = same bytes = no commit.
+#   2. Per-carrier snapshot (scripts/build-snapshot.mjs: USDOT, trucks, drivers, status, added, rating; no names,
+#      no addresses), gzip, uploaded to the GitHub Release snap-<YYYY>-W<NN>. Never committed.
+#   3. When a new week was saved: runs deploy.yml, which checks the data site serves the same release first
+#      (data site first, then this site; see deploy.yml and CLAUDE.md "Build pipeline and deploy").
+#
+# GAP (TODO.md): this workflow does NOT pull fresh FMCSA data yet. Until a weekly data rebuild publishes a new
+# data-* release every week, a scheduled run with no new release changes nothing and saves no new week.
+name: Weekly history
+
+on:
+  schedule:
+    - cron: '0 11 * * 2' # Tuesdays 11:00 UTC, after the weekend FMCSA refresh and a Monday data release
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'data-* release to read (default: the newest)'
+        required: false
+        default: ''
+      deploy:
+        description: 'Run the site deploy when a new week was saved'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write   # commit history/ and create the snap-* release
+  actions: write    # start deploy.yml (a push made with GITHUB_TOKEN does not start other workflows)
+
+concurrency:
+  group: weekly-history
+  cancel-in-progress: false
+
+jobs:
+  history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Get the data release (outside the checkout)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANT: ${{ inputs.tag }}
+        run: |
+          tag="$WANT"
+          if [ -z "$tag" ]; then
+            tag=$(gh release list --limit 50 --json tagName,isDraft,createdAt \
+                  --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("data-"))] | sort_by(.createdAt) | last | .tagName')
+          fi
+          case "$tag" in data-*) ;; *) echo "::error::No data-* release ('$tag')"; exit 1;; esac
+          mkdir -p "$RUNNER_TEMP/rel"
+          gh release download "$tag" --pattern 'data.tar.gz' --dir "$RUNNER_TEMP"
+          tar -xzf "$RUNNER_TEMP/data.tar.gz" -C "$RUNNER_TEMP/rel"
+          rm "$RUNNER_TEMP/data.tar.gz"
+          test -f "$RUNNER_TEMP/rel/data/meta.json"
+          day=$(node -p "require('$RUNNER_TEMP/rel/data/meta.json').builtAt.slice(0, 10)")
+          week=$(date -u -d "$day" +%G-W%V)
+          echo "Release $tag, data of $day, ISO week $week"
+          { echo "DATA_TAG=$tag"; echo "DATA_DAY=$day"; echo "WEEK=$week"; echo "DATA_DIR=$RUNNER_TEMP/rel/data"; } >> "$GITHUB_ENV"
+
+      - name: Per-carrier snapshot (gzip, for the release; never committed)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/snap"
+          node scripts/build-snapshot.mjs "$DATA_DIR" "$RUNNER_TEMP/snap/snapshot-$WEEK.json.gz" --tag "$DATA_TAG"
+          # The newest earlier week's snapshot, to count USDOT numbers that left or joined the active census.
+          prev=$(gh release list --limit 100 --json tagName,isDraft \
+                 --jq "[.[] | select(.isDraft | not) | .tagName | select(startswith(\"snap-\")) | select(. < \"snap-$WEEK\")] | sort | last // empty")
+          if [ -n "$prev" ] && gh release download "$prev" --pattern 'snapshot-*.json.gz' --dir "$RUNNER_TEMP/prev"; then
+            echo "PREV_SNAP=$(ls "$RUNNER_TEMP"/prev/snapshot-*.json.gz | head -1)" >> "$GITHUB_ENV"
+            echo "Previous snapshot: $prev"
+          else
+            echo "No earlier snapshot: left/joined counts are skipped this week"
+          fi
+
+      - name: Weekly summary into history/
+        run: |
+          extra=()
+          [ -n "${PREV_SNAP:-}" ] && extra=(--snap "$RUNNER_TEMP/snap/snapshot-$WEEK.json.gz" --prev-snap "$PREV_SNAP")
+          node scripts/build-history.mjs "$DATA_DIR" --tag "$DATA_TAG" "${extra[@]}"
+          python3 -c "import json,sys; d=json.load(open('history/$WEEK.json')); assert d['dataDate']=='$DATA_DAY' and d['week']=='$WEEK'"
+
+      - name: Commit history/ only
+        id: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "history/$WEEK.json"
+          # Never anything but history/: fail loudly if something else got staged.
+          if git diff --cached --name-only | grep -v '^history/[0-9]\{4\}-W[0-9]\{2\}\.json$'; then echo "::error::Only history/ may be committed"; exit 1; fi
+          if git diff --cached --quiet; then
+            echo "history/$WEEK.json unchanged: nothing to commit"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git commit -m "History: week $WEEK (data of $DATA_DAY, $DATA_TAG)"
+            git push origin HEAD:main
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Snapshot to the release snap-${{ env.WEEK }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rel="snap-$WEEK"
+          if gh release view "$rel" >/dev/null 2>&1; then
+            if [ "${{ steps.commit.outputs.changed }}" != "true" ] && gh release view "$rel" --json assets --jq '.assets[].name' | grep -qx "snapshot-$WEEK.json.gz"; then
+              echo "$rel already has this week's snapshot"; exit 0
+            fi
+          else
+            gh release create "$rel" --target main --latest=false --title "Snapshot $WEEK (data of $DATA_DAY)" \
+              --notes "Per-carrier snapshot from $DATA_TAG (data of $DATA_DAY): USDOT number, power units, drivers, status, date added, safety rating. No names, addresses or contact details. Built by scripts/build-snapshot.mjs."
+          fi
+          gh release upload "$rel" "$RUNNER_TEMP/snap/snapshot-$WEEK.json.gz" --clobber
+          ls -l "$RUNNER_TEMP/snap/snapshot-$WEEK.json.gz"
+
+      - name: Deploy the site (it checks the data site first)
+        if: steps.commit.outputs.changed == 'true' && (github.event_name == 'schedule' || inputs.deploy)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy.yml --ref main

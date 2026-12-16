@@ -36,7 +36,7 @@ Where the book and a later owner decision disagree, the decision wins. Read "Dec
 
 ## Recommended next steps (the book's "start now" items not done yet)
 
-1. **Weekly history snapshots stored outside the repo.** The book: "history can't be rebuilt later; FMCSA only shows today's numbers. Every week you wait is a week of history lost." `build-data.mjs` already writes one with `SNAPSHOT=1` (DOT, trucks, drivers, status, add date, rating; gzip) into `history/`, but nothing runs it weekly or keeps the files. Add a weekly GitHub Action that runs it for all states and attaches the files to a GitHub Release (under 2 GB a file) or R2. Feeds every Tier 4 feature.
+1. **Weekly history snapshots**: **done 2026-12-15** (owner approved). The book: "history can't be rebuilt later; FMCSA only shows today's numbers. Every week you wait is a week of history lost." Weekly aggregates in git (`history/<YYYY>-W<NN>.json`, `scripts/build-history.mjs`, seeded 2026-W51), per-carrier snapshots (DOT, trucks, drivers, status, add date, rating; gzip, about 10.5 MB) on Releases `snap-<week>` (`scripts/build-snapshot.mjs`), workflow `weekly-history.yml`; pages show moves since an earlier saved week. Details in CLAUDE.md "Weekly history". Gap: it reads the newest `data-*` release, so it needs step 2 to save a new week every week. Feeds every Tier 4 feature.
 2. **Weekly data workflow**: rebuild data in Actions, publish a `data-*` release, deploy the data site, then the main site. Replaces the old `build-data.yml` that commits data.
 3. **Free Socrata app token** as the GitHub secret `SODA_APP_TOKEN` before scheduled pulls.
 4. **January year list**: "Safest trucking fleets in <state> 2027" posts, published in January (launch tip, part 7).
@@ -100,17 +100,17 @@ Tier 3: 2 done, 2 partly, 7 not started.
 
 ## Tier 4: needs history first
 
-All need the weekly snapshots (next step 1). Nothing can be built until months of history exist.
+All need the weekly history (next step 1), saved since 2026-W51 (aggregates in `history/`, per-carrier snapshots on Releases `snap-<week>`). They are unblocked but wait for enough weeks: growth and drops need a few weekly snapshots, survival a year or more. Until the weekly data workflow (next step 2) exists, a week without a new `data-*` release is not saved.
 
 | # | Feature | What | Data | Status | Book's warnings |
 |---|---|---|---|---|---|
-| 36 | Fleet growth tracker | Who added the most trucks | Census, saved weekly | **not started** (snapshot writer exists, not scheduled or stored) | Counts lag up to two years |
-| 37 | Fleet size changes (big drops) | Big truck-count drops between snapshots | Census `power_units` weekly | **not started** | Numbers only, never a reason; minimum size and big-drop threshold |
-| 38 | New-authority survival tracker | Share of new companies still running after 1, 2, 3 years | Census add dates + Motus revocations | **not started** | Closures can be voluntary or mergers; explain the method |
+| 36 | Fleet growth tracker | Who added the most trucks | Census, saved weekly | **not started, unblocked**: per-carrier trucks saved weekly from 2026-W51; place-level moves (US, state) already show on the home and state pages | Counts lag up to two years |
+| 37 | Fleet size changes (big drops) | Big truck-count drops between snapshots | Census `power_units` weekly | **not started, unblocked**: snapshots from 2026-W51; history files count USDOT numbers leaving the active census per state once two snapshots exist | Numbers only, never a reason; minimum size and big-drop threshold |
+| 38 | New-authority survival tracker | Share of new companies still running after 1, 2, 3 years | Census add dates + Motus revocations | **not started, unblocked**: snapshots keep each carrier's add date and status weekly from 2026-W51; first 1-year figure about December 2027 | Closures can be voluntary or mergers; explain the method |
 | 39 | Reborn companies (chameleon carriers) | New companies sharing an address with one just revoked | Census address + RevokeSuspend | **not started**; build last | Exact matches only, skip shared addresses, never print the address or names |
 | 40 | DOT physical finder | Certified medical examiners by city | National Registry (search only) | **not started**; lowest priority | Scraping may break its terms |
 
-Tier 4: 0 done, 0 partly, 5 not started.
+Tier 4: 0 done, 0 partly, 5 not started (36 to 38 unblocked by the weekly history).
 
 ## Other ideas from parts 1 to 14 (not in the ranked list)
 

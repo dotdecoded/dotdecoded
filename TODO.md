@@ -24,11 +24,13 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 - [x] (2026-12-15) Data site `dotdecoded-data` at `data.dotdecoded.com`: data served cross-origin (ACAO *), main site artifact 127 MB without `data/`.
 - [x] (2026-12-15) Driver tools: left drawer with official state size and weight limits (never fleet card figures), G.O.A.L. card, axle-fix helper, Near me (city list preloaded, 10 s timeout). Rankings acceptance budget 47.5 KB.
 - [x] (2026-12-15) Docs: CLAUDE.md, docs/ROADMAP.md, this file.
-- [ ] Weekly history summaries (national, state, city counts) kept in git under `history/`, fuller per-carrier snapshot to Releases. Owner approved 2026-12-15. Next: scheduled workflow.
+- [x] (2026-12-15) Weekly history summaries (national, 56 places, 2,722 cities) kept in git under `history/` (`scripts/build-history.mjs`), seeded with `history/2026-W51.json` from `data-20261215-all56`; per-carrier snapshot script (`scripts/build-snapshot.mjs`, 10.5 MB gzip) for Releases `snap-<week>`; workflow `weekly-history.yml` (Tuesdays); site shows week-over-week and year-over-year moves with dates (ticker, home and state tiles) once a second week exists, and a state "week to week" table from 4 weeks. Owner approved 2026-12-15.
+- [ ] Weekly history, first run: upload the `snap-2026-W51` snapshot and run `weekly-history.yml` once by hand after the branch is merged (commands in the branch report). Check that a bot push to `main` is allowed (no branch protection blocking `github-actions[bot]`).
 
 ## Next (code)
-- [ ] Weekly history snapshots for all states stored outside the repo (book: history cannot be rebuilt later; Tier 4 needs it). Next: weekly Action running `SNAPSHOT=1` and attaching `history/<st>/<date>.json.gz` to a GitHub Release.
-- [ ] Weekly data workflow (replaces the old `build-data.yml`, which commits data). Next: Action that builds data, publishes a `data-*` release, deploys the data site, then this site.
+- [x] (2026-12-15) Weekly per-carrier snapshots stored outside the repo: `weekly-history.yml` attaches `snapshot-<week>.json.gz` to the Release `snap-<week>` (DOT, trucks, drivers, status, added, rating only). `SNAPSHOT=1` in build-data now writes to the gitignored `snapshots/`.
+- [ ] Weekly data workflow (replaces the old `build-data.yml`, which commits data). Next: Action that builds data, publishes a `data-*` release, deploys the data site, then this site. **Gap until then**: `weekly-history.yml` reads the newest `data-*` release, so a week with no new release saves no new history (that week is lost). Until it exists, publish a data release by hand every week.
+- [ ] History follow-ups: city page tiles with moves (the data is saved, not shown yet); show `census.left` / `census.joined` (needs two snapshots) as "left the active list this week" per state; Tier 4 posts once enough weeks exist (#36 growth and #37 drops need a few weeks of snapshots, #38 survival needs a year or more).
 - [ ] Blog layer: `/blog/`, topic hubs, national question posts, related posts, `/feed.xml`, `BlogPosting` schema (spec in CLAUDE.md). Next: plan the post list and the size cost.
 - [ ] January 2027 year lists ("Safest trucking fleets in <state> 2027"). Next: title variant in build-pages for January.
 - [ ] Analytics events for list pages (city, ranking, state, new)
@@ -42,7 +44,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 - Tier 1: [ ] #13 CDL school finder · [ ] #9 Lease-on lists · [ ] #6 city x cargo posts
 - Tier 2: [ ] #14 crash pages by state and county · [ ] #15 mover pages · [ ] #16 broker check · [ ] #17 self-check tips · [ ] #18 insurance history · [ ] #21 revoked this week · [ ] #22 rookie-friendly · [ ] #24 Spanish
 - Tier 3: [ ] #25 best and worst states post · [ ] #26 toughest inspection states · [ ] #29 monthly state report · [ ] #30 hotspot map · [ ] #31 crash conditions · [ ] #32 blitz calendar · [ ] #33 fleet age · [ ] #34 ELD checker · [ ] #35 cross-border
-- Tier 4 (needs months of snapshots): [ ] #36 growth · [ ] #37 drops · [ ] #38 survival · [ ] #39 chameleon · [ ] #40 DOT physical finder
+- Tier 4 (history saved weekly since 2026-W51; needs weeks to months of it): [ ] #36 growth · [ ] #37 drops · [ ] #38 survival · [ ] #39 chameleon (needs addresses, not in the snapshot) · [ ] #40 DOT physical finder
 
 ## Owner decisions
 - [ ] **Hosting before any money**: GitHub Pages terms do not allow running an online business; the book recommends Cloudflare Pages before ads, job listings, featured spots or lawyer ads.
