@@ -39,6 +39,7 @@ const NEED = {
   question: ['BlogPosting', 'BreadcrumbList', 'FAQPage'],
   blog: ['Blog', 'BreadcrumbList'],
   blogTopic: ['CollectionPage', 'BreadcrumbList', 'ItemList'],
+  cityCargo: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
 };
 const fails = [];
 const IN_REPO = SITE === path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

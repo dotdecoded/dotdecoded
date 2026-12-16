@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { statePagePath, cityPagePath, rankingPagePath } from '../assets/js/paths.js';
 import { slugify } from '../assets/js/datalayout.js';
+import { STATE_NAMES } from '../assets/js/states.js';
 
 export const BLOG = '/blog/';
 export const FEED = '/feed.xml';
@@ -27,10 +28,10 @@ const pagePath = (n) => (n === 1 ? BLOG : `${BLOG}page/${n}/`);
 // Which topic a generated post belongs to (one each), by its kind and, for lists, its slug.
 const topicOf = (kind, slug) => ({
   state: 'states', hub: 'states', city: 'cities', cityList: 'safety', newWeek: 'new-companies', newUs: 'new-companies',
-  schools: 'cdl-schools', schoolsCity: 'cdl-schools', schoolsHub: 'cdl-schools',
+  schools: 'cdl-schools', schoolsCity: 'cdl-schools', schoolsHub: 'cdl-schools', cityCargo: 'fleets',
 }[kind] || ((kind === 'ranking' || kind === 'national') ? (/safest|improved/.test(slug) ? 'safety' : 'fleets') : null));
 // Same-day order in lists: questions, national posts, weekly posts, state posts, then cities.
-const PRIORITY = { question: 0, national: 1, newUs: 1, hub: 1, schoolsHub: 1, newWeek: 2, state: 3, ranking: 4, schools: 4, city: 5, cityList: 6, schoolsCity: 6 };
+const PRIORITY = { question: 0, national: 1, newUs: 1, hub: 1, schoolsHub: 1, newWeek: 2, state: 3, ranking: 4, schools: 4, city: 5, cityList: 6, schoolsCity: 6, cityCargo: 6 };
 
 export function buildBlog(x) {
   const { ORIGIN, SITE, BUILT, YEAR, meta, NAT, states, heads, statePagesBuilt, statePages, NEIGHBORS, out, page, emit,
@@ -59,10 +60,14 @@ export function buildBlog(x) {
     emit(p, html, 'question');
     questions.push({ p, topic });
   }
+  // The question posts answer national questions ("which state has the most ..."), so they need every place:
+  // a partial data build (say STATES=VT,GA) writes no question posts instead of ranking two states as the U.S.
+  const national = Object.keys(STATE_NAMES).every((st) => states.includes(st));
+  if (!national) console.log(`blog: ${states.length} of ${Object.keys(STATE_NAMES).length} places in the data, national question posts skipped`);
   const placeLd = (name, sts) => [name, sts, (st) => `${ORIGIN}${statePagesBuilt.has(st) ? statePagePath(st) : `/state/?st=${st}`}`, (st) => placeName(st)];
 
   // ---------------------------------------------------------------- Which state has the most trucking companies?
-  {
+  if (national) {
     const by = [...placed].sort((a, b) => sumOf(b).carriers - sumOf(a).carriers);
     const [a, b, c] = by;
     const one = (st) => (heads[st].sizes || []).find((z) => z.label === '1')?.carriers || 0;
@@ -93,7 +98,7 @@ ${advice([`A state with many carriers is not riskier or safer for it: compare <a
   }
 
   // ---------------------------------------------------------------- How many trucking companies are in the U.S.?
-  {
+  if (national) {
     const bands = new Map();
     for (const st of placed) for (const z of heads[st].sizes || []) bands.set(z.label, (bands.get(z.label) || 0) + z.carriers);
     const sized = [...bands.values()].reduce((s, n) => s + n, 0);
@@ -132,7 +137,7 @@ ${advice([`Counts include every active registration, from one-truck owner-operat
 
   // ---------------------------------------------------------------- Which states have the safest trucking companies?
   const ranked = placed.filter((st) => statePagesBuilt.has(st) && vr(st) != null).sort((a, b) => vr(a) - vr(b));
-  {
+  if (national) {
     const [a, b, c] = ranked;
     const dBy = [...ranked].sort((m, n) => dr(m) - dr(n));
     const hi = ranked.slice(-3).reverse();
@@ -163,7 +168,7 @@ ${advice([`A low state rate means the carriers based there pass inspections more
   }
 
   // ---------------------------------------------------------------- Which states have the most trucks put out of service?
-  {
+  if (national) {
     const by = placed.filter((st) => sumOf(st).vi >= 5).sort((a, b) => sumOf(b).vo - sumOf(a).vo);
     const [a, b, c] = by;
     const big = by.filter((st) => sumOf(st).carriers >= HOME_STATE_MIN);
@@ -192,7 +197,7 @@ ${advice([`A big count mostly means many trucks on the road. The rate, out-of-se
   }
 
   // ---------------------------------------------------------------- Which states have the most truck crashes?
-  {
+  if (national) {
     const by = placed.filter((st) => sumOf(st).crashes > 0).sort((a, b) => sumOf(b).crashes - sumOf(a).crashes);
     const [a, b, c] = by;
     const big = by.filter((st) => sumOf(st).carriers >= HOME_STATE_MIN);
@@ -228,7 +233,7 @@ ${advice([`Crash counts are not a fault measure: a carrier is listed for every r
     if (fs.existsSync(f)) { const n = JSON.parse(fs.readFileSync(f, 'utf8')); NEW[st] = { n, ix: Object.fromEntries(n.cols.map((c, i) => [c, i])) }; }
   }
   const newSts = states.filter((st) => NEW[st]);
-  if (newSts.length === states.length && new Set(newSts.map((st) => `${NEW[st].n.asOf} ${NEW[st].n.from.month}`)).size === 1) {
+  if (national && newSts.length === states.length && new Set(newSts.map((st) => `${NEW[st].n.asOf} ${NEW[st].n.from.month}`)).size === 1) {
     const n0 = NEW[states[0]].n;
     const month = (st) => NEW[st].n.rows.length;
     const week = (st) => NEW[st].n.rows.filter((r) => r[NEW[st].ix.added] > NEW[st].n.from.week).length;
@@ -274,7 +279,7 @@ ${advice([`A new USDOT number is a registration, not proof a company is running.
   }
 
   // ---------------------------------------------------------------- Which cities have the most trucking companies?
-  {
+  if (national) {
     const all = placed.flatMap((st) => (heads[st].cities || []).map((cc) => ({ st, cc })));
     const posts = new Map(states.flatMap((st) => (statePages[st]?.cities || []).map((cc) => [`${st}|${cc.slug}`, cc])));
     const top = all.sort((m, n) => n.cc.carriers - m.cc.carriers || m.cc.slug.localeCompare(n.cc.slug)).slice(0, 100);
@@ -367,12 +372,12 @@ ${list}
     'new-this-week': 'New this week', 'cdl-schools': 'CDL schools' };
   const cityName = (e) => e.title.replace(/^.* in /, '').replace(/ \(\d{4}\)$/, '');
   const cap1 = (t) => t[0].toUpperCase() + t.slice(1);
-  const shortLabel = (e) => (e.kind === 'city' ? cityName(e) : e.kind === 'cityList' ? `Safest in ${cityName(e)}` : e.kind === 'state' ? 'State post'
+  const shortLabel = (e) => (e.kind === 'city' ? cityName(e) : e.kind === 'cityList' ? `Safest in ${cityName(e)}` : e.kind === 'cityCargo' ? e.title.replace(/ \(\d{4}\)$/, '').replace(/, [A-Z]{2}$/, '') : e.kind === 'state' ? 'State post'
     : LABEL[e.slug] || (e.slug.startsWith('cargo-') ? cap1(e.title.replace(/^Biggest (.*?) (fleets|companies|carriers).*$/i, '$1').replace(/ in .*$/, '')) : e.title));
   // Order inside a state's cell: the state post, safety lists, work lists, cargo lists A to Z, then cities biggest first.
   const ORDER = ['safest', 'safest-10-49', 'safest-50-199', 'safest-200-plus', 'most-improved', 'hazmat-safest', 'intrastate-safest', 'bus-safest', 'biggest', 'miles-per-truck', 'intrastate', 'new-this-week', 'cdl-schools'];
   const cityIx = (e) => { const i = (statePages[e.st]?.cities || []).findIndex((cc) => cc.slug === e.city); return i < 0 ? 1e6 : i; };
-  const rank = (e) => (e.kind === 'state' ? -1 : e.kind === 'city' || e.kind === 'cityList' || e.kind === 'schoolsCity' ? 1000 + cityIx(e) : ORDER.includes(e.slug) ? ORDER.indexOf(e.slug) : 100);
+  const rank = (e) => (e.kind === 'state' ? -1 : e.kind === 'city' || e.kind === 'cityList' || e.kind === 'schoolsCity' ? 1000 + cityIx(e) : e.kind === 'cityCargo' ? 1e7 + cityIx(e) : ORDER.includes(e.slug) ? ORDER.indexOf(e.slug) : 100);
   for (const t of topics) {
     const p = topicPath(t), [label, h1] = TOPICS[t];
     const mine = posts.filter((e) => e.topic === t);
@@ -421,6 +426,7 @@ ${section('Other topics', `<ul class="linklist">${topics.filter((o) => o !== t).
       case 'newUs': return [...qOf('new-companies'), ...posts.filter((o) => o.kind === 'newWeek').map((o) => o.p)];
       case 'hub': return [...qOf('states'), ...qOf('safety')];
       case 'schools': return [...nbOf(st).map((n) => rankingPagePath(n, 'cdl-schools')), hub, rankingPagePath('US', 'cdl-schools')];
+      case 'cityCargo': return [...nearCities(st, e.city, 4).map((c) => `${cityPagePath(st, c)}${e.slug}/`), rankingPagePath(st, e.slug), cityPagePath(st, e.city), ...qOf('fleets')];
       case 'schoolsCity': return [rankingPagePath(st, 'cdl-schools'), ...nearCities(st, e.city).map((c) => cityPagePath(st, c)), hub];
       default: return [...qOf(e.topic), ...qPosts.map((q) => q.p)];
     }
@@ -459,7 +465,7 @@ ${section('Other topics', `<ul class="linklist">${topics.filter((o) => o !== t).
 <title>DOTDecoded</title>
 <link>${ORIGIN}${BLOG}</link>
 <atom:link href="${ORIGIN}${FEED}" rel="self" type="application/rss+xml"/>
-<description>U.S. trucking safety data by state and city, in plain English. Posts built from FMCSA public data.</description>
+<description>Who’s hauling America, and how safely. Posts built from FMCSA public data.</description>
 <language>en-us</language>
 <lastBuildDate>${rfc822(BUILT)}</lastBuildDate>
 ${items.join('\n')}
