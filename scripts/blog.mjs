@@ -27,10 +27,10 @@ const pagePath = (n) => (n === 1 ? BLOG : `${BLOG}page/${n}/`);
 // Which topic a generated post belongs to (one each), by its kind and, for lists, its slug.
 const topicOf = (kind, slug) => ({
   state: 'states', hub: 'states', city: 'cities', cityList: 'safety', newWeek: 'new-companies', newUs: 'new-companies',
-  schools: 'cdl-schools', schoolsCity: 'cdl-schools', schoolsHub: 'cdl-schools',
+  schools: 'cdl-schools', schoolsCity: 'cdl-schools', schoolsHub: 'cdl-schools', training: 'cdl-schools', trainingUs: 'cdl-schools',
 }[kind] || ((kind === 'ranking' || kind === 'national') ? (/safest|improved/.test(slug) ? 'safety' : 'fleets') : null));
 // Same-day order in lists: questions, national posts, weekly posts, state posts, then cities.
-const PRIORITY = { question: 0, national: 1, newUs: 1, hub: 1, schoolsHub: 1, newWeek: 2, state: 3, ranking: 4, schools: 4, city: 5, cityList: 6, schoolsCity: 6 };
+const PRIORITY = { question: 0, national: 1, newUs: 1, hub: 1, schoolsHub: 1, trainingUs: 1, newWeek: 2, state: 3, ranking: 4, schools: 4, training: 4, city: 5, cityList: 6, schoolsCity: 6 };
 
 export function buildBlog(x) {
   const { ORIGIN, SITE, BUILT, YEAR, meta, NAT, states, heads, statePagesBuilt, statePages, NEIGHBORS, out, page, emit,
@@ -364,13 +364,13 @@ ${list}
   // ---------------------------------------------------------------- topic hubs /blog/<topic>/
   const LABEL = { safest: 'Safest', 'safest-10-49': '10 to 49 trucks', 'safest-50-199': '50 to 199 trucks', 'safest-200-plus': '200+ trucks', 'most-improved': 'Most improved',
     'hazmat-safest': 'Hazmat', 'intrastate-safest': 'In-state', 'bus-safest': 'Bus', biggest: 'Biggest', 'miles-per-truck': 'Miles per truck', intrastate: 'In-state',
-    'new-this-week': 'New this week', 'cdl-schools': 'CDL schools' };
+    'new-this-week': 'New this week', 'cdl-schools': 'CDL schools', 'company-cdl-training': 'Company CDL training' };
   const cityName = (e) => e.title.replace(/^.* in /, '').replace(/ \(\d{4}\)$/, '');
   const cap1 = (t) => t[0].toUpperCase() + t.slice(1);
   const shortLabel = (e) => (e.kind === 'city' ? cityName(e) : e.kind === 'cityList' ? `Safest in ${cityName(e)}` : e.kind === 'state' ? 'State post'
     : LABEL[e.slug] || (e.slug.startsWith('cargo-') ? cap1(e.title.replace(/^Biggest (.*?) (fleets|companies|carriers).*$/i, '$1').replace(/ in .*$/, '')) : e.title));
   // Order inside a state's cell: the state post, safety lists, work lists, cargo lists A to Z, then cities biggest first.
-  const ORDER = ['safest', 'safest-10-49', 'safest-50-199', 'safest-200-plus', 'most-improved', 'hazmat-safest', 'intrastate-safest', 'bus-safest', 'biggest', 'miles-per-truck', 'intrastate', 'new-this-week', 'cdl-schools'];
+  const ORDER = ['safest', 'safest-10-49', 'safest-50-199', 'safest-200-plus', 'most-improved', 'hazmat-safest', 'intrastate-safest', 'bus-safest', 'biggest', 'miles-per-truck', 'intrastate', 'new-this-week', 'cdl-schools', 'company-cdl-training'];
   const cityIx = (e) => { const i = (statePages[e.st]?.cities || []).findIndex((cc) => cc.slug === e.city); return i < 0 ? 1e6 : i; };
   const rank = (e) => (e.kind === 'state' ? -1 : e.kind === 'city' || e.kind === 'cityList' || e.kind === 'schoolsCity' ? 1000 + cityIx(e) : ORDER.includes(e.slug) ? ORDER.indexOf(e.slug) : 100);
   for (const t of topics) {
@@ -421,6 +421,7 @@ ${section('Other topics', `<ul class="linklist">${topics.filter((o) => o !== t).
       case 'newUs': return [...qOf('new-companies'), ...posts.filter((o) => o.kind === 'newWeek').map((o) => o.p)];
       case 'hub': return [...qOf('states'), ...qOf('safety')];
       case 'schools': return [...nbOf(st).map((n) => rankingPagePath(n, 'cdl-schools')), hub, rankingPagePath('US', 'cdl-schools')];
+      case 'training': return [...nbOf(st).map((n) => rankingPagePath(n, 'company-cdl-training')), rankingPagePath(st, 'cdl-schools'), rankingPagePath('US', 'company-cdl-training'), hub];
       case 'schoolsCity': return [rankingPagePath(st, 'cdl-schools'), ...nearCities(st, e.city).map((c) => cityPagePath(st, c)), hub];
       default: return [...qOf(e.topic), ...qPosts.map((q) => q.p)];
     }

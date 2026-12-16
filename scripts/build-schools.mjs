@@ -19,6 +19,7 @@ import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
 import { STATE_NAMES } from '../assets/js/states.js';
 import { slugify, normKey } from '../assets/js/datalayout.js';
+import { trainerKey, afterDba as dbaPart } from './trainers.mjs';
 
 const DATA = path.resolve(process.argv[2] || 'data');
 const GIVEN = process.argv[3];
@@ -186,12 +187,28 @@ async function main() {
   const count = { rows: 0, active: 0, notActive: 0, online: { public: 0, private: 0 }, other: 0, dropped: 0, junk: 0, dupes: 0, web: { listed: 0, kept: 0, rejected: {} } };
   const rejectedWeb = [];
   const seen = new Map(); // key -> row
+  // Every active provider (public and private enrollment, online too), keyed by a hash of its name for the
+  // "companies with their own CDL training" posts (scripts/trainers.mjs). No name is written.
+  const providers = new Map(); // key -> { states: Set, pub, priv, f }
+  const addProvider = (r, type, pub) => {
+    const raw = clean(r[COL.provider]);
+    const keys = new Set([trainerKey(raw), trainerKey(dbaPart(raw))].filter(Boolean));
+    const st = type === 'Online' ? null : CODE[normKey(clean(r[COL.where]))];
+    const f = flagCols.reduce((a, c, i) => a | (yes(r[c]) ? 1 << i : 0), 0);
+    for (const k of keys) {
+      const p = providers.get(k) || providers.set(k, { states: new Set(), pub: 0, priv: 0, f: 0 }).get(k);
+      if (st) p.states.add(st);
+      p[pub ? 'pub' : 'priv']++;
+      p.f |= f;
+    }
+  };
   for (const r of rows.slice(h + 1)) {
     if (!r || !r[COL.type]) continue;
     count.rows++;
     if (r[COL.status] !== 'Active') { count.notActive++; continue; }
     count.active++;
     const type = r[COL.type], pub = r[COL.priv] === 'No';
+    addProvider(r, type, pub);
     if (type === 'Online') { count.online[pub ? 'public' : 'private']++; continue; }
     const st = CODE[normKey(clean(r[COL.where]))];
     if (!st) { count.other++; continue; }
@@ -240,6 +257,9 @@ async function main() {
     source: { name: 'FMCSA Training Provider Registry', url: SEARCH, file: url || `${REG}/content/Locations/${name}` },
     counts: count, states: summary,
   };
+  const provRows = [...providers].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, p]) => [k, [...p.states].sort().join(','), p.pub, p.priv, p.f]);
+  fs.writeFileSync(path.join(out, 'providers.json'), JSON.stringify({ asOf, flags: FLAGS, cols: ['key', 'states', 'pub', 'priv', 'f'], rows: provRows }));
+  meta.providers = provRows.length;
   fs.writeFileSync(path.join(out, 'meta.json'), JSON.stringify(meta));
   const old = path.join(DATA, `.schools-old-${process.pid}`);
   if (fs.existsSync(live)) fs.renameSync(live, old);
