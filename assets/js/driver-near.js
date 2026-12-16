@@ -2,12 +2,12 @@
 // when the visitor taps "Use my location", never on page load. The nearest city with a page is worked
 // out here, on the device, from assets/driver/near.json (written by scripts/build-pages.mjs); the
 // coordinates are never sent anywhere or put in analytics. Denied or unavailable: a state picker.
-import { $, esc, int, track } from './core.js';
+import { $, esc, int, track, asset } from './core.js';
 import { makeDialog, show, startState, setState, stateOptions } from './driver.js';
 import { statePagePath, cityPagePath, rankingPagePath } from './paths.js';
 
 let nearP = null;
-const getNear = () => (nearP ||= fetch('/assets/driver/near.json').then((r) => {
+const getNear = () => (nearP ||= fetch(asset('/assets/driver/near.json')).then((r) => {
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.json();
 }).catch((e) => { nearP = null; throw e; }));

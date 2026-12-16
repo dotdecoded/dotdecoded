@@ -156,6 +156,13 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1rem 0; }
 @media (max-width: 640px) { .hdr-near { justify-content: center; min-width: 2.75rem; } .hdr-near span, .wrap:has(.hdr-near) .theme-toggle span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
 .site-header { background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 30; }
 .site-header .wrap { display: flex; align-items: center; gap: .5rem 1.25rem; min-height: 52px; flex-wrap: wrap; }
+/* Site version watermark (scripts/stamp.mjs, core.js setupVersion): big faint type behind the nav links (their
+   grid area, sized to it with cqw), never clickable or focusable; warning tint when page and script builds differ. */
+.site-header .wrap { position: relative; isolation: isolate; }
+.ver-wm { position: absolute; inset: 0; grid-area: nav; z-index: -1; container-type: inline-size; display: flex; align-items: center; justify-content: center; overflow: hidden; pointer-events: none; user-select: none; }
+.ver-wm > span { font: 800 clamp(.9rem, 7.4cqw, 2.7rem)/1 var(--mono); letter-spacing: .02em; white-space: nowrap; color: color-mix(in srgb, var(--text) 14%, transparent); }
+.ver-wm.ver-warn > span { font-size: clamp(.6rem, 3.7cqw, 1.3rem); white-space: normal; text-align: center; color: color-mix(in srgb, var(--bad) 60%, transparent); }
+@media print { .ver-wm { display: none; } }
 .logo { color: var(--text); text-decoration: none; font: 700 1.05rem/1 var(--mono); letter-spacing: .04em; text-transform: uppercase; display: inline-flex; align-items: center; padding: .35rem 0; }
 .logo:hover { color: var(--text); }
 .logo span { background: var(--accent-fill); color: var(--accent-ink); padding: .28rem .4rem; margin-left: .3rem; }

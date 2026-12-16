@@ -15,6 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STATE_NAMES } from '../assets/js/states.js';
 import { footerHtml } from '../assets/js/footer.js';
+import { stampSite } from './stamp.mjs';
 import { FIXED } from './routes.mjs';
 import { sortableTables } from './table-markup.mjs';
 import { cityHasPage, cityPagePath, statePagePath, rankingPagePath, schoolsPagePath, schoolsCityPath, CITY_PAGE_MIN, STATES_HUB } from '../assets/js/paths.js';
@@ -1342,6 +1343,11 @@ if (SITE !== ROOT) {
   console.log(`near me: ${placed} city pages with coordinates, ${unplaced} without (run scripts/build-city-coords.mjs after a data release)`);
 }
 
+// Cache busting and the version (scripts/stamp.mjs), last, once every page and asset is in the site folder.
+if (SITE !== ROOT) {
+  const st = stampSite(SITE, ROOT);
+  console.log(`stamp: ${st.version}; ${st.assets} assets by content hash, ${st.pages} pages stamped, biggest import map ${st.mapMax} bytes`);
+}
 fs.writeFileSync(path.join(SITE, 'pages.json'),JSON.stringify({ builtAt: meta.builtAt, pages: out.map(([p, l]) => [p, l]), kinds: Object.fromEntries(out.map(([p, , k]) => [p, k])) }));
 // First-publish dates: --record writes this build's new paths into scripts/published.json (commit it).
 if (newlyPublished.length) {

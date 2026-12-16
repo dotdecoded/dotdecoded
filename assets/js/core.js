@@ -8,6 +8,10 @@
 export const DATA_BASE = 'https://data.dotdecoded.com/';
 /** 'data/x.json' -> DATA_BASE + 'x.json'; any other path is left alone. */
 export const dataUrl = (p) => (p.startsWith('data/') ? DATA_BASE + p.slice(5) : p);
+// Build version, set in the built site by scripts/stamp.mjs (keep this exact line).
+const SCRIPT_V = 'dev';
+/** An asset path -> its stamped URL from the page's import map (scripts/stamp.mjs). */
+export const asset = (p) => { try { return import.meta.resolve(p); } catch { return p; } };
 
 let dataLayout = null;
 const loadDataLayout = () => (dataLayout ||= import('./datalayout.js').catch((e) => { dataLayout = null; throw e; }));
@@ -204,6 +208,7 @@ export function layout(active) {
   const track = pre && $('.tk-track');
   if (track && !$('.tk-dup', track)) track.insertAdjacentHTML('beforeend', `<span class="tk-dup" aria-hidden="true">${track.innerHTML}</span>`);
   setupThemeToggle();
+  setupVersion();
   const cmd = document.getElementById('cmd-q');
   if (cmd) document.addEventListener('keydown', (e) => {
     if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
@@ -243,11 +248,7 @@ export function layout(active) {
   }
 }
 
-/**
- * Header light/dark switch (overrides the system setting, localStorage 'dd-theme') and the footer colour
- * theme picker (market, the default, or terminal; localStorage 'dd-color'). The head script sets both
- * before the first paint; this keeps meta theme-color on the active variant.
- */
+/** Light/dark switch ('dd-theme') and the footer colour theme picker ('dd-color'); meta theme-color follows. */
 const THEME_COLOR = { market: ['#f6f6f9', '#0b0d18'], terminal: ['#f1ede4', '#08090b'] };
 function setupThemeToggle() {
   const root = document.documentElement, btn = $('.theme-toggle');
@@ -277,12 +278,22 @@ function setupThemeToggle() {
   paint();
 }
 
-/** The colour theme picker, after "Cookie settings" in the footer (added here, so it costs the pages no bytes). */
+// Colour theme picker after "Cookie settings" (added here: no page bytes).
 function addColorPick() {
   const c = document.getElementById('cookie-settings');
   if (!c || document.getElementById('color-pick')) return;
   const cur = document.documentElement.dataset.color === 'terminal' ? 'terminal' : 'market';
   c.insertAdjacentHTML('afterend', `<label class="ft-color" for="color-pick">Colors <select id="color-pick">${['market', 'terminal'].map((v) => `<option value="${v}"${v === cur ? ' selected' : ''}>${v[0].toUpperCase()}${v.slice(1)}</option>`).join('')}</select></label>`);
+}
+
+// Version watermark (CLAUDE.md "Cache busting and version"); warning tint if page and script builds differ.
+function setupVersion() {
+  const pageV = document.querySelector('meta[name="dd-version"]')?.content;
+  const wrap = $('.site-header .wrap');
+  if (!pageV || !wrap) return;
+  let wm = $('.ver-wm', wrap);
+  if (!wm) { wrap.insertAdjacentHTML('beforeend', '<span class="ver-wm" aria-hidden="true"><span></span></span>'); wm = $('.ver-wm', wrap); wm.firstChild.textContent = pageV; }
+  if (SCRIPT_V !== pageV) { wm.classList.add('ver-warn'); wm.firstChild.textContent = `page ${pageV} / script ${SCRIPT_V}`; }
 }
 
 /**
