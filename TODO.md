@@ -68,7 +68,10 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 - [ ] Google tag weight (186 KB gz first visit) vs a lighter option
 - [ ] Company view about 70 to 73 KB vs 65 KB budget: smaller carrier files (15 KB cap, about 2,400 more files) or accept
 - [ ] Search range files 35 KB vs 16 KB (about 2,000 more files, lighter typing)
-- [ ] Authority data: move from `6eyk-hxee` and `b7hi-urve` to the Motus files the book recommends before insurance history or revoked lists. Owner approved the switch 2026-12-16; in progress.
+- [x] (2026-12-16) Authority data: legacy `6eyk-hxee` (frozen 2026-05-14) dropped; authority and insurance now from Motus: official `inys-ebih` first, `b7hi-urve` (Motus Complete) for the rest, pending suspension notices from `nnvr-vhtn` (`scripts/authority.mjs`, CLAUDE.md "Operating authority (Motus)").
+  - [ ] Follow-up: companies whose Motus business state differs from their census state are missed (GA 47 legacy-active carriers); look them up by USDOT for for-hire carriers with no entry, if the request count allows.
+  - [ ] Follow-up: when FMCSA's official Motus Carrier file (`inys-ebih`) covers the whole registry, drop `b7hi-urve` (validation copy). Recheck its USDOT count monthly (2026-12-16: 216,459 vs 1,388,820).
+  - [ ] Follow-up: deploy order for this change: merge just before a weekly data run, or deploy the main site after the first Motus release, so the fixed pages' new Motus wording and the data agree.
 
 ## Owner tasks (accounts and settings)
 - [ ] Search Console: add dotdecoded.com and submit `https://dotdecoded.com/sitemap.xml` (there is no index.xml)

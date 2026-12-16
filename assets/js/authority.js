@@ -92,4 +92,4 @@ export function authoritySummary(c) {
 }
 
 /** One sentence for a pending suspension notice; dates are YYYYMMDD, fmt formats one. Facts only. */
-export const suspText = (a, fmt) => `FMCSA served a notice on ${fmt(a.susp.served)} that this authority will be suspended on ${fmt(a.susp.effective)}, in our data. A common cause is cancelled insurance; the company can still file new insurance before that date. Check the live SAFER record for the current status.`;
+export const suspText = (a, fmt) => `In our data, FMCSA served a notice on ${fmt(a.susp.served)} that this authority will be suspended on ${fmt(a.susp.effective)}. A common cause is cancelled insurance; the company can still file new insurance before that date. Check the live SAFER record for the current status.`;
