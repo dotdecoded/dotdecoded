@@ -54,6 +54,8 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 - [ ] If the big places (CA, TX, FL) keep failing as one part: split their build-data pulls into chunks (e.g. inspections by month range) as extra parts.
 - [ ] CDL schools go live: after the first weekly-data release with `data/schools`, run `build-pages.mjs <site> --record` and commit `scripts/published.json` for the 72 new paths
 - [ ] CDL schools follow-ups: re-check the ELDT facts on the pages yearly; "schools near me" in the Near me pop-up
+- [x] (2026-12-16) #16 Broker check `/broker-check/` and explainer `/learn/broker-authority/` (branch `broker-check`): broker authority, bond or trust fund on file vs required, suspension notice, carrier authority on the same USDOT, SAFER and FMCSA licensing record links, warning signs of double brokering; `assets/js/broker.js` (+ `scripts/tests/broker.test.mjs`), acceptance page type `brokerCheck` (budget same as check), footer, tools and learn links.
+- [ ] Broker check follow-ups: authority grant date and bond/insurance cancellation history (Motus Complete AuthHist `p9yb-q9bt` and InsHist `8smm-x75n`, by docket; overlaps #18 and #21); a national "active brokers without a bond on file" count (about 949 in Motus, 80 in the legacy-shape release of 2026-12-15) once the build writes one.
 - [ ] Prune old backups in `dotdecoded-cache/backups`
 - [ ] Not tested yet: Safari, Firefox, real phones, real printers, screen readers
 - [ ] Not verified: plain-English violation lines vs rule text; deadline, UCR, IFTA and IRS source text
@@ -61,7 +63,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 
 ## Features still to build (see ROADMAP for status and warnings)
 - Tier 1: [x] (2026-12-16) #13 CDL school finder · [ ] #9 Lease-on lists · [ ] #6 city x cargo posts
-- Tier 2: [ ] #14 crash pages by state and county · [ ] #15 mover pages · [ ] #16 broker check · [ ] #17 self-check tips · [ ] #18 insurance history · [ ] #21 revoked this week · [ ] #22 rookie-friendly · [ ] #24 Spanish
+- Tier 2: [ ] #14 crash pages by state and county · [ ] #15 mover pages · [x] (2026-12-16) #16 broker check · [ ] #17 self-check tips · [ ] #18 insurance history · [ ] #21 revoked this week · [ ] #22 rookie-friendly · [ ] #24 Spanish
 - Tier 3: [ ] #25 best and worst states post · [ ] #26 toughest inspection states · [ ] #29 monthly state report · [ ] #30 hotspot map · [ ] #31 crash conditions · [ ] #32 blitz calendar · [ ] #33 fleet age · [ ] #34 ELD checker · [ ] #35 cross-border
 - Tier 4 (history saved weekly since 2026-W51; needs weeks to months of it): [ ] #36 growth · [ ] #37 drops · [ ] #38 survival · [ ] #39 chameleon (needs addresses, not in the snapshot) · [ ] #40 DOT physical finder
 

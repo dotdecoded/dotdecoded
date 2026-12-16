@@ -20,7 +20,7 @@ export function footerHtml({ stateHref = (st) => `/state/?st=${st}`, lists = [],
 <p class="ft-brand"><a class="logo" href="/">DOT<span>Decoded</span></a> U.S. trucking safety data by state and city, in plain English.</p>
 <nav class="ft-cols" aria-label="Footer"><div class="ft-states"><p class="fh">States</p><div class="ft-st">${CODES.map((st) => a([st, stateHref(st)])).join('')}</div><a href="/states/">All states</a></div>
 ${col('Top lists', [['National facts', '/'], ...lists, ['All rankings', '/rankings/']])}
-${col('Tools and learn', [['Search companies', '/search/'], ['Compare', '/compare/'], ['Check a job offer', '/check/'], ['Calculators', '/tools/'], ['Saved', '/saved/'], ['Learn', '/learn/'], ['Glossary', '/glossary/']])}
+${col('Tools and learn', [['Search companies', '/search/'], ['Compare', '/compare/'], ['Check a job offer', '/check/'], ['Check a broker', '/broker-check/'], ['Calculators', '/tools/'], ['Saved', '/saved/'], ['Learn', '/learn/'], ['Glossary', '/glossary/']])}
 ${col('About', [['How it works', '/about/'], ['Ranking method', '/about/#rankings'], ['Data sources', '/about/#sources'], ['Privacy', '/about/#privacy']], '<button class="linkish" type="button" id="cookie-settings">Cookie settings</button>')}</nav>
 <div class="ft-legal"><p id="built-at">${dataLine(asOf)}</p><p>Figures are averages and counts from public records, not a verdict on any company. Confirm a company's live record on <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a>.</p><p>© ${year} DOTDecoded</p></div>
 </div></footer>`;

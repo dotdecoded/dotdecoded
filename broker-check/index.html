@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- Google tag, with Consent Mode v2: denied by default in the EEA, UK and Switzerland, granted elsewhere; a saved choice from the banner overrides both -->
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  (function () {
+    var no = { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied' };
+    var yes = { ad_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted', analytics_storage: 'granted' };
+    gtag('consent', 'default', Object.assign({ region: ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH'], wait_for_update: 500 }, no));
+    gtag('consent', 'default', yes);
+    var c = null; try { c = localStorage.getItem('dd-consent'); } catch (e) {}
+    if (c === 'granted') gtag('consent', 'update', yes);
+    if (c === 'denied') gtag('consent', 'update', no);
+  })();
+  gtag('js', new Date());
+</script>
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-K33VF7V5"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="/">
+<title>Broker check: freight broker authority and bond lookup | DOTDecoded</title>
+<meta name="description" content="Check a freight broker by MC or USDOT number: broker authority status, BMC-84 or BMC-85 bond or trust fund on file, pending suspension notices and carrier authority, from public FMCSA records.">
+<link rel="canonical" href="https://dotdecoded.com/broker-check/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%222%22 fill=%22%2308090b%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-family=%22Arial%22 font-weight=%22bold%22 font-size=%2216%22 text-anchor=%22middle%22 fill=%22%23f59a1b%22%3EDD%3C/text%3E%3C/svg%3E">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f1ede4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#08090b" media="(prefers-color-scheme: dark)">
+<script>try{var t=localStorage.getItem('dd-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/tools-search.css">
+<script type="module" src="/assets/js/broker-check.js"></script>
+</head>
+<body>
+<main id="main" class="wrap narrow">
+  <h1>Check a freight broker</h1>
+  <p class="lede">Type the broker's MC number, USDOT number or name from the rate confirmation or load offer. We show what the public FMCSA registration says: broker authority, the bond or trust fund on file, any pending suspension notice and whether the same company also holds carrier authority.</p>
+
+  <form id="bc-form" class="searchbar check-form" role="search" novalidate>
+    <label class="sr-only" for="bc-q">Broker MC number, USDOT number or name</label>
+    <input id="bc-q" name="q" autocomplete="off" placeholder="e.g. MC 184233, USDOT 260783 or a name">
+    <button class="btn">Check</button>
+  </form>
+  <p class="search-hint">Type MC before an MC number. A bare number is tried as a USDOT number first.</p>
+
+  <div id="bc-out" aria-live="polite"></div>
+
+  <section class="card check-steps">
+    <h2>What a matching record does and does not tell you</h2>
+    <ul>
+      <li>An active broker registration means FMCSA lists the company as authorized to arrange freight for other carriers to haul. It is not a rating, and it says nothing about how the company pays.</li>
+      <li>A broker must keep a $75,000 bond or trust fund on file (form BMC-84 or BMC-85). If the record shows it required but not on file, that is a fact to ask about, and the live record may have changed since our data date.</li>
+      <li>Scammers copy real brokers' names, MC numbers, logos and email signatures. A match proves the company exists, not that the person contacting you works for it.</li>
+    </ul>
+  </section>
+
+  <section class="card check-steps">
+    <h2>Warning signs of double brokering and fake brokers</h2>
+    <p>Double brokering is when a carrier or broker takes a load and hands it to another carrier without the shipper or the original broker agreeing. A fake broker pretends to be a real one to take loads or payments. These are common warning signs; any one of them is a reason to slow down and check, not proof of fraud.</p>
+    <h3>If you ship or broker freight</h3>
+    <ul>
+      <li>The truck that shows up, the name on the door or the USDOT number on the cab does not match the carrier on your rate confirmation.</li>
+      <li>The carrier asks to change payment details or send money to a new bank account or factoring company after booking.</li>
+      <li>The carrier's authority is only weeks old, or its email uses a free mail service or a domain that does not match its own website.</li>
+      <li>Tracking updates stop, or the carrier will not share the driver's name and phone number.</li>
+    </ul>
+    <h3>If you drive or run a carrier</h3>
+    <ul>
+      <li>The rate is far above the going rate for the lane, and the broker pushes you to book quickly.</li>
+      <li>The email address or phone number differs from the one on the broker's own website. Call the broker back on a number you find yourself.</li>
+      <li>The rate confirmation names a different company or MC number than the one that contacted you, or no MC number at all.</li>
+      <li>You are asked not to contact the shipper or receiver, or the pickup paperwork names another broker.</li>
+      <li>The broker authority is not active, or its bond or trust fund is not on file.</li>
+    </ul>
+    <p>Report suspected fraud to FMCSA's <a href="https://nccdb.fmcsa.dot.gov/">National Consumer Complaint Database</a>. Brokering without broker authority is unlawful under <a href="https://www.govinfo.gov/content/pkg/USCODE-2023-title49/html/USCODE-2023-title49-subtitleIV-partB-chap149-sec14916.htm">49 U.S.C. 14916</a>.</p>
+  </section>
+
+  <p>More: <a href="/learn/broker-authority/">How to check a freight broker's authority and bond</a> · <a href="/check/">Check the company in a job offer</a> · <a href="/learn/operating-authority/">What operating authority means</a></p>
+  <p class="src" id="bc-src"></p>
+</main>
+</body>
+</html>
