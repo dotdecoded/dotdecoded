@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STATE_NAMES } from '../assets/js/states.js';
 import { footerHtml } from '../assets/js/footer.js';
+import { SOURCE, sourceText } from '../assets/js/source.js';
 import { stampSite } from './stamp.mjs';
 import { FIXED } from './routes.mjs';
 import { sortableTables } from './table-markup.mjs';
@@ -344,8 +345,8 @@ const dataset = (name, description, place, p) => ({
   publisher: ORG, isBasedOn: SRC_KEYS.map((k) => meta.sources[k]?.url).filter(Boolean),
   dateModified: BUILT, isAccessibleForFree: true,
 });
-const asOf = `<p class="src">Data as of ${esc(longDate(BUILT))}. Inspections and crashes from ${esc(longDate(meta.window.start))} to ${esc(longDate(meta.window.end))}. Source: FMCSA public data on data.transportation.gov. <a href="/about/">How it works</a>.</p>`;
-const sources = `<p class="src">Sources: ${SRC_KEYS.map((k) => meta.sources[k]).filter(Boolean).map((s) => `<a href="${esc(s.url)}">${esc(s.name)}</a>`).join(', ')}. Crash counts include every reportable crash and do not show who was at fault. Trucks, drivers and miles are self-reported by each carrier on its MCS-150. Always confirm a company's live record on <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a> before you rely on it.</p>`;
+const asOf = `<p class="src">${esc(sourceText(longDate(BUILT)))} Inspections and crashes from ${esc(longDate(meta.window.start))} to ${esc(longDate(meta.window.end))}. <a href="/about/">How it works</a>.</p>`;
+const sources = `<p class="src">${esc(sourceText(longDate(BUILT)))} Crash counts include every reportable crash and do not show who was at fault. Trucks, drivers and miles are self-reported by each carrier on its MCS-150. Always confirm a company's live record on <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a> before you rely on it.</p>`;
 const card = (h, inner, id) => `<section class="card"${id ? ` id="${id}"` : ''}><h2>${h}</h2>${inner}</section>`;
 const section = (h, inner, id) => `<section class="sec"${id ? ` id="${id}"` : ''}><h2>${h}</h2>${inner}</section>`;
 const prose = (ps) => `<div class="prose">${ps.filter(Boolean).map((x) => `<p>${x}</p>`).join('\n')}</div>`;
@@ -1011,8 +1012,8 @@ if (SCH) {
 const SCH_DATE = SCH ? SCH.asOf.replace(/-/g, '') : null;
 const schoolRank = Object.keys(schoolPages).sort((a, b) => schoolData[b].rows.length - schoolData[a].rows.length);
 const schoolsLink = (st) => (schoolPages[st] ? `<a href="${schoolsPagePath(st)}">${esc(placeName(st))}</a>` : esc(placeName(st)));
-const schoolAsOf = () => `<p class="src">Registry list as of ${esc(longDate(SCH_DATE))}. Source: <a href="${esc(SCH.source.url)}">FMCSA Training Provider Registry</a>. <a href="/about/#schools">How we build these lists</a>.</p>`;
-const schoolSrc = () => `<p class="src">Source: FMCSA Training Provider Registry, <a href="${esc(SCH.source.file)}">list of all registered training locations</a> as of ${esc(longDate(SCH_DATE))}. Only active locations open to the public are listed. Providers register and self-certify that they meet the federal training rules; a listing is not a rating of quality. A school's name links to its website only when the provider listed one in the registry, exactly as listed there; we do not check those sites. Phone numbers, emails and street addresses are left out: get them from the <a href="${esc(SCH.source.url)}">registry's search</a> or the school itself.</p>`;
+const schoolAsOf = () => `<p class="src">${esc(sourceText(longDate(SCH_DATE)))} <a href="/about/#schools">How we build these lists</a>.</p>`;
+const schoolSrc = () => `<p class="src">${esc(sourceText(longDate(SCH_DATE)))} Only active locations open to the public are listed. Providers register and self-certify that they meet the federal training rules; a listing is not a rating of quality. A school's name links to its website only when the provider listed one in the registry, exactly as listed there; we do not check those sites. Phone numbers, emails and street addresses are left out: get them from the <a href="${esc(SCH.source.url)}">registry's search</a> or the school itself.</p>`;
 const SCHOOL_LEGEND = '<p class="muted">Theory: classroom or online lessons. Range: behind the wheel on a practice range. Road: behind the wheel on public roads. All: all three. Hazmat training is theory only.</p>';
 // The name links to the school's own website only when the registry lists one (build-schools.mjs webUrl());
 // never a guessed or searched site. Provider-supplied, unchecked links: rel nofollow ugc, same tab like the
@@ -1373,7 +1374,7 @@ ${natLists.length || schoolsLi || newUsLi ? section('National lists', `<ul class
     ['Which state has the most trucking companies?', `${esc(placeName(top))}, with ${int(heads[top].summary.carriers)} active carriers${most[1] ? `, then ${esc(placeName(most[1]))} (${int(heads[most[1]].summary.carriers)})` : ''}.`],
     lo ? ['Which state has the lowest truck out-of-service rate?', `${esc(placeName(lo))}: ${pct(vrOf(lo))} of vehicle inspections ended out of service, against ${pct(NAT.vehicleOosRate)} nationally.`] : null,
     allCities.length ? ['What city has the most trucking companies?', `${esc(nice(allCities[0].c.name))}, ${allCities[0].st}, with ${int(allCities[0].c.summary.carriers)} active carriers among the cities with a page here.`] : null,
-    ['Where does the data come from?', 'FMCSA public data on data.transportation.gov: the company census, roadside inspections, crashes and out-of-service orders. Crash reports do not show fault.'],
+    ['Where does the data come from?', `${SOURCE}: the company census, roadside inspections, crashes and out-of-service orders. Crash reports do not show fault.`],
   ].filter(Boolean);
   const website = { '@context': 'https://schema.org', '@type': 'WebSite', name: 'DOTDecoded', url: `${ORIGIN}/`, publisher: ORG, creator: BUILDER, maintainer: BUILDER,
     potentialAction: { '@type': 'SearchAction', target: { '@type': 'EntryPoint', urlTemplate: `${ORIGIN}/search/?q={search_term_string}` }, 'query-input': 'required name=search_term_string' } };

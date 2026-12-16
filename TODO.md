@@ -29,6 +29,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-16.
 - [x] (2026-12-16) Site version watermark in the header nav (build date and commit, red "page / script" tint on a mismatch) and in the footer
 - [x] (2026-12-15) One shared footer on every page; Lookup button in the header on phones (f73b288)
 - [x] (2026-12-16) Credit (owner request): "Built and managed by ArtivicoLab" (followed link to https://artivicolab.com/) as the last footer line on every page, a "Who runs DOTDecoded" section on /about/ (`#who`), and ArtivicoLab as `creator` and `maintainer` of the home page WebSite JSON-LD (branch `credit`)
+- [x] (2026-12-16) Source lines say just "FMCSA data" with the date (owner): one helper `assets/js/source.js` (`SOURCE`, `sourceText`) for posts, footer, lists, views and learn pages; dataset names and links only on /about/ and in JSON-LD
 - [x] (2026-12-15) `check-pages.mjs` in the deploy (titles, canonicals, schema, FAQ, dashes, links, sitemap)
 - [x] (2026-12-15) Acceptance budgets +2 KB for the footer (d2727d0)
 - [x] (2026-12-15) Tag Manager container sends page views to GA4 `G-47HTMM9Q9L`

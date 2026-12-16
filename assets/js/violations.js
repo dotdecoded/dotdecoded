@@ -3,6 +3,7 @@
 // Fetches only data/viol/meta.json and the carrier's own shard. Fails quietly: if the
 // data is missing, host is left empty (carrier.js keeps an empty slot hidden).
 import { getJSON, esc, int, pct, plural, month, date, asset } from './core.js';
+import { sourceText } from './source.js';
 import { STATE_NAMES } from './states.js';
 import { coveragePhrase } from './coverage.js';
 
@@ -58,8 +59,7 @@ export function windowText(w) {
 }
 
 export function sourceLine(vmeta, extra = '') {
-  const s = vmeta.sources;
-  return `Source: <a href="${esc(s.violations.url)}">${esc(s.violations.name)}</a> joined to the <a href="${esc(s.inspections.url)}">${esc(s.inspections.name)}</a> by inspection, ${esc(windowText(vmeta.window))}${s.violations.updated ? ` (data updated ${date(s.violations.updated)})` : ''}.${extra ? ` ${extra}` : ''}`;
+  return `${esc(sourceText(date(vmeta.builtAt.slice(0, 10))))} Inspections from ${esc(windowText(vmeta.window))}.${extra ? ` ${extra}` : ''}`;
 }
 
 export async function renderViolations(host, carrier, meta) {
