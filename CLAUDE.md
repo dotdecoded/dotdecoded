@@ -167,6 +167,7 @@ Every data table sorts by clicking a column header (asc/desc toggle, ▲/▼ aft
 - Size (2026-12-16): main site 125 MB by the deploy check's byte count (~124 MB of posts, ~3,900 posts; it was 920 MB with data/), data site 795 MB. GitHub Pages: 1 GB per site, ~100 GB/month bandwidth (soft) per site.
 
 ## Staged weekly data (since 2026-12-16, owner decision)
+- To finish a cycle faster by hand: `gh workflow run weekly-data.yml -R dotdecoded/dotdecoded -f mode=staged -f parallel=4` (each fetch job is its own runner; scheduled runs use 1).
 Why: anonymous Socrata calls from GitHub's shared runner IPs get throttled for long spells (dry run 49874850802 died at
 CA; 49878427939 sat on 429/503 at AZ for 15 minutes and gave up). Short runs on fresh runners spread that out.
 - **Parts** (`scripts/stage-lib.mjs` `partIds`, 114): `global` (national averages, OOS orders, dataset dates, pending

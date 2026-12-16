@@ -57,6 +57,10 @@ on:
         description: 'Staged: drop this cycle''s parts and start it again with a new data date'
         type: boolean
         default: false
+      parallel:
+        description: 'Staged: parallel fetch jobs for this run (default 1; each job is a separate runner, so more jobs finish a cycle sooner)'
+        required: false
+        default: ''
 
 permissions:
   contents: write   # releases: data-*, stage-* drafts, delete old ones
@@ -71,7 +75,7 @@ env:
   DATA_REPO: dotdecoded/dotdecoded-data
   # Staged runs (scripts/stage-lib.mjs runSettings): parallel fetch jobs, parts per job, minutes after which a
   # job starts no new part, and the hard limit for one part.
-  STAGE_PARALLEL: 1
+  STAGE_PARALLEL: ${{ inputs.parallel || 1 }}
   STAGE_PARTS: 6
   STAGE_BUDGET_MIN: 40
   STAGE_NY_PARALLEL: 4
