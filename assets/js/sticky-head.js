@@ -2,7 +2,7 @@
 // header to the page, so while a table's top has scrolled under the site header and its body is still
 // on screen, a copy of its header row is shown fixed just below the site header. The copy is a scroll
 // box kept at the same scrollLeft as the table (so the sticky first column works in it too), takes the
-// real header cells' widths, and passes clicks on to the real header buttons. It is aria-hidden and
+// real header cells' widths, and passes clicks anywhere in a header cell on to the real header button. It is aria-hidden and
 // out of the tab order: keyboard and screen reader users use the real header. core.js loads this on
 // the first scroll of a page with a table.
 
@@ -23,9 +23,9 @@ function build(table, wrap) {
   t.className = table.className;
   box.append(t);
   box.addEventListener('click', (e) => {
-    const b = e.target.closest('th button');
-    if (!b) return;
-    const real = table.tHead?.rows[0]?.cells[b.closest('th').cellIndex]?.querySelector('button');
+    const th = e.target.closest('th');
+    if (!th) return;
+    const real = table.tHead?.rows[0]?.cells[th.cellIndex]?.querySelector('button');
     if (!real) return;
     const y = scrollY;
     real.click();

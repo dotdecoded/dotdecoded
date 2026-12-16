@@ -5,6 +5,9 @@
 //   include the types its kind needs (FAQPage questions must be visible on the page), no em or en dashes
 // - every page (generated and fixed): every internal link resolves to a file in the site (and a #fragment into a
 //   generated page to an id on it), and no link the site writes points at an old .html address
+// - every page (generated and fixed): every data table in a .table-wrap sorts and gets the sticky header,
+//   i.e. <table ... data-sort>, a <button> in every header cell, the wrap focusable with a label, and the
+//   page loads a module that imports assets/js/core.js (which loads sortable.js and sticky-head.js)
 // - sitemap.xml lists only pages that exist and are indexable
 import fs from 'node:fs';
 import path from 'node:path';
@@ -53,6 +56,32 @@ function checkLinks(p, html) {
 const ids = new Map();
 const idsOf = (p) => { if (!ids.has(p)) ids.set(p, new Set([...fs.readFileSync(fileOf(p), 'utf8').matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]))); return ids.get(p); };
 
+// Sortable tables (CLAUDE.md "Tables"): markup on every table in a .table-wrap, and core.js on the page.
+const coreMods = new Map();
+const loadsCore = (html) => [...html.matchAll(/<script type="module" src="([^"]+)"/g)].some(([, src]) => {
+  const f = path.join(SITE, src.replace(/^\//, '').replace(/[?#].*$/, ''));
+  if (!coreMods.has(f)) coreMods.set(f, fs.existsSync(f) && (f.endsWith(`${path.sep}core.js`) || /from '\.\/core\.js'/.test(fs.readFileSync(f, 'utf8'))));
+  return coreMods.get(f);
+});
+let tableN = 0;
+function checkTables(p, html) {
+  let n = 0;
+  for (const m of html.matchAll(/<div class="table-wrap"([^>]*)>\s*<table\b([^>]*)>([\s\S]*?)<\/table>/g)) {
+    const [, wrapAttrs, tableAttrs, inner] = m;
+    const head = inner.match(/<thead>([\s\S]*?)<\/thead>/)?.[1];
+    if (!head) continue;
+    n++;
+    const cap = inner.match(/<caption[^>]*>([^<]*)/)?.[1] || tableAttrs;
+    if (!/\sdata-sort\b/.test(tableAttrs)) fail(p, `table not sortable (no data-sort): ${cap}`);
+    const ths = [...head.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)];
+    if (!ths.length || ths.some(([, c]) => !c.includes('<button'))) fail(p, `table header cell without a sort button: ${cap}`);
+    if (!/tabindex="0"/.test(wrapAttrs) || !/role="region"/.test(wrapAttrs) || !/aria-label="[^"]+"/.test(wrapAttrs)) fail(p, `table box not focusable or unlabelled: ${cap}`);
+  }
+  if (/<table\b[^>]*class="t[ "]/.test(html) && !n) fail(p, 'a table.t outside a .table-wrap box');
+  if (n && !loadsCore(html)) fail(p, 'has tables but loads no module importing core.js (no sorting, no sticky header)');
+  tableN += n;
+}
+
 const titles = new Map(), descs = new Map();
 const typeCount = {};
 for (const [p] of pages) {
@@ -76,10 +105,11 @@ for (const [p] of pages) {
   }
   for (const t of NEED[kind] || []) if (!types.includes(t)) fail(p, `missing ${t} JSON-LD (has ${types.join(', ')})`);
   checkLinks(p, html);
+  checkTables(p, html);
 }
 let fixedN = 0;
 for (const [url, old, src] of FIXED) {
-  if (src && fs.existsSync(path.join(SITE, src)) && !(url === '/' && kinds['/'])) { checkLinks(url, fs.readFileSync(path.join(SITE, src), 'utf8')); fixedN++; }
+  if (src && fs.existsSync(path.join(SITE, src)) && !(url === '/' && kinds['/'])) { const h = fs.readFileSync(path.join(SITE, src), 'utf8'); checkLinks(url, h); checkTables(url, h); fixedN++; }
   if (old !== src && !fs.existsSync(path.join(SITE, old))) fail(old, 'old-name redirect stub missing');
 }
 if (fs.existsSync(path.join(SITE, '404.html'))) checkLinks('/404.html', fs.readFileSync(path.join(SITE, '404.html'), 'utf8'));
@@ -89,6 +119,6 @@ for (const l of locs) {
   if (!has(l)) fail(l, 'in sitemap but no file');
   else if (/noindex/.test(fs.readFileSync(fileOf(l), 'utf8').slice(0, 6000))) fail(l, 'in sitemap but noindex');
 }
-console.log(`check-pages: ${pages.length} generated pages, ${fixedN} fixed pages, ${locs.length} sitemap URLs; JSON-LD ${JSON.stringify(typeCount)}`);
+console.log(`check-pages: ${pages.length} generated pages, ${fixedN} fixed pages, ${tableN} sortable tables, ${locs.length} sitemap URLs; JSON-LD ${JSON.stringify(typeCount)}`);
 if (fails.length) { console.log(`FAIL (${fails.length})\n${fails.join('\n')}`); process.exit(1); }
 console.log('check-pages: all passed');
