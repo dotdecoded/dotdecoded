@@ -30,11 +30,11 @@ const QUIET = flag('quiet');
 const ALLOW_404 = opt('allow-404', '') ? opt('allow-404').split(',').filter(Boolean) : [];
 const KB = 1024;
 
-// Budgets, gzip level 6. (ii) Total first-visit bytes per page (HTML + CSS + JS + data), by page type:
-const BUDGET = { company: 65, check: 45, compare: 75, city: 60, cargo: 75, ranking: 55, rankings: 45, state: 40, home: 35, search: 70, autocomplete: 75, new: 55, violations: 50 };
-const BUDGET_OTHER = 45;
+// Budgets, gzip level 6. Raised 2 KB on 2026-12-15 for the shared static footer (owner decision). (ii) Total first-visit bytes per page (HTML + CSS + JS + data), by page type:
+const BUDGET = { company: 67, check: 47, compare: 77, city: 62, cargo: 77, ranking: 57, rankings: 47, state: 42, home: 37, search: 72, autocomplete: 77, new: 57, violations: 52 };
+const BUDGET_OTHER = 47;
 // The new layout (meta.layout 2) carries bigger carrier shards (cap 20 KB gz); check gets 55 there until that cap drops.
-const BUDGET_V2 = { check: 55, company: 70 }; // company 70 on layout 2 (coordinator's decision); carrier files stay at the 20 KB cap
+const BUDGET_V2 = { check: 57, company: 72 }; // company 70 on layout 2 (coordinator's decision); carrier files stay at the 20 KB cap
 // (i) Data files: each file against its folder's cap + 10%. Caps come from meta.json when it states them
 // (fileCap.folders.<folder>.capGzKb, then maxFileGzKb for the rest); otherwise 20 KB for carriers/mc and 35 KB for the rest.
 const CAP_DEFAULT = { carriers: 20, mc: 20, other: 35 };
