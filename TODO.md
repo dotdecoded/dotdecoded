@@ -1,59 +1,62 @@
 # TODO
 
-Feature numbers (#) are from the plan's "Every feature, ranked" list. Updated 2026-12-15.
+The short checklist. Features, their data and the book's warnings are in docs/ROADMAP.md; feature numbers
+(#) are the book's ranked list. Rule: a change that finishes an item marks it `[x] (YYYY-MM-DD)` in the same
+commit, and new work gets an item here before it starts. Updated 2026-12-15.
 
-## Now: get dotdecoded.com working
-- [ ] Publish data release `data-20261215-49states` (data.tar.gz, 210 MB) on the repo
-- [ ] Switch GitHub Pages source to "GitHub Actions"
-- [ ] Commit + push today's code (deploy workflow, Google tag, cookie banner, tracking, privacy section, fixes)
-- [ ] Confirm dotdecoded.com loads data; then GA4 "tag detected" check passes
-- [ ] Final rollout round H: RI, VT, DC, GU, VI, AS, MP → national lists + US violations view; verify US pages, then new data release
-- [x] Tag Manager container already sends page views to GA4 `G-47HTMM9Q9L` (seen in a test hit)
-- [ ] In Tag Manager: add a GA4 Event tag for the custom events (`dd_.*|company_.*|search.*|suggestion_select|check_result|compare_.*|tool_calculate|lookup_.*|chart_table_open|badge_snippet_copy|saved_.*`), publish
-- [ ] GA4: filter to hostname dotdecoded.com (drops localhost test hits)
+## Done
+- [x] (2026-12-15) Static site, data build scripts, deploy workflow from the newest `data-*` release (f47889c, 6975950, 1600391)
+- [x] (2026-12-15) Google tag with consent banner, tracking, privacy section (6975950)
+- [x] (2026-12-15) Data releases `data-20261215-49states` and `data-20261215-all56` published (all 56 places)
+- [x] (2026-12-15) GitHub Pages source is "GitHub Actions"; dotdecoded.com serves the site
+- [x] (2026-12-15) Final rollout round H (RI, VT, DC, GU, VI, AS, MP): national lists and US violations view
+- [x] (2026-12-15) Pre-rendered state, list and city posts; sitemap lists only those plus indexable fixed pages (dcc6f3e, 26a0b04)
+- [x] (2026-12-15) Clean folder URLs, old `.html` names as noindex redirect stubs, `scripts/routes.mjs` (00c6fd6)
+- [x] (2026-12-15) Posts with advice, visible FAQ, Article / FAQPage / ItemList / Dataset schema, honest dates from `scripts/published.json` (00c6fd6)
+- [x] (2026-12-15) National home page with stat tiles and the all-states table (00c6fd6)
+- [x] (2026-12-15) Financial-terminal redesign: ticker, mono figures, light and dark (00c6fd6)
+- [x] (2026-12-15) One shared footer on every page; Lookup button in the header on phones (f73b288)
+- [x] (2026-12-15) `check-pages.mjs` in the deploy (titles, canonicals, schema, FAQ, dashes, links, sitemap)
+- [x] (2026-12-15) Acceptance budgets +2 KB for the footer (d2727d0)
+- [x] (2026-12-15) Tag Manager container sends page views to GA4 `G-47HTMM9Q9L`
 
-## Going public (infrastructure)
-- [ ] Weekly data workflow: rebuild data in GitHub Actions, publish a new `data-*` release, deploy (replaces old build-data.yml, which commits data)
-- [ ] Save weekly history snapshots for all states as release files (history can't be rebuilt later — needed for Tier 4)
-- [ ] Free data.transportation.gov app token → GitHub secret `SODA_APP_TOKEN`
-- [ ] Decide: stay on GitHub Pages (1 GB limit, ~780 MB used) or move to Cloudflare Pages
-- [ ] Prune old backups in dotdecoded-cache/backups after the national round
+## In progress (branches; coordinator merges)
+- [ ] Data site `dotdecoded-data` at `data.dotdecoded.com` (branch `external-data`). Next: merge, deploy the data site, then the main site; confirm CORS and that `_site/data` is dropped from the Pages artifact.
+- [ ] Driver tools (branch `driver-tools`): left drawer with official state size and weight limits (never fleet card figures), G.O.A.L. card, axle-fix helper, Near me. Next: finish, screenshots at 390 and 1280 in both themes, acceptance budgets.
+- [ ] Docs: CLAUDE.md, docs/ROADMAP.md, this file (branch `docs-plan`). Next: review and merge.
 
-## Open decisions for the owner
-- [ ] Badge rule (10+ trucks, 20+ driver and vehicle inspections, both OOS rates ≤ national, no OOS order, not Unsatisfactory)
-- [ ] Sole proprietors' legal names are personal names — keep as FMCSA publishes them?
-- [ ] Google tag weight (186 KB gz first visit) vs a lighter option
-- [ ] Company pages ~70–73 KB vs 65 KB budget: smaller carrier files (15 KB cap ≈ +2,400 files) or accept
-- [ ] Search range files 35 KB vs 16 KB (≈ +2,000 files, lighter typing)
-
-## Features still to build
-Tier 1
-- [ ] #13 CDL school finder
-- [ ] #9 Lease-on companies list
-Tier 2
-- [ ] #14 Crash pages by state and county (+ Georgia crash map); "crash reports don't show fault" under every number
-- [ ] #15 "Is this mover legit?" pages
-- [ ] #16 Broker check page
-- [ ] #18 Insurance on file in full + authority timeline on company pages
-- [ ] #21 Authority revoked this week
-- [ ] #22 Rookie-friendly companies
-- [ ] #24 Spanish version
-Tier 3
-- [ ] #25 Best and worst states to drive in (needs all 56)
-- [ ] #26 Toughest inspection states
-- [ ] #27 Violations this month / by season
-- [ ] #29 Monthly state report
-- [ ] #30 Inspection hotspot map
-- [ ] #31 Crash conditions (rain, night, ice)
-- [ ] #32 Roadcheck / inspection blitz calendar
-- [ ] #33 Fleet age (averages only)
-- [ ] #34 ELD checker
-- [ ] #35 Cross-border carriers
-Tier 4 (needs months of weekly history)
-- [ ] #36 Fleet growth tracker · #37 Fleet size drops · #38 New-authority survival · #39 Chameleon carriers · #40 DOT physical finder
-
-## Quality backlog
-- [ ] Lighter city / ranking first view (first 25 rows ≤ 20 KB; parked code in WS1 scratch "parked-firstview")
+## Next (code)
+- [ ] Weekly history snapshots for all states stored outside the repo (book: history cannot be rebuilt later; Tier 4 needs it). Next: weekly Action running `SNAPSHOT=1` and attaching `history/<st>/<date>.json.gz` to a GitHub Release.
+- [ ] Weekly data workflow (replaces the old `build-data.yml`, which commits data). Next: Action that builds data, publishes a `data-*` release, deploys the data site, then this site.
+- [ ] Blog layer: `/blog/`, topic hubs, national question posts, related posts, `/feed.xml`, `BlogPosting` schema (spec in CLAUDE.md). Next: plan the post list and the size cost.
+- [ ] January 2027 year lists ("Safest trucking fleets in <state> 2027"). Next: title variant in build-pages for January.
 - [ ] Analytics events for list pages (city, ranking, state, new)
+- [ ] Lighter city and ranking first view (first 25 rows under 20 KB; parked code "parked-firstview")
+- [ ] Prune old backups in `dotdecoded-cache/backups`
 - [ ] Not tested yet: Safari, Firefox, real phones, real printers, screen readers
-- [ ] Not verified: plain-English violation lines vs rule text; deadline/UCR/IFTA/IRS source text
+- [ ] Not verified: plain-English violation lines vs rule text; deadline, UCR, IFTA and IRS source text
+- [ ] `violations-page.js` writes the season labels "Dec to Feb" and "Jun to Aug" with an en dash (U+2013) in visible text: replace it with "to"
+
+## Features still to build (see ROADMAP for status and warnings)
+- Tier 1: [ ] #13 CDL school finder · [ ] #9 Lease-on lists · [ ] #6 city x cargo posts
+- Tier 2: [ ] #14 crash pages by state and county · [ ] #15 mover pages · [ ] #16 broker check · [ ] #17 self-check tips · [ ] #18 insurance history · [ ] #21 revoked this week · [ ] #22 rookie-friendly · [ ] #24 Spanish
+- Tier 3: [ ] #25 best and worst states post · [ ] #26 toughest inspection states · [ ] #29 monthly state report · [ ] #30 hotspot map · [ ] #31 crash conditions · [ ] #32 blitz calendar · [ ] #33 fleet age · [ ] #34 ELD checker · [ ] #35 cross-border
+- Tier 4 (needs months of snapshots): [ ] #36 growth · [ ] #37 drops · [ ] #38 survival · [ ] #39 chameleon · [ ] #40 DOT physical finder
+
+## Owner decisions
+- [ ] **Hosting before any money**: GitHub Pages terms do not allow running an online business; the book recommends Cloudflare Pages before ads, job listings, featured spots or lawyer ads.
+- [ ] Single-company pages: stay on hold (current rule) or reopen for big fleets
+- [ ] Badge rule (10+ trucks, 20+ driver and vehicle inspections, both OOS rates at or below national, no OOS order, not Unsatisfactory)
+- [ ] Sole proprietors' legal names are personal names: keep as FMCSA publishes them?
+- [ ] Google tag weight (186 KB gz first visit) vs a lighter option
+- [ ] Company view about 70 to 73 KB vs 65 KB budget: smaller carrier files (15 KB cap, about 2,400 more files) or accept
+- [ ] Search range files 35 KB vs 16 KB (about 2,000 more files, lighter typing)
+- [ ] Authority data: move from `6eyk-hxee` and `b7hi-urve` to the Motus files the book recommends before insurance history or revoked lists
+
+## Owner tasks (accounts and settings)
+- [ ] Search Console: add dotdecoded.com and submit `https://dotdecoded.com/sitemap.xml` (there is no index.xml)
+- [x] (2026-12-15) DNS: `data.dotdecoded.com` answers (serves `meta.json`)
+- [ ] Secret `DATA_DISPATCH_TOKEN` (lets the site deploy trigger the data deploy) and free Socrata token as `SODA_APP_TOKEN`
+- [ ] Tag Manager: GA4 Event tag for the custom events (`dd_.*|company_.*|search.*|suggestion_select|check_result|compare_.*|tool_calculate|lookup_.*|chart_table_open|badge_snippet_copy|saved_.*`), publish
+- [ ] GA4: filter to hostname dotdecoded.com (drops localhost test hits)
+- [ ] GA4 "tag detected" check
