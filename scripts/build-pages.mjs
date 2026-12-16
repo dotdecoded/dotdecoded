@@ -321,6 +321,8 @@ const ORG = {
   '@type': 'Organization', name: 'DOTDecoded', url: `${ORIGIN}/`,
   logo: { '@type': 'ImageObject', url: `${ORIGIN}/assets/logo.png`, width: 512, height: 512 },
 };
+// The studio that builds and runs the site (owner 2026-12-16): creator and maintainer of the WebSite only; Article and Dataset publisher stay ORG.
+const BUILDER = { '@type': 'Organization', name: 'ArtivicoLab', url: 'https://artivicolab.com/' };
 const article = (headline, description, p, modified = BUILT, publishedOn = null) => ({
   '@context': 'https://schema.org', '@type': 'Article', headline, description,
   datePublished: publishedOn || firstPublished(p), dateModified: modified, mainEntityOfPage: `${ORIGIN}${p}`,
@@ -1309,7 +1311,7 @@ ${natLists.length || schoolsLi || newUsLi ? section('National lists', `<ul class
     allCities.length ? ['What city has the most trucking companies?', `${esc(nice(allCities[0].c.name))}, ${allCities[0].st}, with ${int(allCities[0].c.summary.carriers)} active carriers among the cities with a page here.`] : null,
     ['Where does the data come from?', 'FMCSA public data on data.transportation.gov: the company census, roadside inspections, crashes and out-of-service orders. Crash reports do not show fault.'],
   ].filter(Boolean);
-  const website = { '@context': 'https://schema.org', '@type': 'WebSite', name: 'DOTDecoded', url: `${ORIGIN}/`, publisher: ORG,
+  const website = { '@context': 'https://schema.org', '@type': 'WebSite', name: 'DOTDecoded', url: `${ORIGIN}/`, publisher: ORG, creator: BUILDER, maintainer: BUILDER,
     potentialAction: { '@type': 'SearchAction', target: { '@type': 'EntryPoint', urlTemplate: `${ORIGIN}/search/?q={search_term_string}` }, 'query-input': 'required name=search_term_string' } };
   const html = page({ path: p, title: `US trucking companies by state and city (${YEAR}) | DOTDecoded`, description: desc, h1: TAGLINE, answer, hero, intro: asOf, body, nav: '', faq,
     jsonld: [website, article(`${t} (${YEAR})`, desc, p), dataset('US trucking company safety figures by state', `Active trucking and bus companies in ${states.length} US states and territories, with roadside inspections, out-of-service rates and reportable crashes from ${longDate(meta.window.start)} to ${longDate(meta.window.end)}, built from FMCSA public data.`, 'United States', p)] });
