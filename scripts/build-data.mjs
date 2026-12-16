@@ -1221,7 +1221,7 @@ async function buildState(st, national, sharedOos, ctx) {
   const ratings = { S: 0, C: 0, U: 0, none: 0 };
   for (const c of carriers) ratings[c.rating in ratings ? c.rating : 'none']++;
   const sizes = [[1, 1], [2, 5], [6, 10], [11, 50], [51, 100], [101, 500], [501, Infinity]].map(([lo, hi]) => ({
-    label: hi === Infinity ? `${lo}+` : lo === hi ? `${lo}` : `${lo}–${hi}`,
+    label: hi === Infinity ? `${lo}+` : lo === hi ? `${lo}` : `${lo} to ${hi}`,
     carriers: carriers.filter((c) => c.pu >= lo && c.pu <= hi).length,
   }));
   const stateFile = {

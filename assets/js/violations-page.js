@@ -253,7 +253,7 @@ function codeList(rows, labels, rank, show = 10) {
 /**
  * Seasonal notes. Year 1 = first 12 months of the window, year 2 = the last 12.
  * For each category with 1,000+ violations, compare its share of all violations in
- * Dec–Feb with Jun–Aug. Call it seasonal only if both years lean the same way by 15%+.
+ * Dec to Feb with Jun to Aug. Call it seasonal only if both years lean the same way by 15%+.
  */
 function seasonText(s, vmeta, labels) {
   const ks = vmeta.categories.map((c) => c.key);
@@ -272,9 +272,9 @@ function seasonText(s, vmeta, labels) {
     const dir = r.every((x) => x.ratio >= 1.15) ? 'winter' : r.every((x) => x.ratio <= 1 / 1.15) ? 'summer' : null;
     if (dir) notes.push({ label: labels[c.key], dir, r });
   });
-  const yr = (y) => `${month(s.months[y * 12].month)}–${month(s.months[y * 12 + 11].month)}`;
+  const yr = (y) => `${month(s.months[y * 12].month)} to ${month(s.months[y * 12 + 11].month)}`;
   if (!notes.length) return '<p class="src">No category made up a clearly bigger share of violations in winter than in summer (or the reverse) in both years.</p>';
-  return `<h3 class="viol-sub">Seen in both years</h3><ul>${notes.map((n) => `<li><b>${esc(n.label)}</b> made up a bigger share of violations in ${n.dir === 'winter' ? 'winter (Dec–Feb)' : 'summer (Jun–Aug)'} than in ${n.dir === 'winter' ? 'summer (Jun–Aug)' : 'winter (Dec–Feb)'}, in both years: ${n.r.map((x, y) => `${pct(x.w)} vs ${pct(x.su)} in ${yr(y)}`).join('; ')} (winter vs summer).</li>`).join('')}</ul>
+  return `<h3 class="viol-sub">Seen in both years</h3><ul>${notes.map((n) => `<li><b>${esc(n.label)}</b> made up a bigger share of violations in ${n.dir === 'winter' ? 'winter (Dec to Feb)' : 'summer (Jun to Aug)'} than in ${n.dir === 'winter' ? 'summer (Jun to Aug)' : 'winter (Dec to Feb)'}, in both years: ${n.r.map((x, y) => `${pct(x.w)} vs ${pct(x.su)} in ${yr(y)}`).join('; ')} (winter vs summer).</li>`).join('')}</ul>
     <p class="src">Share of each season's violations, so busier inspection months don't skew it. Two years is a short record; treat these as patterns to watch, not rules.</p>`;
 }
 

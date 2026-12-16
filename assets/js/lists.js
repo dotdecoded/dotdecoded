@@ -131,5 +131,5 @@ export function sortTable(host, rows, cols, opts = {}) {
 export function sourceLine(meta, { census = true, safety = true, extra = '' } = {}) {
   const s = meta.sources;
   const src = [census && s.census, ...(safety ? [s.inspections, s.crashes, s.oosOrders] : [])].filter(Boolean);
-  return `<p class="src">Built ${date(meta.builtAt.slice(0, 10))}.${safety ? ` Inspections and crashes ${date(meta.window.start)} – ${date(meta.window.end)}.` : ''} Sources: ${src.map((x) => `<a href="${x.url}">${esc(x.name)}</a>`).join(', ')}.${safety ? ' Crash counts include every reportable crash and do not show who was at fault.' : ''}${extra ? ` ${extra}` : ''} <a href="/about/">How it works</a>.</p>`;
+  return `<p class="src">Built ${date(meta.builtAt.slice(0, 10))}.${safety ? ` Inspections and crashes ${date(meta.window.start)} to ${date(meta.window.end)}.` : ''} Sources: ${src.map((x) => `<a href="${x.url}">${esc(x.name)}</a>`).join(', ')}.${safety ? ' Crash counts include every reportable crash and do not show who was at fault.' : ''}${extra ? ` ${extra}` : ''} <a href="/about/">How it works</a>.</p>`;
 }

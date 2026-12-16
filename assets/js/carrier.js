@@ -247,11 +247,11 @@ function render(c, meta) {
     <div class="tiles">
       <div class="tile"><div class="label">Power units</div><div class="value">${int(c.pu)}</div><div class="note">trucks and tractors${sizeOdd ? ', likely a typo' : ''}</div></div>
       <div class="tile"><div class="label">Drivers</div><div class="value">${int(c.drv)}</div><div class="note">${int(c.cdl)} with a CDL</div></div>
-      <div class="tile"><div class="label">Drivers per truck</div><div class="value">${ratio == null ? '–' : ratio.toFixed(2)}</div><div class="note">${esc(ratioNote)}</div></div>
+      <div class="tile"><div class="label">Drivers per truck</div><div class="value">${ratio == null ? 'n/a' : ratio.toFixed(2)}</div><div class="note">${esc(ratioNote)}</div></div>
       <div class="tile"><div class="label">Inspections</div><div class="value">${int(i?.n || 0)}</div><div class="note">last 24 months${i?.last ? `, latest ${date(i.last)}` : ''}</div></div>
       <div class="tile"><div class="label">Crashes</div><div class="value">${int(k?.n || 0)}</div><div class="note">last 24 months${k?.killed ? `, ${plural(k.killed, 'death')}` : ''}; fault not shown</div></div>
-      <div class="tile${milesOld && c.miles > 1 ? ' old' : ''}"><div class="label">Miles driven</div><div class="value${c.miles > 1 && int(c.miles).length > 9 ? ' long' : ''}">${c.miles && c.miles > 1 ? int(c.miles) : '–'}</div><div class="note">${c.miles > 1 && milesYear ? `reported for ${esc(milesYear)}${milesOld ? ', more than 3 years old' : ''}` : 'not reported'}</div></div>
-      <div class="tile"><div class="label">Miles per truck</div><div class="value">${mptOk ? int(Math.round(mpt)) : '–'}</div><div class="note">${esc(mptNote)}</div></div>
+      <div class="tile${milesOld && c.miles > 1 ? ' old' : ''}"><div class="label">Miles driven</div><div class="value${c.miles > 1 && int(c.miles).length > 9 ? ' long' : ''}">${c.miles && c.miles > 1 ? int(c.miles) : 'n/a'}</div><div class="note">${c.miles > 1 && milesYear ? `reported for ${esc(milesYear)}${milesOld ? ', more than 3 years old' : ''}` : 'not reported'}</div></div>
+      <div class="tile"><div class="label">Miles per truck</div><div class="value">${mptOk ? int(Math.round(mpt)) : 'n/a'}</div><div class="note">${esc(mptNote)}</div></div>
     </div>
     <p class="src">Trucks, drivers and miles are self-reported by the company on its MCS-150 form (last updated ${date(c.mcs150)}) and are not checked by FMCSA.</p>
 
@@ -299,8 +299,8 @@ function render(c, meta) {
           <dt>USDOT number</dt><dd>${c.dot} <a class="learn" href="/learn/usdot-number/">What is this?</a></dd>
           <dt>Legal name</dt><dd>${esc(c.name)}</dd>
           ${c.dba ? `<dt>DBA</dt><dd>${esc(c.dba)}</dd>` : ''}
-          <dt>Operation</dt><dd>${esc(OPERATION[c.op] || '–')}</dd>
-          <dt>Classification</dt><dd>${esc((c.cls || '–').split(';').map(nice).join(', '))}</dd>
+          <dt>Operation</dt><dd>${esc(OPERATION[c.op] || 'n/a')}</dd>
+          <dt>Classification</dt><dd>${esc((c.cls || 'n/a').split(';').map(nice).join(', '))}</dd>
           ${c.org ? `<dt>Business type</dt><dd>${esc(nice(c.org))}</dd>` : ''}
           <dt>Hazmat</dt><dd>${c.hm ? 'Yes' : 'No'}</dd>
           <dt>Safety rating</dt><dd>${rating ? `${rating.word} (${date(c.ratingDate)})` : 'Not rated. Most companies never get a compliance review, so this is not a bad mark.'}<br><a class="learn" href="/learn/safety-rating/">What does this mean?</a></dd>

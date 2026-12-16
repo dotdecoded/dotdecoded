@@ -72,8 +72,8 @@ async function run() {
   document.getElementById('out').innerHTML = results.map((r) => `
     <h2>Request ${r.n}</h2>
     <table>
-      <tr><th>Status</th><td>${esc(r.status ?? '–')}</td></tr>
-      <tr><th>Bytes received</th><td>${esc(r.bytes ?? '–')}</td></tr>
+      <tr><th>Status</th><td>${esc(r.status ?? 'n/a')}</td></tr>
+      <tr><th>Bytes received</th><td>${esc(r.bytes ?? 'n/a')}</td></tr>
       ${HEADERS.map((h) => `<tr><th>${h}</th><td>${esc(r.headers?.[h] ?? '(none)')}</td></tr>`).join('')}
       <tr><th>Result</th><td>${r.problems.length ? esc(r.problems.join('; ')) : 'ok'}</td></tr>
     </table>`).join('');

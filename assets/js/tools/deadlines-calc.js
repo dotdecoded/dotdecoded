@@ -97,5 +97,5 @@ export function nextIfta(today, count = 4) {
  */
 export const UCR = { year: 2027, opens: { y: 2026, m: 10, d: 1 }, enforcement: { y: 2027, m: 1, d: 1 }, checked: '2026-12-15' };
 
-export const QUARTER_MONTHS = { 1: 'Jan–Mar', 2: 'Apr–Jun', 3: 'Jul–Sep', 4: 'Oct–Dec' };
+export const QUARTER_MONTHS = { 1: 'Jan to Mar', 2: 'Apr to Jun', 3: 'Jul to Sep', 4: 'Oct to Dec' };
 export { daysBetween, key };

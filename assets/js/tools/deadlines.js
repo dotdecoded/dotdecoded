@@ -24,7 +24,7 @@ function render() {
     items.push({ due: r.due, title: `IFTA return, Q${r.q} ${r.y} (${QUARTER_MONTHS[r.q]})`, note: `Fuel tax return to your base state.${movedNote(r)}`, src: IFTA });
   }
   const f = next2290Annual(t);
-  items.push({ due: f.due, title: `Form 2290, tax year July ${f.periodStart} – June ${f.periodStart + 1}`, note: `For trucks first used in July. A truck first used later is due the last day of the next month.${movedNote(f)}`, src: IRS });
+  items.push({ due: f.due, title: `Form 2290, tax year July ${f.periodStart} to June ${f.periodStart + 1}`, note: `For trucks first used in July. A truck first used later is due the last day of the next month.${movedNote(f)}`, src: IRS });
 
   const dot = parseDot($('#dot').value);
   const dd = dot ? dueDates(dot, t) : null;

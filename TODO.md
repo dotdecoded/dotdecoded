@@ -39,7 +39,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 - [ ] Prune old backups in `dotdecoded-cache/backups`
 - [ ] Not tested yet: Safari, Firefox, real phones, real printers, screen readers
 - [ ] Not verified: plain-English violation lines vs rule text; deadline, UCR, IFTA and IRS source text
-- [ ] `violations-page.js` writes the season labels "Dec to Feb" and "Jun to Aug" with an en dash (U+2013) in visible text: replace it with "to"
+- [x] (2026-12-16) `violations-page.js` wrote the season labels "Dec to Feb" and "Jun to Aug" with an en dash (U+2013) in visible text: now "to". Same sweep: the "n/a" placeholder replaces the lone en dash for missing figures (`core.js` `int`/`pct`/`compact`/`date`, company view, check, compare, lookup), date ranges in `new.js`/`lists.js`/deadlines, fleet-size band labels (`build-data.mjs`, and `state.js` cleans old data), glossary "0-9"
 
 ## Features still to build (see ROADMAP for status and warnings)
 - Tier 1: [ ] #13 CDL school finder · [ ] #9 Lease-on lists · [ ] #6 city x cargo posts

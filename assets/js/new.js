@@ -30,7 +30,7 @@ async function main() {
     <p class="lede">Carriers based in ${esc(name)} that FMCSA added to its company census in the last ${days} days, newest first. A new USDOT number is a registration, not proof the company is running trucks yet.</p>
     <nav class="lists-tabs" aria-label="Time span">${tab('week', `Last 7 days (${int(n.rows.filter((r) => r[ix.added] > n.from.week).length)})`)}${tab('month', `Last 30 days (${int(n.rows.length)})`)}</nav>
     <div class="tiles">
-      <div class="tile"><div class="label">Registered</div><div class="value">${int(rows.length)}</div><div class="note">${date(addDay(n.from[span]))} – ${date(n.asOf)}</div></div>
+      <div class="tile"><div class="label">Registered</div><div class="value">${int(rows.length)}</div><div class="note">${date(addDay(n.from[span]))} to ${date(n.asOf)}</div></div>
       <div class="tile"><div class="label">Interstate</div><div class="value">${int(rows.filter((r) => r[ix.operation] === 'A').length)}</div><div class="note">may haul across state lines</div></div>
       <div class="tile"><div class="label">Stay in ${esc(st)}</div><div class="value">${int(rows.filter((r) => r[ix.operation] === 'B' || r[ix.operation] === 'C').length)}</div><div class="note">registered as intrastate</div></div>
       <div class="tile"><div class="label">Latest add date</div><div class="value lists-tile-date">${date(n.latestAdded)}</div><div class="note">the census can lag a few days</div></div>

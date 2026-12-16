@@ -57,8 +57,8 @@ function miniCard(c, meta) {
     <h3>${esc(carrierName(c))}</h3>
     <div class="muted">USDOT ${c.dot} · ${esc(nice(c.city))}, ${c.st} · ${plural(c.pu, 'truck')}</div>
     <div class="mini-stats">
-      <div><b>${v.rate == null ? '–' : pct(v.rate)}</b><span>Vehicle out of service</span></div>
-      <div><b>${d.rate == null ? '–' : pct(d.rate)}</b><span>Driver out of service</span></div>
+      <div><b>${v.rate == null ? 'n/a' : pct(v.rate)}</b><span>Vehicle out of service</span></div>
+      <div><b>${d.rate == null ? 'n/a' : pct(d.rate)}</b><span>Driver out of service</span></div>
       <div><b>${int(c.crash?.n || 0)}</b><span>Crashes (24 mo)</span></div>
     </div>
     <a class="btn" rel="nofollow" href="/carrier/?dot=${c.dot}">Full report</a>

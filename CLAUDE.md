@@ -223,7 +223,7 @@ FMCSA only shows today's numbers, so the site saves a small summary every week; 
 - **History cannot be rebuilt.** FMCSA publishes only today's figures. A week the workflow does not save is lost for good, so never delete or rewrite a committed `history/` file (fix the generator for later weeks instead), and never commit a fake or test week (use `HISTORY_DIR` with a scratch copy).
 - **`<base href="/">` on fixed pages** makes `#x` resolve to `/#x`: write `/about/#sources`, and `location.pathname + '?...'` in `history.replaceState`.
 - **Socrata paging** without `$order` silently duplicates or drops rows; text-typed numbers need `::number`.
-- **Dashes in browser-built text** slip past `noDash()` (example: the season labels in `violations-page.js`). Grep the JS too.
+- **Dashes in browser-built text** slip past `noDash()` (example: the season labels in `violations-page.js`, fixed 2026-12-16). Grep the JS too. A missing figure reads "n/a" (`core.js` formatters), never a lone dash; `sortable.js` already sorts "n/a" last.
 - **`.sr-only` inside a scrolling box widens the page.** An absolutely positioned element is clipped by an `overflow` box only if that box (or something inside it) is its containing block; `.table-wrap` is `position: relative` for this. Without it the "below national" screen-reader text in off-screen columns pushed 390 px phones 65 px sideways.
 
 ## Way of working (branches, TODO, ROADMAP)

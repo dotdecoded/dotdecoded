@@ -118,7 +118,7 @@ const TREND = {
 function sections(A, B) {
   const nat = meta.national;
   const both = [A, B];
-  const cell = (fn) => both.map((c) => (c ? fn(c) : '<span class="muted">–</span>'));
+  const cell = (fn) => both.map((c) => (c ? fn(c) : '<span class="muted">n/a</span>'));
   const sub = (t) => `<small class="cell-note">${t}</small>`;
 
   const size = [
@@ -167,10 +167,10 @@ function sections(A, B) {
   const reg = [
     ['Based in', ...cell((c) => `${esc(nice(c.city))}, ${esc(c.st)}`)],
     ['Operation', ...cell((c) => esc(OPERATION[c.op] || 'Unknown'))],
-    ['Registered with FMCSA', ...cell((c) => (c.added ? `${date(c.added)}${sub(`${span(monthsSince(c.added))} ago`)}` : '–'))],
+    ['Registered with FMCSA', ...cell((c) => (c.added ? `${date(c.added)}${sub(`${span(monthsSince(c.added))} ago`)}` : 'n/a'))],
     ['Registration last updated', ...cell((c) => {
       const age = monthsSince(c.mcs150);
-      return c.mcs150 ? `${date(c.mcs150)}${age > 24 ? sub('More than 2 years ago, so counts may be out of date') : ''}` : '–';
+      return c.mcs150 ? `${date(c.mcs150)}${age > 24 ? sub('More than 2 years ago, so counts may be out of date') : ''}` : 'n/a';
     })],
     ['Hazmat', ...cell((c) => (c.hm ? 'Yes' : 'No'))],
     ['Cargo hauled', ...cell((c) => (c.cargo?.length
