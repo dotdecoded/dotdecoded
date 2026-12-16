@@ -21,6 +21,7 @@ import { sortableTables } from './table-markup.mjs';
 import { cityHasPage, cityPagePath, statePagePath, rankingPagePath, schoolsPagePath, schoolsCityPath, CITY_PAGE_MIN, STATES_HUB } from '../assets/js/paths.js';
 import { slugify } from '../assets/js/datalayout.js';
 import { newHead, newRow } from '../assets/js/new-week.js';
+import { buildBlog, BLOG, FEED } from './blog.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = path.resolve(process.argv[2] || '.');
@@ -238,7 +239,7 @@ const US_LIST_LABELS = { safest: 'Safest U.S. fleets', biggest: 'Biggest U.S. fl
 let footerCache = null;
 const footer = () => (footerCache ||= footerHtml({
   stateHref: (st) => (statePagesBuilt.has(st) ? statePagePath(st) : `/state/?st=${st}`),
-  lists: [...Object.entries(US_LIST_LABELS).filter(([slug]) => natSlugs.has(slug)).map(([slug, label]) => [label, rankingPagePath('US', slug)]), ['New companies this week', NEW_US ? NEW_US_PATH : '/#new']],
+  lists: [...Object.entries(US_LIST_LABELS).filter(([slug]) => natSlugs.has(slug)).map(([slug, label]) => [label, rankingPagePath('US', slug)]), ['New companies this week', NEW_US ? NEW_US_PATH : '/#new'], ['All posts (blog)', BLOG]],
   asOf: longDate(BUILT), year: YEAR,
 }));
 
@@ -269,6 +270,7 @@ ${noindex ? '' : `<meta property="og:type" content="${p === '/' ? 'website' : 'a
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${esc(url)}">
 <meta property="og:site_name" content="DOTDecoded">
+<link rel="alternate" type="application/rss+xml" title="DOTDecoded" href="${FEED}">
 `}${ICON}
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f6f9" media="(prefers-color-scheme: light)">
@@ -499,7 +501,7 @@ function newAdvice(where, week, inter, intra, solo, inspected, home = where) {
 // ---------------------------------------------------------------- output
 const out = [];      // [path, lastmod]
 let bytes = 0;
-const counts = { state: 0, ranking: 0, newWeek: 0, newUs: 0, national: 0, city: 0, cityList: 0, hub: 0, home: 0, schools: 0, schoolsCity: 0, schoolsHub: 0 };
+const counts = { state: 0, ranking: 0, newWeek: 0, newUs: 0, national: 0, city: 0, cityList: 0, hub: 0, home: 0, schools: 0, schoolsCity: 0, schoolsHub: 0, question: 0, blog: 0, blogTopic: 0 };
 function emit(p, html, kind, lastmod = BUILT) {
   const file = path.join(SITE, p.endsWith('/') ? `${p}index.html` : p);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -1319,6 +1321,12 @@ ${natLists.length || schoolsLi || newUsLi ? section('National lists', `<ul class
 emit('/404.html', page({ path: '/404.html', title: 'Page not found | DOTDecoded', description: 'This page does not exist on DOTDecoded.', h1: 'Page not found', noindex: true, nav: '',
   body: `<div class="prose"><p>There is no page at this address. It may have moved when we gave every page a clean address.</p>
 <p>Try <a href="${STATES_HUB}">trucking companies by state</a>, a <a href="/search/">company search</a> by name, USDOT or MC number, or the <a href="/">home page</a>.</p></div>` }));
+
+// The blog layer (scripts/blog.mjs): national question posts, /blog/, topic hubs, related posts, /feed.xml.
+// Last, so it can list and link every post written above.
+buildBlog({ ORIGIN, SITE, BUILT, YEAR, meta, NAT, states, heads, statePagesBuilt, statePages, NEIGHBORS, out, page, emit, article, itemList,
+  esc, int, pct, plural, longDate, placeName, section, prose, advice, asOf, delta, rate, nice, list3, ordinal, noDash, plain, firstPublished,
+  LINK, ORG, STATE_MIN, natSlugs, newUsPath: newUs ? NEW_US_PATH : null, US_CARRIERS, HOME_STATE_MIN, WIN_FROM, WIN_TO });
 
 // The same footer, static, in the fixed pages build-fixed.mjs copied in (core.js then leaves it alone).
 // Never in the repo itself: those files are the tracked sources.

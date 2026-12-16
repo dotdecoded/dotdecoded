@@ -153,7 +153,7 @@ Tier 4: 0 done, 0 partly, 5 not started (36 to 38 unblocked by the weekly histor
 | Weekly diesel prices (part 14) | EIA weekly | **not started** | Regional averages, not a station |
 | Truck crash deaths by county (part 14) | NHTSA FARS + crash file | **not started** | Places and trends only; FARS runs a year behind |
 | Write for AI answers (part 7) | | **done**: one-sentence answer under every H1, `lead-fact` on company views | Short, plain, dated facts |
-| Blog layer (owner, 2026-12-15) | Posts | **not started**: `/blog/` index, topic hubs, national question posts, related posts, `/feed.xml`, `BlogPosting` schema (details in CLAUDE.md) | Same quality bar and size limit |
+| Blog layer (owner, 2026-12-15) | Posts | **done** (2026-12-16, branch `blog`): `/blog/` index, 5 topic hubs, 7 national question posts, related posts, latest posts on home, `/feed.xml`, `Blog`/`BlogPosting` schema (details in CLAUDE.md "Blog layer") | Same quality bar and size limit; no question the data cannot answer honestly |
 | Driver tools drawer (owner, decision e) | Official state limits, Census Gazetteer | **in progress** on `driver-tools` | Official state figures only, never fleet card figures |
 | Data site `data.dotdecoded.com` (owner, decision d) | | **in progress** on `external-data` | CORS, deploy order |
 

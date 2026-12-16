@@ -50,3 +50,11 @@ a.lists-tile-link .note { color: var(--link); }
 .t td.l, .t td.name { font-family: inherit; font-size: inherit; }
 .tbl-foot { margin: .75rem 0 0; }
 .card h3 { margin-top: 1rem; }
+/* Blog lists (scripts/blog.mjs): post title, date, the answer line as excerpt; page numbers */
+ol.posts { list-style: none; padding: 0; margin: 0; }
+ol.posts li { padding: .55rem 0; border-bottom: 1px solid var(--line); font-size: .92rem; color: var(--text-2); }
+ol.posts li a { font-weight: 600; font-size: 1rem; }
+ol.posts small { font: .74rem var(--mono); margin-left: .35rem; white-space: nowrap; }
+.pager { display: flex; flex-wrap: wrap; gap: .25rem; margin: 1rem 0 0; font: .85rem var(--mono); }
+.pager a, .pager b { display: inline-block; min-width: 2.2rem; padding: .45rem .5rem; text-align: center; border: 1px solid var(--line); }
+.pager b { background: var(--accent-fill); color: var(--accent-ink); }

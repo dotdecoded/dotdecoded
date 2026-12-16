@@ -12,6 +12,8 @@
 //   of a file that exists, and the page has the version meta and an import map whose stamped URLs match
 //   every importable file under assets/ (skipped when checking the repo folder itself, which is unstamped)
 // - sitemap.xml lists only pages that exist and are indexable
+// - blog layer (scripts/blog.mjs): the older index pages /blog/page/N/ are noindex, never in the sitemap, and their
+//   links resolve; /feed.xml is RSS 2.0 whose items link to indexable posts, with dates no later than the build
 import fs from 'node:fs';
 import path from 'node:path';
 import { FIXED } from './routes.mjs';
@@ -34,6 +36,9 @@ const NEED = {
   schools: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
   schoolsCity: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
   schoolsHub: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
+  question: ['BlogPosting', 'BreadcrumbList', 'FAQPage'],
+  blog: ['Blog', 'BreadcrumbList'],
+  blogTopic: ['CollectionPage', 'BreadcrumbList', 'ItemList'],
 };
 const fails = [];
 const IN_REPO = SITE === path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -55,6 +60,7 @@ function checkLinks(p, html) {
     if (u.origin !== ORIGIN) continue;
     if (/\.html$/.test(u.pathname) && u.pathname !== '/404.html') { fail(p, `links to an old .html address: ${raw}`); continue; }
     if (u.pathname === '/404.html') continue;
+    if (u.pathname === '/feed.xml') { if (!has(u.pathname)) fail(p, 'links to /feed.xml, which is missing'); continue; }
     if (u.pathname !== '/' && !u.pathname.endsWith('/')) { fail(p, `link without a trailing slash: ${raw}`); continue; }
     if (u.pathname !== u.pathname.toLowerCase()) fail(p, `link not lowercase: ${raw}`);
     if (!has(u.pathname)) fail(p, `broken link: ${raw}`);
@@ -130,7 +136,7 @@ for (const [p] of pages) {
     types.push(o['@type']);
     typeCount[o['@type']] = (typeCount[o['@type']] || 0) + 1;
     if (o['@type'] === 'FAQPage') for (const q of o.mainEntity) if (!html.includes(`<h3>${q.name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')}</h3>`)) fail(p, `FAQ question not visible: ${q.name}`);
-    if (o['@type'] === 'Article' && (!o.datePublished || !o.dateModified || o.datePublished > o.dateModified)) fail(p, `Article dates: ${o.datePublished} / ${o.dateModified}`);
+    if ((o['@type'] === 'Article' || o['@type'] === 'BlogPosting') && (!o.datePublished || !o.dateModified || o.datePublished > o.dateModified)) fail(p, `Article dates: ${o.datePublished} / ${o.dateModified}`);
   }
   for (const t of NEED[kind] || []) if (!types.includes(t)) fail(p, `missing ${t} JSON-LD (has ${types.join(', ')})`);
   checkLinks(p, html);
@@ -143,12 +149,38 @@ for (const [url, old, src] of FIXED) {
   if (old !== src && !fs.existsSync(path.join(SITE, old))) fail(old, 'old-name redirect stub missing');
 }
 if (fs.existsSync(path.join(SITE, '404.html'))) { const h = fs.readFileSync(path.join(SITE, '404.html'), 'utf8'); checkLinks('/404.html', h); checkAssets('/404.html', h); }
+// Older blog index pages: written without a kind (not in pages.json), so they are checked here.
+const blogPages = fs.existsSync(path.join(SITE, 'blog', 'page')) ? fs.readdirSync(path.join(SITE, 'blog', 'page')).filter((d) => /^\d+$/.test(d)).map((d) => `/blog/page/${d}/`) : [];
+for (const p of blogPages) {
+  const html = fs.readFileSync(fileOf(p), 'utf8');
+  if (!/<meta name="robots" content="noindex,follow">/.test(html) || /rel="canonical"/.test(html)) fail(p, 'older blog page must be noindex,follow without a canonical');
+  if (/[–—]|&mdash;|&ndash;/.test(html)) fail(p, 'em or en dash');
+  checkLinks(p, html);
+  checkAssets(p, html);
+}
+// /feed.xml (RSS 2.0)
+let feedN = 0;
+if (fs.existsSync(path.join(SITE, 'feed.xml'))) {
+  const feed = fs.readFileSync(path.join(SITE, 'feed.xml'), 'utf8');
+  if (!/^<\?xml version="1.0" encoding="UTF-8"\?>\s*<rss version="2.0"[\s\S]*<\/channel>\s*<\/rss>\s*$/.test(feed)) fail('/feed.xml', 'not an RSS 2.0 document');
+  if (/[–—]/.test(feed)) fail('/feed.xml', 'em or en dash');
+  const built = (JSON.parse(fs.readFileSync(path.join(SITE, 'pages.json'), 'utf8')).builtAt || '').slice(0, 10);
+  for (const m of feed.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+    feedN++;
+    const link = m[1].match(/<link>([^<]*)<\/link>/)?.[1] || '';
+    const pub = m[1].match(/<pubDate>([^<]*)<\/pubDate>/)?.[1];
+    const p = link.startsWith(ORIGIN) ? link.slice(ORIGIN.length) : link;
+    if (!kinds[p]) fail('/feed.xml', `item links to a page that is not a generated post: ${link}`);
+    if (!pub || Number.isNaN(Date.parse(pub)) || new Date(pub).toISOString().slice(0, 10) > built) fail('/feed.xml', `item date missing or after the data date: ${link} ${pub}`);
+  }
+  if (!feedN) fail('/feed.xml', 'no items');
+}
 const sm = fs.existsSync(path.join(SITE, 'sitemap.xml')) ? fs.readFileSync(path.join(SITE, 'sitemap.xml'), 'utf8') : '';
 const locs = [...sm.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1].slice(ORIGIN.length));
 for (const l of locs) {
   if (!has(l)) fail(l, 'in sitemap but no file');
   else if (/noindex/.test(fs.readFileSync(fileOf(l), 'utf8').slice(0, 6000))) fail(l, 'in sitemap but noindex');
 }
-console.log(`check-pages: ${pages.length} generated pages, ${fixedN} fixed pages, ${tableN} sortable tables, ${IN_REPO ? 'stamps not checked (repo folder)' : `${stampedN} pages with stamped assets`}, ${locs.length} sitemap URLs; JSON-LD ${JSON.stringify(typeCount)}`);
+console.log(`check-pages: ${pages.length} generated pages, ${fixedN} fixed pages, ${blogPages.length} older blog pages, ${feedN} feed items, ${tableN} sortable tables, ${IN_REPO ? 'stamps not checked (repo folder)' : `${stampedN} pages with stamped assets`}, ${locs.length} sitemap URLs; JSON-LD ${JSON.stringify(typeCount)}`);
 if (fails.length) { console.log(`FAIL (${fails.length})\n${fails.join('\n')}`); process.exit(1); }
 console.log('check-pages: all passed');

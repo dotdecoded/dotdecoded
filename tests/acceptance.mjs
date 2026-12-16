@@ -497,6 +497,11 @@ async function pageList(samples, browser) {
     const ok = await fetch(BASE + url, { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
     if (ok) add('newWeek', url, { data: true, label: url.split('/')[1] });
   }
+  // Blog layer (scripts/blog.mjs): the index, its heaviest topic hub (cities) and the question posts. Default budget.
+  for (const url of ['blog/', 'blog/cities/', 'blog/fleets/', 'blog/page/2/', 'blog/which-cities-have-the-most-trucking-companies/', 'blog/which-states-have-the-safest-trucking-companies/']) {
+    const ok = await fetch(BASE + url, { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
+    if (ok) add('blog', url, { label: url.split('/').filter(Boolean).slice(1).join('/') || 'index' });
+  }
   add('state', 'state/?st=ZZ', { notFound: true, label: 'unknown state' });
   add('compare', 'compare/', { label: 'empty' });
   add('check', 'check/', { label: 'empty' });

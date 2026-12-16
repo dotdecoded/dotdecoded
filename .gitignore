@@ -35,3 +35,7 @@ node_modules/
 
 # Written at build by scripts/build-pages.mjs (Near me city list)
 /assets/driver/near.json
+
+# Written at build by scripts/blog.mjs (blog index, topic hubs, question posts, older index pages, RSS feed)
+/blog/
+/feed.xml

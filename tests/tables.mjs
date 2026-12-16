@@ -56,7 +56,7 @@ for (const w of WIDTHS) for (const p of pages) {
   if (!res || !res.ok()) { fails.push(`${at}: HTTP ${res?.status()}`); await ctx.close(); continue; }
   await page.waitForTimeout(300);
   const n = await page.$$eval('.table-wrap:not(.thead-float) > table', (ts) => ts.filter((t) => t.tHead && t.tBodies[0]?.rows.length > 1).length);
-  if (!n && p !== '/learn/mcs-150/' && !/\/(new-this-week)\//.test(p)) fails.push(`${at}: no data table found`);
+  if (!n && p !== '/learn/mcs-150/' && p !== '/blog/' && !/\/(new-this-week)\//.test(p)) fails.push(`${at}: no data table found`);
 
   // Sorting, every table: the column whose first click changes the order most visibly.
   for (let i = 0; i < n; i++) {
