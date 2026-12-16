@@ -47,12 +47,69 @@ const LIC_KEYS = new Set(['docket', 'common', 'contract', 'broker', ...AUTH_BITS
 const MOTUS_KEYS = new Set(['docket', 'carrier', 'broker', 'forwarder', 'appPend', 'property', 'passenger', 'hhg', 'cargoReq', 'cargoFile', 'bondReq', 'bondFile', 'bipdReq', 'bipdFile', 'revUnknown', 'src', 'type', 'status']);
 const MOTUS_KINDS = ['carrier', 'broker', 'forwarder'];
 
+// Motus authority entries, one per docket ('M', since 2026-12-16). Every operating authority (op) on
+// the docket is [type, status]; the kinds, hauls and pending flag are derived from them, so the
+// file stores only the ops. Known types are stored as their index here: append new ones, never
+// reorder (old files would decode to the wrong type). An unknown type is stored as its text.
+export const MOTUS_TYPES = [
+  'Motor Carrier of Property (Except Household Goods)',
+  'Motor Carrier of Household Goods',
+  'Motor Carrier of Passengers',
+  'Broker of Property (Except Household Goods)',
+  'Broker of Household Goods',
+  'Freight Forwarder of Property (Except Household Goods)',
+  'Freight Forwarder of Household Goods',
+  'Mexico Domiciled Motor Carrier of Property (Except Household Goods)',
+  'Mexico Domiciled Private Motor Carrier of Property (Except Household Goods)',
+  'Mexico Domiciled Motor Carrier of Household Goods',
+  'Enterprise Motor Carrier of Property (Except Household Goods)',
+  'Enterprise Motor Carrier of Household Goods',
+  'Emergency Temporary Authority',
+];
+export const MOTUS_STATUSES = { A: 'Active', I: 'Inactive', P: 'Pending', W: 'Withdrawn' };
+const STATUS_LETTER = Object.fromEntries(Object.entries(MOTUS_STATUSES).map(([k, v]) => [v, k]));
+/** 'carrier' | 'broker' | 'forwarder' for a Motus authority type. */
+export const motusKind = (type) => (/^Broker/i.test(type) ? 'broker' : /^Freight Forwarder/i.test(type) ? 'forwarder' : 'carrier');
+
+/**
+ * Fields derived from a docket's ops ([{ type, status }], status a word from MOTUS_STATUSES):
+ * carrier/broker/forwarder letters ('A' any active, else 'I' any inactive, else 'N'; a kind with no
+ * op is left out), appPend (any op pending), and what the active or pending ops haul.
+ */
+export function motusDerived(ops) {
+  const out = {};
+  for (const k of MOTUS_KINDS) {
+    const st = ops.filter((o) => motusKind(o.type) === k).map((o) => o.status);
+    if (st.length) out[k] = st.includes('Active') ? 'A' : st.includes('Inactive') ? 'I' : 'N';
+  }
+  const live = ops.filter((o) => o.status === 'Active' || o.status === 'Pending');
+  out.appPend = ops.some((o) => o.status === 'Pending');
+  out.property = live.some((o) => /of Property/i.test(o.type));
+  out.passenger = live.some((o) => /Passengers/i.test(o.type));
+  out.hhg = live.some((o) => /of Household Goods/i.test(o.type));
+  return out;
+}
+
+/** A Motus docket entry in the shape pages read (the build writes this; decodeAuth returns it). */
+export function motusAuthEntry({ docket, ops, bipdReq, bipdFile, cargoReq, cargoFile, bondReq, bondFile, susp }) {
+  const e = { docket, ...motusDerived(ops), cargoReq: !!cargoReq, cargoFile: !!cargoFile, bondReq: !!bondReq, bondFile: !!bondFile,
+    bipdReq, bipdFile, src: 'motus', ops };
+  if (susp) e.susp = susp; // pending involuntary suspension notice: { served, effective } (YYYYMMDD)
+  return e;
+}
+
 const bits = (a) => AUTH_BITS.reduce((m, k, i) => (a[k] ? m | (1 << i) : m), 0);
 const unbits = (m, keys) => Object.fromEntries(keys.map((k) => [k, !!(m & (1 << AUTH_BITS.indexOf(k)))]));
 const trimZeros = (arr) => { let n = arr.length; while (n && arr[n - 1] === 0) n--; return arr.slice(0, n); };
 
 function encodeAuth(a) {
   const keys = Object.keys(a);
+  if (a.src === 'motus' && Array.isArray(a.ops)) {
+    const ops = a.ops.map((o) => { const i = MOTUS_TYPES.indexOf(o.type); return [i >= 0 ? i : o.type, STATUS_LETTER[o.status] || o.status]; });
+    const out = ['M', a.docket, bits(a), a.bipdReq, a.bipdFile, ops];
+    if (a.susp) out.push([a.susp.served, a.susp.effective]);
+    return out;
+  }
   if (a.src === 'motus' && keys.every((k) => MOTUS_KEYS.has(k))) {
     const kind = MOTUS_KINDS.find((k) => k in a);
     if (kind && MOTUS_KINDS.filter((k) => k in a).length === 1 && a.revUnknown === 1 && !('revPend' in a)) {
@@ -68,7 +125,15 @@ function encodeAuth(a) {
 
 function decodeAuth(e) {
   if (!Array.isArray(e)) return e;
-  if (e[0] === 'm') {
+  if (e[0] === 'M') {
+    const [, docket, m, bipdReq, bipdFile, ops, susp] = e;
+    return motusAuthEntry({
+      docket, bipdReq, bipdFile, ...unbits(m, ['cargoReq', 'cargoFile', 'bondReq', 'bondFile']),
+      ops: ops.map(([t, s]) => ({ type: typeof t === 'number' ? MOTUS_TYPES[t] : t, status: MOTUS_STATUSES[s] || s })),
+      susp: susp ? { served: susp[0], effective: susp[1] } : null,
+    });
+  }
+  if (e[0] === 'm') { // one Motus row per entry (releases before 2026-12-16)
     const [, docket, kind, letter, m, bipdReq, bipdFile, type, status] = e;
     return { docket, [kind]: letter, ...unbits(m, ['appPend', 'property', 'passenger', 'hhg', 'cargoReq', 'cargoFile', 'bondReq', 'bondFile']), bipdReq, bipdFile, revUnknown: 1, src: 'motus', type, status };
   }

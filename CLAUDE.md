@@ -113,7 +113,7 @@ Every data table sorts by clicking a column header (asc/desc toggle, ▲/▼ aft
 - Analytics: GTM `GTM-K33VF7V5` to GA4, Consent Mode v2 (denied by default in EEA/UK/CH), banner in `consent.js`, choice in localStorage `dd-consent`. Events via `track()`; `page_type` keeps the old names (`learn-mc-number`, `tool-hos`, `ranking`) so reports stay comparable.
 
 ## Data
-- Sources: data.transportation.gov (Socrata): census `az4n-8mr2`, inspections `fx4q-ay7w`, crashes `aayw-vxb3`, licensing `6eyk-hxee`, OOS orders `p2mt-9ige`, Motus `b7hi-urve`, violations `876r-jsdb`. 24-month window. CDL schools: FMCSA's Training Provider Registry download (not on Socrata; see "CDL schools").
+- Sources: data.transportation.gov (Socrata): census `az4n-8mr2`, inspections `fx4q-ay7w`, crashes `aayw-vxb3`, OOS orders `p2mt-9ige`, authority and insurance from Motus (`inys-ebih`, `b7hi-urve`, suspension notices `nnvr-vhtn`; `scripts/authority.mjs`, see "Operating authority (Motus)"), violations `876r-jsdb`. 24-month window. CDL schools: FMCSA's Training Provider Registry download (not on Socrata; see "CDL schools").
 - `scripts/build-data.mjs` (env: `STATES`, `DATA_LAYOUT=2`, `CACHE_DIR`, `BUILD_OUT_DIR`, caps; `BUILD_ANCHOR`, `BUILD_PHASE`, `BUILD_PARTS_DIR` for staged parts) and `scripts/build-violations.mjs` (env: `STATES`, `VIOL_PARTS_DIR`, `NATIONAL_STATES=all`, `RESUME=1`; run with `node --max-old-space-size=256`).
 - Raw downloads and backups live OUTSIDE the site folder in `/Users/gradikayamba/dotdecoded-cache/`; never deploy it.
 - Coverage: 56 places (50 states, DC, PR, GU, VI, AS, MP).
@@ -166,8 +166,8 @@ Every data table sorts by clicking a column header (asc/desc toggle, ▲/▼ aft
 ## Staged weekly data (since 2026-12-16, owner decision)
 Why: anonymous Socrata calls from GitHub's shared runner IPs get throttled for long spells (dry run 49874850802 died at
 CA; 49878427939 sat on 429/503 at AZ for 15 minutes and gave up). Short runs on fresh runners spread that out.
-- **Parts** (`scripts/stage-lib.mjs` `partIds`, 114): `global` (national averages, OOS orders, dataset dates, licensing
-  reach, Motus pull: `build-data.mjs BUILD_PHASE=global`), `data-<ST>` x 56 (`BUILD_PHASE=state`, needs global),
+- **Parts** (`scripts/stage-lib.mjs` `partIds`, 114): `global` (national averages, OOS orders, dataset dates, pending
+  Motus suspension notices: `build-data.mjs BUILD_PHASE=global`), `data-<ST>` x 56 (`BUILD_PHASE=state`, needs global),
   `viol-<ST>` x 56 (`build-violations.mjs VIOL_PARTS_ONLY=1`), `schools` (optional, as in the one-shot build). The
   assembly (`BUILD_PHASE=assemble`, then the violations combine with every part present, then schools) does
   everything that spans places: national lists and the carrier ranks they patch, carrier shards, MC files, search,
@@ -240,10 +240,13 @@ All FMCSA data comes from data.transportation.gov (Socrata). Join everything on 
 | Crash File | `aayw-vxb3` | `crash_carrier_state='GA'` | yes |
 | Inspections and Violations | `876r-jsdb` | none: fetched by `inspection_id` | yes, `build-violations.mjs` |
 | Out-of-service orders | `p2mt-9ige` | | yes |
-| Licensing and insurance, Carrier (legacy) | `6eyk-hxee` | | yes |
-| Motus Complete Carrier | `b7hi-urve` | | yes |
-| Motus Carrier / Insur / InsHist / AuthHist / RevokeSuspend | `inys-ebih` / `c5y8-a4uz` / `3uet-3z4i` / `yu5v-wbh6` / `wb4f-neki` | | not yet (the book prefers these for anything current) |
-| Daily change files (carrier, insurance, revocations) | `nakq-58th`, `x96h-evps`, `e67p-xyd5` | | not yet ("revoked this week") |
+| Motus Carrier, all with history (official; only part of the registry so far) | `inys-ebih` | `bus_state_code='GA'` | yes, preferred row per docket and type (`scripts/authority.mjs`) |
+| Motus Complete Carrier, all with history (every company; FMCSA calls it a validation copy) | `b7hi-urve` | `bus_state_code='GA'` | yes, fills every docket the official file lacks |
+| Motus Complete RevokeSuspend, all with history (notices since 2026-05-18) | `nnvr-vhtn` | none: pending notices nationally | yes, pending involuntary suspension notices (global part) |
+| Motus Complete AuthHist / Insur / InsHist (full history) | `p9yb-q9bt` / `6w58-hmdi` / `8smm-x75n` | none (by USDOT or docket) | not yet (#21 revoked this week, #18 insurance history) |
+| Motus official Insur / InsHist / AuthHist / RevokeSuspend (Motus-era subset) | `c5y8-a4uz` / `3uet-3z4i` / `yu5v-wbh6` / `wb4f-neki` | | not yet |
+| Daily change files (official: carrier, insurance, revocations; complete: `dzd7-ses6`, `7ig2-b7mq`, ...) | `nakq-58th`, `x96h-evps`, `e67p-xyd5` | | not yet |
+| Licensing and insurance, Carrier (legacy, frozen 2026-05-14) | `6eyk-hxee` | | **no longer used** (since 2026-12-16) |
 | Inspections Per Unit (VINs, plates: never publish) | `wt8s-2hbx` | | not yet (fleet age, averages only) |
 | Inspections and Citations | `qbt8-7vic` | | not yet |
 | ELDT training locations (Training Provider Registry, Excel download, not Socrata) | tpr.fmcsa.dot.gov `/Search` | "Training Conducted In" (state name) | yes, `build-schools.mjs` |
@@ -259,7 +262,7 @@ Query keys (append to `https://data.transportation.gov/resource/<id>.json?`):
 
 ## Refreshing data (what each step does)
 `weekly-data.yml` does all of this every weekend (Pipeline step 0, "Staged weekly data"). By hand:
-1. `STATES=ALL node scripts/build-data.mjs` (add `CACHE_DIR=/Users/gradikayamba/dotdecoded-cache/...` while developing, `SNAPSHOT=1` to also write a gitignored `snapshots/<st>/<date>.json.gz`, `SODA_APP_TOKEN` if set). Pulls census, inspections, crashes, authority and OOS orders for the 24-month window, computes national averages, writes `data/` (carriers, mc, search, cities, rankings, states, meta.json) in a temp folder and swaps it in only if the whole build succeeds. Fails on any file over its size cap or more than `MAX_FILES`.
+1. `STATES=ALL node scripts/build-data.mjs` (add `CACHE_DIR=/Users/gradikayamba/dotdecoded-cache/...` while developing, `SNAPSHOT=1` to also write a gitignored `snapshots/<st>/<date>.json.gz`, `SODA_APP_TOKEN` if set). Pulls census, inspections, crashes, Motus authority and OOS orders for the 24-month window, computes national averages, writes `data/` (carriers, mc, search, cities, rankings, states, meta.json) in a temp folder and swaps it in only if the whole build succeeds. Fails on any file over its size cap or more than `MAX_FILES`.
 2. `node --max-old-space-size=256 scripts/build-violations.mjs` with the env in the Data section. Writes `data/viol/`. When the 24-month window moves, the national parts need one full refetch (see the script header).
    Then `node scripts/build-schools.mjs data` (add `CACHE_DIR=/Users/gradikayamba/dotdecoded-cache/tpr` to keep the downloaded list). Writes `data/schools/`. Without it the release has no CDL school posts (the build skips them quietly). `weekly-data.yml` runs it after `build-violations.mjs`, not fatal: a failed registry download ships the release without `data/schools` and a warning in the run summary.
 3. Check it: `node scripts/tests/datalayout.test.mjs`, a local build of the pages (below) and the acceptance suite.
@@ -277,6 +280,15 @@ Query keys (append to `https://data.transportation.gov/resource/<id>.json?`):
 - **Acceptance**: page type `schools` (the national post and each tested state's post, when built), default budget `BUDGET_OTHER` 47 KB; CA, the biggest, is about 21 KB gz of HTML (19 KB before school websites were linked).
 - **ELDT facts used on the pages** (49 CFR 380, checked 2026-12-16): required since February 7, 2022 for a first Class A or B CDL, a B to A upgrade, and a first S, P or H endorsement; hazmat training is theory only; you may train and test in another state (FMCSA "Selecting a Provider"). Re-check when FMCSA changes the rule.
 - **Featured or paid school spots** are income: not before the hosting decision (ROADMAP decision f).
+
+## Operating authority (Motus, since 2026-12-16, owner approved)
+- **Why**: FMCSA froze the legacy licensing file `6eyk-hxee` on 2026-05-14 (its description says so) when registration moved to Motus. Comparing it with Motus on 2026-12-16 (VT, GA, TX, by USDOT number): in GA 3,735 of 66,174 USDOT numbers in both files had another carrier-authority status in Motus (1,596 active then, inactive now; 957 the reverse) and 977 another liability amount; TX 8,902 of 140,611 and 2,881. Motus also has 3,050 TX and 1,070 GA companies with active authority the legacy file never got.
+- **Files** (`scripts/authority.mjs`, all through build-data's `soda()`, so soda-fetch, the cache and the privacy check apply): per place (`state` phase) the official Motus Carrier file `inys-ebih` and the Motus Complete Carrier file `b7hi-urve`, both by `bus_state_code`; for each USDOT, docket and authority type the official row wins and the complete file fills the rest. Nationally (`global` phase) the pending involuntary suspension notices from `nnvr-vhtn` (effective after the data date; about 20,000).
+- **Why both carrier files**: the official file holds only part of the registry (VT 181, GA 8,216, TX 24,475 USDOT numbers vs about 1,800, 68,800 and 147,500 in the complete file; inactive history mostly missing). Where both list a USDOT number they agree for 99.7% (GA 8,192 of 8,214, TX 24,406 of 24,471, VT 180 of 181; the rest look like the one-day gap between their updates). The complete file's description says it is "for controlled MOTUS validation and is not an official production publication": the source line on every company view names both files. If FMCSA drops `b7hi-urve`, the build fails at once (404); switch to `inys-ebih` alone only after checking how complete it has become.
+- **Entry shape**: one entry per docket, `ops` = every authority on it (`{ type, status }`, status Active, Inactive, Pending or Withdrawn), kinds, hauls and the pending flag derived by `motusDerived()` in `assets/js/datalayout.js` (packed as `['M', docket, bits, bipdReq, bipdFile, ops, susp]`, types as indexes into `MOTUS_TYPES`: append new types, never reorder). `susp` = `{ served, effective }` of a pending suspension notice on an active authority. Older releases' shapes (legacy licensing entries and one-row Motus `'m'` entries, `authUnknown`) still decode and render.
+- **What Motus does not have**: common vs contract carrier (shown as "Motor carrier"), and a "revocation pending" flag (the suspension notice replaces it, stated with its two dates). Amounts are whole dollars (the data dictionary says thousands; the values are not). Motus drops entities that never had any authority (GA: 22,091 legacy rows with every status N), so those show "No MC authority on file", the same thing.
+- **On the site** (VT and GA build, 2026-12-16, active census carriers): GA 13,965 with an active authority (legacy file: 12,156; 2,335 active now that were not active in the legacy file, 526 the reverse), 716 with a pending suspension notice; VT 532 (legacy 515), 8 notices. No carrier is flagged `authUnknown` any more: a company with no Motus record really has none on file (for example USDOT 7501540, flagged before, is in neither Motus file). Largest carrier shard 18.4 KB gz, MC file 17.4 KB gz (caps 20 KB). Test: `node scripts/tests/authority.test.mjs`.
+- **Known gap**: places are joined by the authority file's business state, so a company whose Motus business state differs from its census state is missed (GA 47 legacy-active carriers absent from GA's Motus rows, mostly moved states per the legacy record). Follow-up in TODO.
 
 ## Weekly history (since 2026-12-15, owner approved)
 FMCSA only shows today's numbers, so the site saves a small summary every week; Tier 4 (fleet growth, fleet drops, survival) and every "up/down since" figure depend on it. **Start now: history cannot be rebuilt later.**
@@ -307,6 +319,7 @@ FMCSA only shows today's numbers, so the site saves a small summary every week; 
 - [ ] TODO.md and docs/ROADMAP.md updated in the same commit.
 
 ## Pitfalls learned so far
+- **FMCSA froze the legacy licensing file on 2026-05-14.** `6eyk-hxee` still shows a fresh "updated" date on Socrata (metadata), but its rows stopped changing; read a dataset's description, not only its date. Authority comes from Motus now ("Operating authority (Motus)"). The Motus datasets come in pairs: "Motus X" (official, partial so far) and "Motus Complete X" (every record, validation label); each has a daily-difference file and an "All With History" file, and the suspension file writes dockets with a hyphen (`MC-1221486`): compare dockets through `normDocket()`.
 - **GitHub Pages 1 GB limit.** The site reached about 920 MB, nearly all of it data: carrier shards about 420 MB, search files about 175 MB, city files about 135 MB, violations about 30 MB; posts are only about 125 MB. That is why single-company pages were never added and why data moves to `data.dotdecoded.com`. Every 1 KB added to the shared footer costs about 4 MB across the site.
 - **Query-string pages are not posts.** The interactive views (`/state/?st=`, `/city/?st=&city=`, `/rankings/?st=&r=`) are one HTML shell for every query, so Google saw them as thin duplicates. They are noindex, never in the sitemap, and send visitors on to the pre-rendered path page when one exists (`goToPage` in `paths.js`; `live=1` keeps the view).
 - **Thin pages hurt the whole site.** A page is only written when the data says something specific (quality bar above). Never pad, never lower a threshold without reporting what it adds.

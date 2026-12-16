@@ -176,6 +176,7 @@ async function pickSamples(states) {
     oos: (c) => !!c.oos,
     authUnknown: (c) => !!c.authUnknown,
     motus: (c) => (c.auth || []).some((a) => a.src === 'motus'),
+    suspension: (c) => (c.auth || []).some((a) => a.susp), // Motus suspension notice (since 2026-12-16)
     typoSize: (c) => suspectSize(c.pu, c.drv, c.insp ? c.insp.di + c.insp.vi : 0),
     noInspections: (c) => !c.insp && c.pu >= 1,
   };
@@ -478,6 +479,7 @@ async function pageList(samples, browser) {
     const chk = s.companies.oos || s.companies.small || s.companies.large;
     if (chk) add('check', `check/?dot=${chk.dot}`, { data: true, label: `${st} ${s.companies.oos ? 'oos' : 'company'}` });
     if (s.companies.motus) add('check', `check/?dot=${s.companies.motus.dot}`, { data: true, label: `${st} motus` });
+    if (s.companies.suspension) add('check', `check/?dot=${s.companies.suspension.dot}`, { data: true, label: `${st} suspension notice` });
     if (s.companies.authUnknown) add('check', `check/?dot=${s.companies.authUnknown.dot}`, { data: true, label: `${st} authUnknown` });
     // not-found cases
     add('company', `carrier/?dot=${NO_DOT}`, { notFound: true, label: 'not found' });
