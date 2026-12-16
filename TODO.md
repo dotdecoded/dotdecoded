@@ -7,7 +7,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-16.
 ## Work in progress (helpers' branches; each is ticked here with its date when the coordinator merges it)
 - [ ] `revoked-week`: #21 trucking authority revoked or inactive this week, national and state posts (Motus AuthHist `p9yb-q9bt`)
 - [ ] `page-weight`: acceptance budget failures (check and company views over budget because of the carrier shard; built assets served without comment lines)
-- [ ] `city-cargo`: #6 city x cargo posts ("Reefer trucking companies in Atlanta, GA")
+- [x] (2026-12-16) `city-cargo`: #6 city x cargo posts, merged (1,551 posts, tighter bar chosen by the owner)
 - [ ] `crash-posts`: #14 crash pages by state and county, #31 crash conditions
 - [ ] `insurance-history`: #18 insurance on file and cancellation history (Motus Complete Insur `6w58-hmdi`, InsHist `8smm-x75n`)
 - [ ] `driver-lists`: #9 lease-on lists, #22 rookie-friendly (safest companies to start your career)
