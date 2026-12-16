@@ -122,7 +122,7 @@ async function main() {
     <h1>What inspectors write up in ${esc(name)}</h1>
     ${picker}
     <p class="lede">Every violation recorded at roadside inspections of ${esc(basedIn)}, ${esc(win)}.${isUS ? ` ${FOREIGN_NOTE}` : ''} Use it as a pre-trip checklist: these are the things inspectors find most, and the ones that most often stop a truck or a driver.</p>
-    <p class="src">${src} Data built ${date(vmeta.builtAt.slice(0, 10))}, covering inspections from ${date(vmeta.window.start)} to ${date(vmeta.window.end)}.</p>
+    <p class="src">${src}</p>
 
     <div class="tiles">
       <div class="tile"><div class="label">Inspections</div><div class="value">${int(s.inspections)}</div><div class="note">of companies based in ${isUS ? 'the U.S.' : esc(name)}, anywhere in the US</div></div>

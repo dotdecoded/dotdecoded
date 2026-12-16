@@ -358,7 +358,7 @@ ${list}
       const blogLd = { '@context': 'https://schema.org', '@type': 'Blog', name: 'DOTDecoded blog', description: desc, url: `${ORIGIN}${BLOG}`, publisher: x.ORG, inLanguage: 'en-US',
         blogPost: slice.slice(0, 10).map((e) => ({ '@type': 'BlogPosting', headline: e.title, url: `${ORIGIN}${e.p}`, datePublished: e.pub })) };
       emit(p, page({ path: p, title: `Blog: U.S. trucking data posts (${YEAR}) | DOTDecoded`, description: desc, h1: t, nav: '', body, src: '',
-        answer: `${int(posts.length)} posts from FMCSA public data, newest first, as of ${DATE}.`, intro: asOf, crumbs: [['Home', '/'], ['Blog']], jsonld: [blogLd] }), 'blog');
+        answer: `${int(posts.length)} posts from FMCSA data, newest first, as of ${DATE}.`, intro: asOf, crumbs: [['Home', '/'], ['Blog']], jsonld: [blogLd] }), 'blog');
     } else {
       // Older index pages: crawlable links, not search results of their own (noindex, never in the sitemap).
       emit(p, page({ path: p, title: `Blog, page ${n} of ${pages} | DOTDecoded`, description: `DOTDecoded blog posts ${(n - 1) * PER_PAGE + 1} to ${(n - 1) * PER_PAGE + slice.length}, newest first.`,
@@ -394,12 +394,12 @@ ${list}
       return `<tr><td class="name">${stateA(st)}</td><td>${int(es.length)}</td><td>${s ? int(s.carriers) : 'n/a'}</td><td class="l">${shown.map((e) => `<a href="${e.p}">${esc(shortLabel(e))}</a>`).join(', ')}${more > 0 ? `, <a href="${statePagePath(st)}#cities">${int(more)} more</a>` : ''}</td></tr>`;
     });
     const stN = order.length;
-    const answer = `${int(mine.length)} posts${stN ? ` across ${stN} states and territories` : ''}, from FMCSA public data as of ${DATE}.`;
+    const answer = `${int(mine.length)} posts${stN ? ` across ${stN} states and territories` : ''}, from FMCSA data as of ${DATE}.`;
     const body = `${qs.length ? section('Questions answered', `<ol class="posts">${qs.map(postLi).join('\n')}</ol>`, 'questions') : ''}
 ${nat.length ? section('National posts', `<ol class="posts">${nat.map(postLi).join('\n')}</ol>`, 'national') : ''}
 ${rows.length ? section('Posts by state', `<p class="muted">${t === 'cities' ? 'The biggest cities of each state first; every city post is listed on its state post.' : 'Every post in this topic, state by state.'} Carriers: active carriers based in the state.</p>` + tbl(`${label} posts by state`, '<th class="l">State</th><th>Posts</th><th>Carriers</th><th class="l">Post links</th>', rows), 'states') : ''}
 ${section('Other topics', `<ul class="linklist">${topics.filter((o) => o !== t).map((o) => `<li><a href="${topicPath(o)}">${TOPICS[o][0]} <span>${int(topicCount(o))}</span></a></li>`).join('')}<li><a href="${BLOG}">All posts <span>${int(posts.length)}</span></a></li></ul>`, 'topics')}`;
-    const desc = noDash(`${h1}: ${int(mine.length)} posts from FMCSA public data as of ${longDate(BUILT)}${qs.length ? `, including ${qs.map((e) => e.title.replace(/ \(\d{4}\)$/, '').toLowerCase()).slice(0, 2).join(' and ')}` : ''}.`);
+    const desc = noDash(`${h1}: ${int(mine.length)} posts from FMCSA data as of ${longDate(BUILT)}${qs.length ? `, including ${qs.map((e) => e.title.replace(/ \(\d{4}\)$/, '').toLowerCase()).slice(0, 2).join(' and ')}` : ''}.`);
     const coll = { '@context': 'https://schema.org', '@type': 'CollectionPage', name: h1, description: desc, url: `${ORIGIN}${p}`, isPartOf: { '@type': 'Blog', name: 'DOTDecoded blog', url: `${ORIGIN}${BLOG}` }, publisher: x.ORG, dateModified: BUILT };
     const listed = [...qs, ...nat, ...mine.filter((e) => e.st !== 'US')];
     emit(p, page({ path: p, title: `${h1} | DOTDecoded`, description: desc, h1, answer, intro: asOf, nav: '', body, src: '',
@@ -465,7 +465,7 @@ ${section('Other topics', `<ul class="linklist">${topics.filter((o) => o !== t).
 <title>DOTDecoded</title>
 <link>${ORIGIN}${BLOG}</link>
 <atom:link href="${ORIGIN}${FEED}" rel="self" type="application/rss+xml"/>
-<description>Who’s hauling America, and how safely. Posts built from FMCSA public data.</description>
+<description>Who’s hauling America, and how safely. Posts built from FMCSA data.</description>
 <language>en-us</language>
 <lastBuildDate>${rfc822(BUILT)}</lastBuildDate>
 ${items.join('\n')}

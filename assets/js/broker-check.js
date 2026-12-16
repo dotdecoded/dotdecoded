@@ -2,6 +2,7 @@
 // Same lookup flow as the job-offer check (check.js): USDOT, MC or a name through the shared search.
 // Wording rule: "matches an active broker registration", never "safe", "legit" or "scam" about a company.
 import { $, params, layout, fail, getMeta, getCarrier, parseQuery, resolveNumber, esc, int, date, monthsSince, nice, plural, track } from './core.js';
+import { sourceText } from './source.js';
 import { coveragePhrase } from './coverage.js';
 import { rememberLookup } from './recent.js';
 import { lazyAutocomplete } from './lazyac.js';
@@ -42,12 +43,9 @@ async function main() {
   else if (q) { input.value = q; await run(q); }
 }
 
-/** Source line: the census, every authority file the release names (Motus since 2026-12-16), OOS orders. */
+/** Source line: "FMCSA data" and the build date (dataset names live on /about/ only). */
 function setSource() {
-  const link = (s) => `<a href="${esc(s.url)}">${esc(s.name)}</a>${s.updated ? ` (updated ${date(s.updated)})` : ''}`;
-  const s = meta.sources;
-  const files = [s.census, s.authority, s.motus, s.suspensions].filter(Boolean);
-  $('#bc-src').innerHTML = `Source: ${files.map(link).join(', ')}${s.oosOrders ? ` and ${link(s.oosOrders)}` : ''}. Data built ${date(meta.builtAt.slice(0, 10))}. Registrations change daily; SAFER and the FMCSA licensing record are the live record.`;
+  $('#bc-src').textContent = `${sourceText(date(meta.builtAt.slice(0, 10)))} Registrations change daily; SAFER and the FMCSA licensing record are the live record.`;
 }
 
 function setUrl(o) { history.replaceState(null, '', `${location.pathname}?${new URLSearchParams(o)}`); }

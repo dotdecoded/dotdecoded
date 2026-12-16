@@ -4,6 +4,7 @@ import {
   $, $$, params, layout, fail, getMeta, getCarrier, parseQuery, resolveNumber,
   esc, int, pct, date, monthsSince, nice, carrierName, plural, track,
 } from './core.js';
+import { sourceText } from './source.js';
 import { badge, oosVerdict, RATING, OPERATION, suspectSize } from './safety.js';
 import { compareRates } from './charts.js';
 import { coveragePhrase } from './coverage.js';
@@ -277,8 +278,7 @@ function render() {
         ${SIDES.filter((s) => state[s]?.c).map((s) => `<li>Check ${esc(carrierName(state[s].c))} on its live <a href="${safer(state[s].dot)}">FMCSA SAFER record</a>.</li>`).join('')}
       </ul>
     </section>
-    <p class="src">Sources: ${Object.entries(meta.sources).filter(([k]) => k !== 'motus' || [A, B].some((c) => c && authoritySummary(c).motus)).map(([, s]) => s).map((s) => `<a href="${esc(s.url)}">${esc(s.name)}</a>${s.updated ? ` (updated ${date(s.updated)})` : ''}`).join(', ')}.
-      Inspections and crashes from ${date(meta.window.start)} to ${date(meta.window.end)}. Data built ${date(meta.builtAt.slice(0, 10))}.</p>`;
+    <p class="src">${esc(sourceText(date(meta.builtAt.slice(0, 10))))} Inspections and crashes from ${date(meta.window.start)} to ${date(meta.window.end)}.</p>`;
 
   const chart = $('#cmp-chart');
   if (chart) {

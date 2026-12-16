@@ -1,4 +1,5 @@
 import { $, params, layout, fail, getMeta, getState, getJSON, esc, int, pct, month, nice, plural, date } from './core.js';
+import { sourceText } from './source.js';
 import { columns, bars, compareRates } from './charts.js';
 import { sourceLine } from './lists.js';
 import { STATE_NAMES } from './states.js';
@@ -69,7 +70,7 @@ async function main() {
           <a class="tile lists-tile-link" href="/new/?st=${st}"><div class="label">Last 7 days</div><div class="value">${int(s.newCompanies.week)}</div><div class="note">See the list</div></a>
           <a class="tile lists-tile-link" href="/new/?st=${st}&span=month"><div class="label">Last 30 days</div><div class="value">${int(s.newCompanies.month)}</div><div class="note">See the list</div></a>
         </div>
-        <p class="src">Built ${date(meta.builtAt.slice(0, 10))}, counting back from that day. Source: <a href="${meta.sources.census.url}">${esc(meta.sources.census.name)}</a>.</p>
+        <p class="src">Built ${date(meta.builtAt.slice(0, 10))}, counting back from that day. ${esc(sourceText(''))}</p>
       </section>` : ''}
       <section class="card">
         <h2>Inspections</h2>

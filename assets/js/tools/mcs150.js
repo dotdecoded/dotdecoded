@@ -2,6 +2,7 @@ import { $, layout, getCarrier, getMeta, esc, date, carrierName } from '../core.
 import { parseDot, dueDates, updateStatus, fmtDate } from './mcs150-calc.js';
 import { stampChecked, today, bindForm, tile, trackCalc } from './common.js';
 import { coveragePhrase } from '../coverage.js';
+import { sourceText } from '../source.js';
 
 layout('tools');
 stampChecked();
@@ -50,7 +51,7 @@ async function render() {
   box.innerHTML = `<h2>Last update on file</h2>
     <p><a rel="nofollow" href="/carrier/?dot=${dot}">${esc(carrierName(c))}</a>, USDOT ${dot}</p>
     <div class="alert ${msg[0]}"><strong>${msg[1]}</strong>${msg[2]}</div>
-    <p class="src">From FMCSA’s Company Census File${asOf}.</p>`;
+    <p class="src">${esc(sourceText(meta?.builtAt ? date(meta.builtAt.slice(0, 10)) : ''))}</p>`;
 }
 
 bindForm('mcs150', ['dot'], render);
