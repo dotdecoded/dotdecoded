@@ -36,3 +36,16 @@ a.lists-tile-link .note { color: var(--link); }
 
 /* Touch/pointer target minimum (WCAG 2.5.8): filter chips at least 24px tall. */
 .lists-filter a.chip { display: inline-flex; align-items: center; min-height: 24px; box-sizing: border-box; }
+
+/* Pre-rendered article pages (scripts/build-pages.mjs): numbers right-aligned by default, text cells marked. */
+.post .prose { max-width: 52rem; }
+.post .prose p { margin: 0 0 .8rem; }
+.card > .tbl { margin: 0 -1rem; }
+.card > .tbl:last-child { margin-bottom: -1rem; }
+.card > .tbl th:first-child, .card > .tbl td:first-child { padding-left: 1rem; }
+.t th, .t td { text-align: right; }
+.t td { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: .85rem; }
+.t th.l, .t td.l, .t td.name { text-align: left; }
+.t td.l, .t td.name { font-family: inherit; font-size: inherit; }
+.tbl-foot { margin: .75rem 0 0; }
+.card h3 { margin-top: 1rem; }

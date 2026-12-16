@@ -28,6 +28,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # full history: the sitemap's lastmod for fixed pages is each file's last commit
 
       - name: Get the newest data release
         env:
@@ -46,14 +48,18 @@ jobs:
         with:
           node-version: 22
 
-      - name: Assemble the site (pages, assets, CNAME, sitemaps)
+      - name: Assemble the site (pages, assets, CNAME, article pages, sitemap)
         run: |
           cp *.html _site/
           cp -R assets _site/
           [ -f CNAME ] && cp CNAME _site/ || true
           touch _site/.nojekyll
+          node scripts/build-pages.mjs _site https://dotdecoded.com
           node scripts/build-sitemaps.mjs _site https://dotdecoded.com
           echo "files: $(find _site -type f | wc -l)  size: $(du -sh _site | cut -f1)"
+          # GitHub Pages refuses sites over 1 GB: fail here, with the number, rather than at upload.
+          bytes=$(find _site -type f -print0 | xargs -0 stat -c %s | awk '{s+=$1} END {print s}')
+          echo "bytes: $bytes"; [ "$bytes" -lt 1000000000 ] || { echo "Site is over 1 GB"; exit 1; }
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

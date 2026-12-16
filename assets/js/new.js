@@ -1,6 +1,7 @@
 import { $, params, layout, fail, getMeta, getJSON, esc, int, nice, date, plural } from './core.js';
 import { sortTable, sourceLine } from './lists.js';
 import { STATE_NAMES } from './states.js';
+import { goToPage, statePagePath } from './paths.js';
 
 layout('state');
 main().catch(fail);
@@ -8,6 +9,7 @@ main().catch(fail);
 async function main() {
   const st = (params.get('st') || 'GA').toUpperCase();
   const span = params.get('span') === 'month' ? 'month' : 'week';
+  if (span === 'week' && /^[A-Z]{2}$/.test(st) && await goToPage(`${statePagePath(st)}new-this-week/`)) return;
   const [meta, n] = await Promise.all([getMeta(), getJSON(`data/states/${st}-new.json`).catch(() => null)]);
   const name = STATE_NAMES[st] || st;
   if (!n) {

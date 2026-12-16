@@ -3,6 +3,7 @@ import { columns, bars, compareRates } from './charts.js';
 import { sourceLine } from './lists.js';
 import { STATE_NAMES } from './states.js';
 import { stateIsHead, stateCitiesPath } from './datalayout.js';
+import { goToPage, statePagePath, STATES_HUB } from './paths.js';
 
 export { STATE_NAMES };
 
@@ -11,6 +12,7 @@ main().catch(fail);
 
 async function main() {
   const st = (params.get('st') || 'GA').toUpperCase();
+  if (/^[A-Z]{2}$/.test(st) && await goToPage(st === 'US' ? STATES_HUB : statePagePath(st))) return;
   const [meta, s] = await Promise.all([getMeta(), getState(st).catch(() => null)]);
   if (!s) {
     $('#main').innerHTML = `<h1>State not covered yet</h1><p>We currently cover ${meta.states.map((x) => `<a href="state.html?st=${x.st}">${x.st}</a>`).join(', ')}.</p>`;

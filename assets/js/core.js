@@ -158,14 +158,16 @@ export const carrierName = (c) => nice(c.dba || c.name);
 // ---------------------------------------------------------------- layout
 
 export function layout(active) {
-  document.body.insertAdjacentHTML('afterbegin', `
+  // Pre-rendered pages (scripts/build-pages.mjs) ship their own header and footer; only wire them up.
+  const pre = !!document.querySelector('.site-header');
+  if (!pre) document.body.insertAdjacentHTML('afterbegin', `
     <a class="skip" href="#main">Skip to content</a>
     <div class="ticker" aria-label="Data status"><div class="wrap" id="ticker" tabindex="-1"><span><i class="pulse"></i>FMCSA public data</span><span>Loading</span></div></div>
     <header class="site-header"><div class="wrap">
       <a class="logo" href="./" aria-label="DOTDecoded home">DOT<span>Decoded</span></a>
       <nav class="site-nav" aria-label="Main">
         <a href="search.html" ${active === 'search' ? 'aria-current="page"' : ''}>Search</a>
-        <a href="states.html" ${active === 'state' ? 'aria-current="page"' : ''}>States</a>
+        <a href="states/" ${active === 'state' ? 'aria-current="page"' : ''}>States</a>
         <a href="ranking.html" ${active === 'ranking' ? 'aria-current="page"' : ''}>Rankings</a>
         <a href="compare.html" ${active === 'compare' ? 'aria-current="page"' : ''}>Compare</a>
         <a href="tools.html" ${active === 'tools' || active === 'check' ? 'aria-current="page"' : ''}>Driver tools</a>
@@ -185,7 +187,7 @@ export function layout(active) {
     if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
     e.preventDefault(); cmd.focus();
   });
-  document.body.insertAdjacentHTML('beforeend', `
+  if (!pre) document.body.insertAdjacentHTML('beforeend', `
     <footer class="site-footer"><div class="wrap">
       <nav aria-label="Footer"><a href="./">Home</a><a href="search.html">Search</a><a href="ranking.html">Rankings</a><a href="compare.html">Compare</a><a href="check.html">Check a job offer</a><a href="tools.html">Driver tools</a><a href="saved.html">Saved companies</a><a href="learn.html">Learn</a><a href="about.html">How it works</a><a href="about.html#sources">Data sources</a><a href="about.html#privacy">Privacy</a><button class="linkish" type="button" id="cookie-settings">Cookie settings</button></nav>
       <p>Built from public FMCSA data on data.transportation.gov. Not affiliated with the U.S. Department of Transportation. Always confirm a company's live record on <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a>.</p>
@@ -270,7 +272,7 @@ const clean = (v, n = 80) => clip(v, n).replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[em
 
 function setupTracking(active) {
   const q = new URLSearchParams(location.search);
-  const ctx = { page_type: (location.pathname.split('/').pop() || 'index.html').replace(/\.html$/, '') || 'index', nav_section: active || 'other', theme: document.documentElement.dataset.theme || 'auto' };
+  const ctx = { page_type: document.body.dataset.page || (location.pathname.split('/').pop() || 'index.html').replace(/\.html$/, '') || 'index', nav_section: active || 'other', theme: document.documentElement.dataset.theme || 'auto' };
   for (const k of ['st', 'city', 'cargo', 'r', 'dot', 'a', 'b', 'q']) if (q.get(k)) ctx[`page_${k}`] = clean(q.get(k));
   track('dd_page', ctx);
 

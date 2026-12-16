@@ -4,6 +4,7 @@ import { ROW } from './carrier-row.js';
 import { cityDirectPath, cityFilePath, cityFromFile, cityCargoPath, cityWithCargo, stateIsHead } from './datalayout.js';
 import { compareRates } from './charts.js';
 import { sortTable, carrierCols, sourceLine } from './lists.js';
+import { goToPage, cityPagePath } from './paths.js';
 
 layout('state');
 main().catch(fail);
@@ -16,6 +17,7 @@ const HEADING = { movers: 'Moving', passengers: 'Bus and passenger', 'car-hauler
 async function main() {
   const st = (params.get('st') || 'GA').toUpperCase();
   const slug = (params.get('city') || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
+  if (/^[A-Z]{2}$/.test(st) && slug && !params.get('cargo') && await goToPage(cityPagePath(st, slug))) return;
   const meta = await getMeta();
   const c = await loadCity(meta, st, slug).catch(() => null);
   if (!c) {

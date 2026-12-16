@@ -11,3 +11,13 @@ history/
 node_modules/
 .DS_Store
 *.log
+
+# Written at deploy by scripts/build-pages.mjs and build-sitemaps.mjs (never committed)
+/state/
+/city/
+/us/
+/states/
+/404.html
+/pages.json
+/sitemap*.xml
+/robots.txt

@@ -4,6 +4,7 @@ import { ROW } from './carrier-row.js';
 import { sortTable, carrierCols, nameCol, ratingCol, rateOf, rateCell, sourceLine } from './lists.js';
 import { rankingPath, rankingFromFile, rankingMorePath, moreRows } from './datalayout.js';
 import { placeName } from './states.js';
+import { goToPage, rankingPagePath, statePagePath, STATES_HUB } from './paths.js';
 
 // Breadcrumb link for a place: national lists have no state page.
 const placeCrumb = (st) => (st === 'US' ? 'United States' : `<a href="state.html?st=${st}">${st}</a>`);
@@ -24,6 +25,9 @@ const srcFor = (meta, kind) => sourceLine(meta, { safety: isSafety(kind) || kind
 async function main() {
   const st = (params.get('st') || 'GA').toUpperCase();
   const slug = (params.get('r') || '').replace(/[^a-z0-9-]/g, '');
+  if (/^[A-Z]{2}$/.test(st) && params.get('st')) {
+    if (slug ? await goToPage(rankingPagePath(st, slug)) : await goToPage(st === 'US' ? STATES_HUB : statePagePath(st), st === 'US' ? '' : '#rankings')) return;
+  }
   const [meta, s] = await Promise.all([getMeta(), getState(st)]);
   const info = s.rankings.find((r) => r.slug === slug);
   const short = (t) => (/stay in \w+$/.test(t) ? t : t.replace(` in ${st}`, ''));
