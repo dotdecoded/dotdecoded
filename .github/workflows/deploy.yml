@@ -8,6 +8,12 @@
 # release (its release.txt); if not, it sends that repo a repository_dispatch (needs the DATA_DISPATCH_TOKEN
 # secret) and waits for it, or fails without the token: run Deploy data in dotdecoded-data, then re-run this.
 # (Not on the release event: GitHub Pages only accepts deploys from main, and a release runs on its tag.)
+# After a successful deploy the "record" job commits scripts/published.json (first-publish dates of the posts
+# this deploy put live, build-pages.mjs --record) and scripts/city-coords.json (Near me, regenerated from this
+# release's cities) to main, only when they changed. Its push uses GITHUB_TOKEN, which never starts another
+# workflow run, so it cannot loop deploys; nor does it need one: the pages just deployed already show those
+# dates (a path with no recorded date shows the data date, the very date that gets recorded) and coordinates.
+# Run on demand after a data release: gh workflow run deploy.yml (redeploys the newest release, then records).
 name: Deploy site
 
 on:
@@ -50,6 +56,7 @@ jobs:
           tar -xzf /tmp/data.tar.gz -C _site
           test -f _site/data/meta.json
           echo "DATA_TAG=$tag" >> "$GITHUB_ENV"
+          echo "DATA_DAY=$(jq -r '.builtAt[0:10]' _site/data/meta.json)" >> "$GITHUB_ENV"
 
       - name: Data site serves the same release (deploy it first)
         env:
@@ -75,12 +82,29 @@ jobs:
         with:
           node-version: 22
 
+      # Census Gazetteer files for build-city-coords.mjs (2024 vintage, fixed; about 3 MB).
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/dd-gazetteer
+          key: gazetteer-2024
+
+      - name: Near me coordinates for this release's cities (scripts/city-coords.json)
+        run: |
+          # Not fatal: if the Census download fails, the committed file is used and nothing is recorded.
+          if node scripts/build-city-coords.mjs _site/data ~/.cache/dd-gazetteer; then
+            echo "COORDS_OK=1" >> "$GITHUB_ENV"
+          else
+            echo "::warning::build-city-coords.mjs failed; using the committed scripts/city-coords.json"
+            git checkout -- scripts/city-coords.json
+          fi
+
       - name: Assemble the site (pages, assets, CNAME, article pages, sitemap)
         run: |
           # Fixed pages at their folder URLs (scripts/routes.mjs), assets, CNAME, old-name redirect stubs.
           node scripts/build-fixed.mjs _site
           touch _site/.nojekyll
-          node scripts/build-pages.mjs _site https://dotdecoded.com
+          # --record: new post paths get this data date in scripts/published.json (committed by the record job).
+          node scripts/build-pages.mjs _site https://dotdecoded.com --record
           node scripts/build-sitemaps.mjs _site https://dotdecoded.com
           node scripts/check-pages.mjs _site https://dotdecoded.com
           # The data is served by the data site, not this one: drop it from the artifact once the pages are built.
@@ -89,6 +113,18 @@ jobs:
           # GitHub Pages refuses sites over 1 GB: fail here, with the number, rather than at upload.
           bytes=$(find _site -type f -print0 | xargs -0 stat -c %s | awk '{s+=$1} END {print s}')
           echo "bytes: $bytes"; [ "$bytes" -lt 1000000000 ] || { echo "Site is over 1 GB"; exit 1; }
+
+      - name: Keep the recorded dates and coordinates for the record job
+        run: |
+          mkdir -p "$RUNNER_TEMP/record"
+          cp scripts/published.json "$RUNNER_TEMP/record/published.json"
+          if [ "${COORDS_OK:-}" = "1" ]; then cp scripts/city-coords.json "$RUNNER_TEMP/record/city-coords.json"; fi
+          printf 'DATA_TAG=%s\nDATA_DAY=%s\n' "$DATA_TAG" "$DATA_DAY" > "$RUNNER_TEMP/record/release.env"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: recorded-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/record
+          retention-days: 7
 
       - uses: actions/configure-pages@v5
       # Artifact name carries the run attempt: deploy-pages lists every artifact of the run (all attempts), so a
@@ -124,3 +160,49 @@ jobs:
         uses: actions/deploy-pages@v4
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
+
+  # Commits scripts/published.json and scripts/city-coords.json to main when this deploy changed them.
+  # Only after a successful deploy, so a recorded date is a day the page really went live with that data.
+  record:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # this job only: push the two files to main
+    concurrency:
+      group: record-dates
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: recorded-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/record
+      - name: Commit first-publish dates and Near me coordinates to main (only when changed)
+        run: |
+          set -a; . "$RUNNER_TEMP/record/release.env"; set +a
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for try in 1 2 3 4; do
+            # Start from the newest main on every try (another bot commit, e.g. history/, may have landed).
+            git fetch -q --depth 1 origin main && git reset -q --hard origin/main
+            # Earliest date per path wins; fails on any date after the data date (feed rule: pubDate <= data date).
+            merged=$(node scripts/merge-published.mjs "$RUNNER_TEMP/record/published.json" scripts/published.json "$DATA_DAY")
+            added=${merged#added=}
+            if [ -f "$RUNNER_TEMP/record/city-coords.json" ]; then cp "$RUNNER_TEMP/record/city-coords.json" scripts/city-coords.json; fi
+            git add -- scripts/published.json scripts/city-coords.json
+            if git diff --cached --name-only | grep -vxE 'scripts/(published|city-coords)\.json'; then echo "::error::Only the two recorded files may be committed"; exit 1; fi
+            if git diff --cached --quiet; then echo "Nothing new to record for $DATA_TAG"; exit 0; fi
+            coords=$(git diff --cached --quiet -- scripts/city-coords.json && echo "unchanged" || echo "updated")
+            git commit -q -m "Recorded: first-publish dates and Near me coordinates for $DATA_TAG" \
+              -m "$added new post paths first published $DATA_DAY (the data date, never the run date); city-coords.json $coords. Written by the record job of deploy.yml after deploy run $GITHUB_RUN_ID; pushed with GITHUB_TOKEN, so it starts no deploy."
+            if git push -q origin HEAD:main; then git log --oneline -1; exit 0; fi
+            echo "push rejected (main moved), try $try"; sleep $((try * 10))
+          done
+          echo "::error::Could not push the recorded files after 4 tries"; exit 1
