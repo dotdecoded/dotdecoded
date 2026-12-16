@@ -52,7 +52,8 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { encodeCarrier, carrierShardPath, mcShardPath, CARRIER_FIELDS, normKey, slugify as layoutSlug, cityHash, NEW_WEEK_PART_ROWS, usNewWeekPath } from '../assets/js/datalayout.js';
+import { encodeCarrier, carrierShardPath, mcShardPath, CARRIER_FIELDS, normKey, slugify as layoutSlug, cityHash, NEW_WEEK_PART_ROWS, usNewWeekPath, stateCategoriesPath } from '../assets/js/datalayout.js';
+import { newCategories, addCarrier, packCategories } from './categories.mjs';
 import { createSodaFetch } from './soda-fetch.mjs';
 import { AUTH_SOURCES, fetchSuspensions, fetchStateAuthority, buildAuthority } from './authority.mjs';
 
@@ -756,6 +757,7 @@ const improvement = (c) => {
   const drop = (pdo + pvo) / pN - (rdo + rvo) / rN;
   return drop >= TREND_DEADBAND ? { drop, cols: [pN, pdo + pvo, rN, rdo + rvo] } : null;
 };
+const placeCategories = (list) => { const acc = newCategories(CARGO); for (const c of list) addCarrier(acc, c); return packCategories(acc); };
 const summarize = (list) => {
   const s = { carriers: list.length, powerUnits: 0, drivers: 0, inspected: 0, insp: 0, di: 0, do: 0, vi: 0, vo: 0, crashes: 0, killed: 0, injured: 0 };
   for (const c of list) {
@@ -1147,6 +1149,8 @@ async function buildState(st, national, sharedOos, ctx) {
   await Promise.all(rankingFiles.map(([f, v]) => writeJSON(f, v)));
   await writeJSON(`states/${st}.json`, stateFile);
   if (citiesFile) await writeJSON(`states/${st}-cities.json`, citiesFile);
+  // Trucking by category (scripts/categories.mjs): build time only (home and /states/), so its own file, not the state head pages load.
+  await writeJSON(stateCategoriesPath(st).slice('data/'.length), { st, ...placeCategories(carriers) });
   await writeJSON(`states/${st}-new.json`, newFile);
 
   if (process.env.SNAPSHOT) {

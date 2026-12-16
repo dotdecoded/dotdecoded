@@ -31,6 +31,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-16.
 - [x] (2026-12-15) `check-pages.mjs` in the deploy (titles, canonicals, schema, FAQ, dashes, links, sitemap)
 - [x] (2026-12-15) Acceptance budgets +2 KB for the footer (d2727d0)
 - [x] (2026-12-15) Tag Manager container sends page views to GA4 `G-47HTMM9Q9L`
+- [x] (2026-12-16) Trucking by category on home and `/states/` (owner: "how many trucks are in hazmat and so on, by categories"; branch `home-categories`): carriers, share, self-reported trucks and drivers with impossible filings left out (3,542 companies; 81 million trucks as filed vs 9.08 million counted), median fleet, vehicle OOS vs all carriers, link to a national or the biggest state list; `states/<ST>-categories.json` from build-data, shard fallback on older releases (`scripts/categories.mjs`). Home 33.7 KB first visit (budget 37)
 - [x] (2026-12-16) #13 CDL school finder (branch `cdl-schools`): `scripts/build-schools.mjs` reads FMCSA's Training Provider Registry download into `data/schools/`; `/us/cdl-schools/`, 49 state posts and 22 city posts (10+ public locations; 7 places and 2,663 small cities cut or folded), sortable tables, advice, FAQ, Article / ItemList / FAQPage schema, links from state and city hubs, home and `/states/`, `/about/#schools`
 
 ## Merged branches (2026-12-15 and 2026-12-16)

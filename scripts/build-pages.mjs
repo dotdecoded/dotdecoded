@@ -19,7 +19,8 @@ import { stampSite } from './stamp.mjs';
 import { FIXED } from './routes.mjs';
 import { sortableTables } from './table-markup.mjs';
 import { cityHasPage, cityPagePath, statePagePath, rankingPagePath, schoolsPagePath, schoolsCityPath, CITY_PAGE_MIN, STATES_HUB } from '../assets/js/paths.js';
-import { slugify } from '../assets/js/datalayout.js';
+import { slugify, CARRIER_FIELDS, stateCategoriesPath } from '../assets/js/datalayout.js';
+import { mergeCategories, categoriesFromShards, categoryDefs, catRow, medianTrucks } from './categories.mjs';
 import { newHead, newRow } from '../assets/js/new-week.js';
 import { buildBlog, BLOG, FEED } from './blog.mjs';
 
@@ -1243,6 +1244,53 @@ const schoolsLi = SCH && schoolRank.length ? `<li><a href="${schoolsPagePath('US
 
 // ---------------------------------------------------------------- states hub
 const builtStates = states.filter((st) => statePagesBuilt.has(st));
+// ---------------------------------------------------------------- trucking by category (home and /states/)
+// Carriers, self-reported trucks and drivers and vehicle OOS per cargo family, operation and class
+// (scripts/categories.mjs). Summed from each place's states/<ST>-categories.json; a release without them
+// (before 2026-12-16) gets the same figures from the carrier shards (about 4 s). Neither: no table.
+const CATS = await (async () => {
+  const files = states.map((st) => path.join(SITE, stateCategoriesPath(st)));
+  if (files.every((f) => fs.existsSync(f))) return mergeCategories(files.map(read));
+  const dir = path.join(DATA, 'carriers');
+  return meta.layout === 2 && meta.cargo && fs.existsSync(dir) ? categoriesFromShards(dir, meta.cargo, CARRIER_FIELDS) : null;
+})();
+const CAT_ALL = CATS?.rows.all ? catRow(CATS.rows.all) : null;
+const CAT_REF = CAT_ALL && rate(CAT_ALL.vo, CAT_ALL.vi);
+const CAT_NAT = { hazmat: ['hazmat-safest', 'Safest'], passengers: ['bus-safest', 'Safest'] };
+if (CAT_ALL) console.log(`categories: ${int(CAT_ALL.carriers)} carriers (meta ${int(US_CARRIERS)}), trucks counted ${int(CAT_ALL.trucks)} of ${int(CAT_ALL.filed)} as filed, ${int(CAT_ALL.carriers - CAT_ALL.counted)} carriers' sizes left out`);
+/** Its national list when one was built, else the built state list with the most companies, else none. */
+function catLink(d, built) {
+  const [natSlug, natLabel] = CAT_NAT[d.id] || [];
+  if (natSlug && built.has(rankingPagePath('US', natSlug))) return `<a href="${rankingPagePath('US', natSlug)}">${natLabel}, US</a>`;
+  const slug = d.id === 'all' ? 'biggest' : d.group === 'cargo' ? `cargo-${d.id}` : d.id === 'intrastate' ? 'intrastate' : null;
+  if (slug === 'biggest' && built.has(rankingPagePath('US', slug))) return `<a href="${rankingPagePath('US', slug)}">Biggest, US</a>`;
+  const count = (st) => (heads[st].rankings || []).find((r) => r.slug === slug)?.count || 0;
+  const st = slug && builtStates.filter((x) => built.has(rankingPagePath(x, slug))).sort((a, b) => count(b) - count(a))[0];
+  return st ? `<a href="${rankingPagePath(st, slug)}" title="Biggest in ${esc(placeName(st))}">Biggest, ${st}</a>` : 'None';
+}
+function categorySection() {
+  if (!CAT_ALL) return '';
+  const built = new Set(out.map(([p]) => p));
+  const defs = categoryDefs(meta.cargo).filter((d) => CATS.rows[d.id]);
+  const first = ['hazmat', 'passengers'];
+  const order = [...defs.filter((d) => first.includes(d.id)).sort((a, b) => first.indexOf(a.id) - first.indexOf(b.id)),
+    ...defs.filter((d) => d.group === 'cargo' && !first.includes(d.id)).sort((a, b) => CATS.rows[b.id][0] - CATS.rows[a.id][0]),
+    ...defs.filter((d) => d.group !== 'cargo')];
+  const tr = (d, pin) => {
+    const r = CATS.rows[d.id], x = catRow(r), vr = rate(x.vo, x.vi), med = medianTrucks(r);
+    return `<tr${pin ? ' data-pin' : ''}><td class="name">${esc(d.label)}</td><td>${int(x.carriers)}</td><td>${pct(x.carriers / CAT_ALL.carriers)}</td><td>${int(x.trucks)}</td><td>${int(x.drivers)}</td><td>${med ?? 'n/a'}</td><td>${vr != null ? (pin ? pct(vr) : `${pct(vr)} ${delta(vr, CAT_REF, { arrow: true })}`) : 'Too few'}</td><td class="l">${catLink(d, built)}</td></tr>`;
+  };
+  const hz = CATS.rows.hazmat && catRow(CATS.rows.hazmat), ps = CATS.rows.passengers && catRow(CATS.rows.passengers);
+  const lead = hz ? `<p>${int(hz.carriers)} active companies (${pct(hz.carriers / CAT_ALL.carriers)}) are registered to haul hazardous materials, with ${int(hz.trucks)} trucks by their own count${ps ? `; ${int(ps.carriers)} carry passengers` : ''}. Each row below is one kind of trucking.</p>` : '';
+  const left = CAT_ALL.carriers - CAT_ALL.counted;
+  const table = `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">Trucking by category</caption><thead><tr><th class="l">Category</th><th>Carriers</th><th>Share of all</th><th>Trucks (self-reported)</th><th>Drivers (self-reported)</th><th>Median fleet</th><th>Vehicle OOS</th><th class="l">List</th></tr></thead><tbody>\n${order.map((d) => tr(d)).join('\n')}\n${tr({ id: 'all', label: 'All active carriers' }, true)}\n</tbody></table></div></div>`;
+  const notes = `<p class="muted">A company can haul several kinds of freight, so it can sit in several rows and the shares add up to more than 100%. Cargo rows are the boxes a company ticks on its MCS-150 registration (hazmat: FMCSA's hazmat flag); there is no equipment type, so "flatbed" means freight that usually rides on flatbeds. Interstate and intrastate are the operation on file, for-hire and private the company's class (a company can be both).</p>
+<p class="muted">Trucks (power units; buses for passenger carriers) and drivers are what each company reports on its MCS-150, unchecked. Some filings cannot be real: summed as filed, the US would have ${int(Math.round(CAT_ALL.filed / 1e6))} million trucks. We count a company's trucks and drivers only when both look possible, and leave out the ${int(left)} companies (${pct(left / CAT_ALL.carriers, 2)}) reporting 100 or more trucks with over 20 trucks per driver, 100 or more drivers with over 20 drivers per truck, or 1,000 or more of either with no roadside inspection in 24 months; they still count as carriers. Median fleet: half of the counted companies run this many trucks or fewer.</p>
+<p class="muted">Vehicle OOS: share of the category's vehicle inspections from ${WIN_FROM} to ${WIN_TO} that ended out of service, against ${pct(CAT_REF)} for all active carriers (▲ above, worse; ▼ below, better).</p>
+<p class="src">Source: FMCSA data, as of ${esc(longDate(BUILT))}.</p>`;
+  return section('How many companies, trucks and drivers are in each kind of trucking?', lead + table + notes, 'categories');
+}
+
 const stateLink = (st) => (statePagesBuilt.has(st) ? `<a href="${statePagePath(st)}">${esc(placeName(st))}</a>` : esc(placeName(st)));
 const allStatesTable = (caption) => `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(caption)}</caption><thead><tr><th class="l">State</th><th>Carriers</th><th class="x">Inspections</th><th>Vehicle OOS</th><th class="x">Driver OOS</th><th class="x">City pages</th></tr></thead><tbody>\n${states.filter((st) => heads[st]?.summary).map((st) => {
   const s = heads[st].summary, vr = rate(s.vo, s.vi), dr = rate(s.do, s.di);
@@ -1256,6 +1304,7 @@ const lo = ranked[0], hi = ranked[ranked.length - 1];
   const answer = `${statePagesBuilt.size} states and territories have a page here. ${lo && hi ? `${stateLink(lo)} has the lowest truck out-of-service rate (${pct(vrOf(lo))}) and ${stateLink(hi)} the highest (${pct(vrOf(hi))}).` : ''}`;
   const body = `${prose([`Pick a state to see how its trucking companies do at roadside inspections, how it compares with its neighbors, its cities, and its safest and biggest fleets. Nationally, ${pct(NAT.vehicleOosRate)} of vehicle inspections and ${pct(NAT.driverOosRate)} of driver inspections ended out of service between ${WIN_FROM} and ${WIN_TO}.`])}
 ${section('How do the states compare?', OOS_NOTE_ARROWS + allStatesTable('Trucking companies by state'))}
+${categorySection()}
 ${natLists.length || schoolsLi || newUsLi ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}${newUsLi}${schoolsLi}</ul>`) : ''}`;
   const faq = [
     ['Which state has the lowest truck out-of-service rate?', lo ? `${esc(placeName(lo))}, at ${pct(vrOf(lo))} of vehicle inspections, among the ${ranked.length} states and territories with a page here.` : ''],
@@ -1298,6 +1347,7 @@ const HOME_STATE_MIN = 1000; // carriers, for "per carrier" comparisons (tiny te
   const body = `${tiles(usSum, { national: true, chg: placeChanges('US', usSum) })}${censusLine('US')}
 ${prose([`Inspectors ran ${int(NAT.totalInsp)} roadside inspections between ${WIN_FROM} and ${WIN_TO}. ${pct(NAT.vehicleOosRate)} of vehicle inspections and ${pct(NAT.driverOosRate)} of driver inspections ended with the truck or driver taken off the road. Pick a state for its safest and biggest fleets, its cities and its new companies.`])}
 <div class="facts-grid">${facts.join('\n')}</div>
+${categorySection()}
 ${placeAdvice({ national: true, where: 'US', sum: usSum, nSafe: natLists.find((l) => l.slug === 'safest')?.count ?? -1, safeHref: rankingPagePath('US', 'safest'), bigHref: null })}
 ${section('How do all the states compare?', OOS_NOTE_ARROWS + allStatesTable('All states and territories'), 'states')}
 ${natLists.length || schoolsLi || newUsLi ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}${newUsLi}${schoolsLi}</ul>`) : ''}`;

@@ -286,6 +286,9 @@ export const statePath = (st) => `data/states/${st}.json`;
  */
 export const stateCitiesPath = (st) => `data/states/${st}-cities.json`;
 
+/** Trucking by category for one place (scripts/categories.mjs). Read by build-pages only, never by the browser. */
+export const stateCategoriesPath = (st) => `data/states/${st}-categories.json`;
+
 /**
  * Every carrier registered in the last 7 days across all 56 places, for the national post
  * /us/new-this-week/ (written by build-data.mjs in the assembly, only when every place is built).
