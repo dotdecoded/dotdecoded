@@ -62,18 +62,19 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 - [ ] **Hosting before any money**: GitHub Pages terms do not allow running an online business; the book recommends Cloudflare Pages before ads, job listings, featured spots or lawyer ads.
 - [ ] Single-company pages: stay on hold (current rule) or reopen for big fleets
 - [ ] Badge rule (10+ trucks, 20+ driver and vehicle inspections, both OOS rates at or below national, no OOS order, not Unsatisfactory)
-- [ ] Sole proprietors' legal names are personal names: keep as FMCSA publishes them? (Also CDL school names: a one-person school can be a person's name; "X DBA Y" already keeps only Y.)
-- [ ] CDL schools: link each school's own website (the registry lists it), or keep sending readers to the registry search only (current)
+- [x] (2026-12-16) CDL schools: one-person schools are shown under the name FMCSA publishes, a person's name included (owner decision); "X DBA Y" still keeps only Y.
+- [ ] Sole proprietors' legal names on company views are personal names: keep as FMCSA publishes them?
+- [ ] CDL schools: link a school's own website only when the registry file lists one (owner decision 2026-12-16); no link otherwise, never a guessed or searched site. In progress.
 - [ ] Google tag weight (186 KB gz first visit) vs a lighter option
 - [ ] Company view about 70 to 73 KB vs 65 KB budget: smaller carrier files (15 KB cap, about 2,400 more files) or accept
 - [ ] Search range files 35 KB vs 16 KB (about 2,000 more files, lighter typing)
-- [ ] Authority data: move from `6eyk-hxee` and `b7hi-urve` to the Motus files the book recommends before insurance history or revoked lists
+- [ ] Authority data: move from `6eyk-hxee` and `b7hi-urve` to the Motus files the book recommends before insurance history or revoked lists. Owner approved the switch 2026-12-16; in progress.
 
 ## Owner tasks (accounts and settings)
 - [ ] Search Console: add dotdecoded.com and submit `https://dotdecoded.com/sitemap.xml` (there is no index.xml)
 - [x] (2026-12-15) DNS: `data.dotdecoded.com` answers (serves `meta.json`)
 - [x] (2026-12-16) Secret `DATA_DISPATCH_TOKEN` set (fine-grained, org `dotdecoded`, only `dotdecoded-data`, Contents read and write; verified push access). It expires: see CLAUDE.md "Secrets".
 - [ ] Free Socrata app token as `SODA_APP_TOKEN` (strongly recommended: anonymous runs from GitHub runners get throttled hard; the build survives but is much slower)
-- [ ] Tag Manager: GA4 Event tag for the custom events (`dd_.*|company_.*|search.*|suggestion_select|check_result|compare_.*|tool_calculate|lookup_.*|chart_table_open|badge_snippet_copy|saved_.*`), publish
-- [ ] GA4: filter to hostname dotdecoded.com (drops localhost test hits)
-- [ ] GA4 "tag detected" check
+- [x] (2026-12-16) Tag Manager: GA4 Event tag for the custom events (`dd_.*|company_.*|search.*|suggestion_select|check_result|compare_.*|tool_calculate|lookup_.*|chart_table_open|badge_snippet_copy|saved_.*`), publish
+- [x] (2026-12-16) GA4: filter to hostname dotdecoded.com (drops localhost test hits)
+- [x] (2026-12-16) GA4 "tag detected" check
