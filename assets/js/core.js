@@ -284,6 +284,13 @@ function setupDriver() {
     const t = e.target.closest?.('[data-drv]');
     if (t) import('./driver.js').then((m) => m[t.dataset.drv](t)).catch((x) => console.error(x));
   });
+  // Tables: sortable.js on the first header click of a table[data-sort]; sticky-head.js on the first scroll with a table.
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest?.('table[data-sort] th button');
+    if (t) import('./sortable.js').then((m) => m.sortBy(t)).catch((x) => console.error(x));
+  });
+  const sh = () => { if ($('.table-wrap thead')) { removeEventListener('scroll', sh); import('./sticky-head.js').catch(() => {}); } };
+  addEventListener('scroll', sh, { passive: true });
   const ft = $('.site-footer');
   if (ft && window.IntersectionObserver) new IntersectionObserver(([e]) => document.body.classList.toggle('ft-in', e.isIntersecting)).observe(ft);
 }

@@ -135,9 +135,9 @@ function hosBlock(v, state, stName, vmeta) {
 // ---------------------------------------------------------------- stacked category bars
 
 function tableView(caption, rows, shares = true) {
-  return `<details class="table-view"><summary>Show as table</summary><div class="table-wrap"><table>
+  return `<details class="table-view"><summary>Show as table</summary><div class="table-wrap" tabindex="0" role="region" aria-label="${esc(caption)}"><table data-sort>
     <caption class="sr-only">${esc(caption)}</caption>
-    <thead><tr><th>Category</th><th class="num">Violations</th><th class="num">Out of service</th></tr></thead>
+    <thead><tr><th><button type="button">Category</button></th><th class="num"><button type="button">Violations</button></th><th class="num"><button type="button">Out of service</button></th></tr></thead>
     <tbody>${rows.map((r) => `<tr><td>${esc(r.label)}</td><td class="num">${int(r.n)}</td><td class="num">${int(r.oos)}${shares ? ` (${share(r.oos, r.n)})` : ''}</td></tr>`).join('')}</tbody>
   </table></div></details>`;
 }

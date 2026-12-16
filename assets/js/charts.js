@@ -47,10 +47,10 @@ function niceMax(v) {
 }
 
 function tableView(caption, head, rows) {
-  return `<details class="table-view"><summary>Show as table</summary><div class="table-wrap"><table>
+  return `<details class="table-view"><summary>Show as table</summary><div class="table-wrap" tabindex="0" role="region" aria-label="${esc(caption)}"><table data-sort>
     <caption class="sr-only">${esc(caption)}</caption>
-    <thead><tr>${head.map((h, i) => (h === '' ? '<td></td>' : `<th scope="col"${i ? ' class="num"' : ''}>${esc(h)}</th>`)).join('')}</tr></thead>
-    <tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td${i ? ' class="num"' : ''}>${c}</td>`).join('')}</tr>`).join('')}</tbody>
+    <thead><tr>${head.map((h, i) => (h === '' ? '<td></td>' : `<th scope="col"${i ? ' class="num"' : ' data-type="num" data-sort-first="asc"'}><button type="button">${esc(h)}</button></th>`)).join('')}</tr></thead>
+    <tbody>${rows.map((r, j) => `<tr>${r.map((c, i) => `<td${i ? ' class="num"' : ` data-sort-value="${j}"`}>${c}</td>`).join('')}</tr>`).join('')}</tbody>
   </table></div></details>`;
 }
 

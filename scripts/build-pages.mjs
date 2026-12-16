@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { STATE_NAMES } from '../assets/js/states.js';
 import { footerHtml } from '../assets/js/footer.js';
 import { FIXED } from './routes.mjs';
+import { sortableTables } from './table-markup.mjs';
 import { cityHasPage, cityPagePath, statePagePath, rankingPagePath, CITY_PAGE_MIN, STATES_HUB } from '../assets/js/paths.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -238,7 +239,7 @@ ${footer()}
 </body>
 </html>
 `;
-  return noDash(html);
+  return sortableTables(noDash(html));
 }
 
 // ---------------------------------------------------------------- structured data
@@ -515,7 +516,7 @@ const tiles = (sum, { national = false } = {}) => {
 // Place comparison table: one row per place, the current one in bold. Inspections and crashes hide on phones.
 function placeTable(caption, head, places, current, natRow = true) {
   const td = (x) => { const vr = rate(x.sum.vo, x.sum.vi), dr = rate(x.sum.do, x.sum.di); return `<td>${int(x.sum.carriers)}</td><td class="x">${int(x.sum.insp)}</td><td>${vr != null ? `${pct(vr)} ${delta(vr, NAT.vehicleOosRate, { arrow: true })}` : 'Too few'}</td><td>${dr != null ? `${pct(dr)} ${delta(dr, NAT.driverOosRate, { arrow: true })}` : 'Too few'}</td><td class="x">${int(x.sum.crashes)}</td>`; };
-  return `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(caption)}</caption><thead><tr><th class="l">${head}</th><th>Carriers</th><th class="x">Inspections</th><th>Vehicle OOS</th><th>Driver OOS</th><th class="x">Crashes</th></tr></thead><tbody>\n${places.map((x) => `<tr><td class="name">${x.key === current ? `<b>${esc(x.name)}</b>` : x.href ? `<a href="${x.href}">${esc(x.name)}</a>` : esc(x.name)}</td>${td(x)}</tr>`).join('\n')}${natRow ? `\n<tr><td class="name">United States</td><td>${int(US_CARRIERS)}</td><td class="x">${int(NAT.totalInsp)}</td><td>${pct(NAT.vehicleOosRate)}</td><td>${pct(NAT.driverOosRate)}</td><td class="x">${int(US_CRASHES)}</td></tr>` : ''}\n</tbody></table></div></div>`;
+  return `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(caption)}</caption><thead><tr><th class="l">${head}</th><th>Carriers</th><th class="x">Inspections</th><th>Vehicle OOS</th><th>Driver OOS</th><th class="x">Crashes</th></tr></thead><tbody>\n${places.map((x) => `<tr${x.pin ? ' data-pin' : ''}><td class="name">${x.key === current ? `<b>${esc(x.name)}</b>` : x.href ? `<a href="${x.href}">${esc(x.name)}</a>` : esc(x.name)}</td>${td(x)}</tr>`).join('\n')}${natRow ? `\n<tr data-pin><td class="name">United States</td><td>${int(US_CARRIERS)}</td><td class="x">${int(NAT.totalInsp)}</td><td>${pct(NAT.vehicleOosRate)}</td><td>${pct(NAT.driverOosRate)}</td><td class="x">${int(US_CRASHES)}</td></tr>` : ''}\n</tbody></table></div></div>`;
 }
 const US_CARRIERS = meta.states.reduce((a, s) => a + s.carriers, 0);
 const US_CRASHES = states.reduce((a, st) => a + (heads[st]?.summary?.crashes || 0), 0);
@@ -632,7 +633,7 @@ function newPost(st, s, hubName) {
     topCities.length || topCargo.length ? `${topCities.length ? `Most came from ${list3(topCities.map(([c, k]) => `${esc(nice(c))} (${k})`))}.` : ''}${topCargo.length ? ` The cargo they ticked most often: ${list3(topCargo.map(([k, c]) => `${esc((cargoLabel[k] || k).toLowerCase())} (${c})`))}.` : ''}` : '',
   ];
   const rows = week.slice(0, 50);
-  const tbl = `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(t)}</caption><thead><tr><th class="l">Added</th><th class="l">Carrier</th><th>Trucks</th><th class="l x">Operation</th></tr></thead><tbody>\n${rows.map((r) => `<tr><td class="l nw">${esc(shortDate(r[ix.added]))}</td><td class="name"><a rel="nofollow" href="${carrierUrl(r[ix.dot])}">${esc(nice(r[ix.name]))}</a><br><small>USDOT ${r[ix.dot]}, ${esc(nice(r[ix.city]))}</small></td><td>${r[ix.powerUnits] == null ? 'Unclear' : int(r[ix.powerUnits])}</td><td class="l x">${r[ix.operation] === 'A' ? 'Interstate' : r[ix.operation] ? `Stays in ${esc(st)}` : 'Not given'}</td></tr>`).join('\n')}\n</tbody></table></div></div><p class="tbl-foot"><a href="/new/?st=${st}&amp;span=month">The last 30 days</a></p>`;
+  const tbl = `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(t)}</caption><thead><tr><th class="l" data-type="num">Added</th><th class="l">Carrier</th><th>Trucks</th><th class="l x">Operation</th></tr></thead><tbody>\n${rows.map((r) => `<tr><td class="l nw" data-sort-value="${r[ix.added]}">${esc(shortDate(r[ix.added]))}</td><td class="name"><a rel="nofollow" href="${carrierUrl(r[ix.dot])}">${esc(nice(r[ix.name]))}</a><br><small>USDOT ${r[ix.dot]}, ${esc(nice(r[ix.city]))}</small></td><td>${r[ix.powerUnits] == null ? 'Unclear' : int(r[ix.powerUnits])}</td><td class="l x">${r[ix.operation] === 'A' ? 'Interstate' : r[ix.operation] ? `Stays in ${esc(st)}` : 'Not given'}</td></tr>`).join('\n')}\n</tbody></table></div></div><p class="tbl-foot"><a href="/new/?st=${st}&amp;span=month">The last 30 days</a></p>`;
   const body = `${prose(ps)}
 ${section(`Which companies registered in ${W} this week?`, (rows.length < week.length ? `<p class="muted">The newest ${rows.length} of ${week.length}.</p>` : '') + tbl, 'list')}
 ${newAdvice(where, week, inter, intra, solo, inspected)}
@@ -689,7 +690,7 @@ function cityHub(st, c, ctx, lists) {
   const cmpCities = peers.slice(0, 10);
   if (!cmpCities.some((x) => x.slug === c.slug)) cmpCities.push(c);
   const placeRows = cmpCities.map((x) => ({ key: x.slug, name: nice(x.name), sum: x.summary, href: cityPagePath(st, x.slug) }));
-  placeRows.push({ key: st, name: where, sum: ctx.sum, href: statePagePath(st) });
+  placeRows.push({ key: st, name: where, sum: ctx.sum, href: statePagePath(st), pin: true });
   const byName = Object.fromEntries(lists.map((l) => [l.slug, l]));
   const preview = (l, kind, q) => section(q, table(l.rows.slice(0, CITY_PREVIEW), columns(kind, l.cols, { city: false }), l.title)
     + (l.slug === 'biggest' ? `<p class="tbl-foot"><a href="/city/?st=${st}&amp;city=${c.slug}&amp;live=1">Sort, filter by cargo and see more ${C} carriers</a></p>` : `<p class="tbl-foot"><a href="${cityPagePath(st, c.slug)}${l.slug}/">See the ${l.rows.length < l.count ? `top ${l.rows.length}` : 'full list'}</a></p>`));
@@ -753,7 +754,7 @@ ${nb.length ? section(`How does ${W} compare with neighboring states?`, OOS_NOTE
 ${cityRows.length ? section(`Which ${W} cities have the most trucking companies?`, placeTable(`${where} cities compared`, 'City', cityRows, null), 'top-cities') : ''}
 ${linksHtml ? section(`More ${W} lists`, linksHtml, 'rankings') : ''}
 ${cities.length ? section(`Trucking companies by city in ${W}`, `<p class="muted">Cities with at least ${CITY_PAGE_MIN.carriers} carriers, ${CITY_PAGE_MIN.inspected} of them inspected and ${CITY_PAGE_MIN.insp} inspections in 24 months. <a href="/state/?st=${st}&amp;live=1">Charts and every city</a>.</p><ul class="linklist">${cities.map((c) => `<li><a href="${cityPagePath(st, c.slug)}">${esc(nice(c.name))} <span>${int(c.summary.carriers)}</span></a></li>`).join('')}</ul>`, 'cities') : `<p><a href="/state/?st=${st}&amp;live=1">Charts and every city in ${W}</a></p>`}
-${section(`How many trucks do ${W} carriers run?`, `<p class="muted">Carriers by number of trucks. Most are one-truck owner-operators.</p><div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${W} carriers by fleet size</caption><thead><tr><th class="l">Trucks</th><th>Carriers</th></tr></thead><tbody>${s.sizes.map((x) => `<tr><td class="l">${esc(noDash(x.label))}</td><td>${int(x.carriers)}</td></tr>`).join('')}</tbody></table></div></div>`)}
+${section(`How many trucks do ${W} carriers run?`, `<p class="muted">Carriers by number of trucks. Most are one-truck owner-operators.</p><div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${W} carriers by fleet size</caption><thead><tr><th class="l" data-type="num" data-sort-first="asc">Trucks</th><th>Carriers</th></tr></thead><tbody>${s.sizes.map((x) => `<tr><td class="l">${esc(noDash(x.label))}</td><td>${int(x.carriers)}</td></tr>`).join('')}</tbody></table></div></div>`)}
 <p><a href="/violations/?st=${st}">What inspectors write up in ${W}</a></p>`;
   const ratedN = (s.ratings.S || 0) + (s.ratings.C || 0) + (s.ratings.U || 0);
   const faq = [

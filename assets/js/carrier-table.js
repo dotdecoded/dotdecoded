@@ -14,7 +14,7 @@ const rateOf = (oos, insp) => (insp >= 5 ? oos / insp : null);
  */
 export function carrierTable(host, rows, meta, opts = {}) {
   const cols = [
-    ...(opts.rank ? [{ key: 'rank', label: '#', num: true, val: (r, i) => i + 1, html: (r, i) => i + 1 }] : []),
+    ...(opts.rank ? [{ key: 'rank', label: '#', num: true, val: (r, i) => i, html: (r, i) => i + 1 }] : []),
     { key: 'name', label: 'Carrier', val: (r) => r[C.name], html: (r) => `<a rel="nofollow" href="/carrier/?dot=${r[C.dot]}">${esc(nice(r[C.name]))}</a><br><small>USDOT ${r[C.dot]}${opts.city === false ? '' : ` · ${esc(nice(r[C.city]))}${opts.stateOf && opts.stateOf(r) ? `, ${esc(opts.stateOf(r))}` : ''}`}</small>`, cls: 'name' },
     { key: 'pu', label: 'Trucks', num: true, val: (r) => r[C.pu], html: (r) => int(r[C.pu]) },
     { key: 'drv', label: 'Drivers', num: true, val: (r) => r[C.drv], html: (r) => int(r[C.drv]) },
@@ -26,14 +26,14 @@ export function carrierTable(host, rows, meta, opts = {}) {
   let order = rows.map((r, i) => [r, i]);
   let sortKey = null, dir = 1;
   const render = () => {
-    host.innerHTML = `<div class="table-wrap"><table>
+    host.innerHTML = `<div class="table-wrap" tabindex="0" role="region" aria-label="${esc(opts.caption || 'Table')}"><table${opts.rank ? ' class="rk"' : ''}>
       ${opts.caption ? `<caption class="sr-only">${esc(opts.caption)}</caption>` : ''}
-      <thead><tr>${cols.map((c) => `<th scope="col" class="${c.num ? 'num' : ''}" ${sortKey === c.key ? `aria-sort="${dir > 0 ? 'ascending' : 'descending'}"` : ''}>${c.key === 'rank' ? c.label : `<button type="button" data-k="${c.key}">${c.label}</button>`}</th>`).join('')}</tr></thead>
+      <thead><tr>${cols.map((c) => `<th scope="col" class="${c.num ? 'num' : ''}" ${sortKey === c.key ? `aria-sort="${dir > 0 ? 'ascending' : 'descending'}"` : ''}><button type="button" data-k="${c.key}">${c.label}</button></th>`).join('')}</tr></thead>
       <tbody>${order.map(([r, i]) => `<tr>${cols.map((c) => `<td class="${c.num ? 'num' : ''} ${c.cls || ''}">${c.html(r, i)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length}" class="nodata">No carriers match.</td></tr>`}</tbody>
     </table></div>`;
     $$('th button', host).forEach((b) => b.addEventListener('click', () => {
       const k = b.dataset.k;
-      dir = sortKey === k ? -dir : (k === 'name' || k === 'rt' || k === 'vr' || k === 'dr' ? 1 : -1);
+      dir = sortKey === k ? -dir : (k === 'rank' || k === 'name' || k === 'rt' || k === 'vr' || k === 'dr' ? 1 : -1);
       sortKey = k;
       const col = cols.find((c) => c.key === k);
       order.sort((a, b) => {

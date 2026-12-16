@@ -315,7 +315,7 @@ function statesTable(host, rows, min) {
   const order = [...rows].sort(byName);
   let sortKey = 'name', dir = 1;
   const render = () => {
-    host.innerHTML = `<div class="table-wrap"><table class="viol-states">
+    host.innerHTML = `<div class="table-wrap" tabindex="0" role="region" aria-label="Violation counts and rates by place"><table class="viol-states">
       <caption class="sr-only">Violation counts and rates by place</caption>
       <thead><tr>${cols.map((c) => `<th class="${c.num ? 'num' : ''}" ${sortKey === c.key ? `aria-sort="${dir > 0 ? 'ascending' : 'descending'}"` : ''}><button type="button" data-k="${c.key}">${c.label}</button></th>`).join('')}</tr></thead>
       <tbody>${order.map((x) => `<tr>${cols.map((c) => `<td class="${c.num ? 'num' : ''}">${c.html(x)}</td>`).join('')}</tr>`).join('')}</tbody>

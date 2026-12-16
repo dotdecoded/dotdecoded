@@ -35,9 +35,9 @@ function render() {
       ${r.perLoadedMile != null ? tile('Per loaded mile', perMi(r.perLoadedMile), `With ${v('deadhead')}% empty`) : ''}
       ${r.withPay ? tile('With your pay', perMi(r.withPay.perMile), r.withPay.perLoadedMile != null ? `${usd(r.withPay.perLoadedMile)} per loaded mile` : `${usd(r.withPay.total, 0)} per month`, 'hl') : ''}
     </div>
-    ${rows.length ? `<div class="card"><h2>Per month</h2><div class="table-wrap"><table><thead><tr><th>Cost</th><th class="num">Month</th><th class="num">Per mile</th></tr></thead><tbody>
+    ${rows.length ? `<div class="card"><h2>Per month</h2><div class="table-wrap" tabindex="0" role="region" aria-label="Costs per month"><table data-sort><thead><tr><th><button type="button">Cost</button></th><th class="num"><button type="button">Month</button></th><th class="num"><button type="button">Per mile</button></th></tr></thead><tbody>
       ${rows.map(([k, x]) => `<tr><td>${k}</td><td class="num">${usd(x, 0)}</td><td class="num">${usd(x / v('miles'))}</td></tr>`).join('')}
-      <tr class="total"><td><b>Total</b></td><td class="num"><b>${usd(r.total, 0)}</b></td><td class="num"><b>${usd(r.perMile)}</b></td></tr>
+      <tr class="total" data-pin><td><b>Total</b></td><td class="num"><b>${usd(r.total, 0)}</b></td><td class="num"><b>${usd(r.perMile)}</b></td></tr>
     </tbody></table></div></div>` : ''}`;
 }
 

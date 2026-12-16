@@ -45,7 +45,7 @@ export function ratingCol() {
  * Returns { filter(fn) } to narrow the rows (resets to the first page, keeps the sort).
  */
 export function sortTable(host, rows, cols, opts = {}) {
-  const cs = [...(opts.rank ? [{ key: 'rank', label: '#', num: true, html: (r, i) => i + 1 }] : []), ...cols];
+  const cs = [...(opts.rank ? [{ key: 'rank', label: '#', num: true, asc: true, val: (r, i) => i, html: (r, i) => i + 1 }] : []), ...cols];
   const step = opts.pageSize || 0;
   const noun = opts.noun || ['carrier', 'carriers'];
   let base = rows.map((r, i) => [r, i]);
@@ -78,9 +78,9 @@ export function sortTable(host, rows, cols, opts = {}) {
     const vis = order.slice(0, shown);
     const all = pending ? opts.total : order.length;
     const left = all - vis.length;
-    host.innerHTML = `<div class="table-wrap"><table>
+    host.innerHTML = `<div class="table-wrap" tabindex="0" role="region" aria-label="${esc(opts.caption || 'Table')}"><table${opts.rank ? ' class="rk"' : ''}>
       ${opts.caption ? `<caption class="sr-only">${esc(opts.caption)}</caption>` : ''}
-      <thead><tr>${cs.map((c) => `<th class="${c.num ? 'num' : ''}" ${sortKey === c.key ? `aria-sort="${dir > 0 ? 'ascending' : 'descending'}"` : ''}>${c.key === 'rank' ? c.label : `<button type="button" data-k="${c.key}">${c.label}</button>`}</th>`).join('')}</tr></thead>
+      <thead><tr>${cs.map((c) => `<th class="${c.num ? 'num' : ''}" ${sortKey === c.key ? `aria-sort="${dir > 0 ? 'ascending' : 'descending'}"` : ''}><button type="button" data-k="${c.key}">${c.label}</button></th>`).join('')}</tr></thead>
       <tbody>${vis.map(([r, i]) => `<tr>${cs.map((c) => `<td class="${c.num ? 'num' : ''} ${c.cls || ''}">${c.html(r, i)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cs.length}" class="nodata">No ${noun[1]} match.</td></tr>`}</tbody>
     </table></div>
     ${left > 0 ? `<div class="lists-more"><span class="muted">Showing ${int(vis.length)} of ${int(all)} ${noun[1]}</span>

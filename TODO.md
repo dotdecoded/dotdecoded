@@ -24,6 +24,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 - [x] (2026-12-15) Data site `dotdecoded-data` at `data.dotdecoded.com`: data served cross-origin (ACAO *), main site artifact 127 MB without `data/`.
 - [x] (2026-12-15) Driver tools: left drawer with official state size and weight limits (never fleet card figures), G.O.A.L. card, axle-fix helper, Near me (city list preloaded, 10 s timeout). Rankings acceptance budget 47.5 KB.
 - [x] (2026-12-15) Docs: CLAUDE.md, docs/ROADMAP.md, this file.
+- [x] (2026-12-15) Sortable tables (owner request): every data table sorts by clicking a column header (▲/▼, aria-sort, keyboard), ranks and pinned rows kept, `assets/js/sortable.js` loaded on first click. Tables never hide columns on phones: they scroll in their own box with a sticky first column, a right-edge shade and a sticky header row (`sticky-head.js`). Branch `sortable-tables`.
 - [ ] Weekly history summaries (national, state, city counts) kept in git under `history/`, fuller per-carrier snapshot to Releases. Owner approved 2026-12-15. Next: scheduled workflow.
 
 ## Next (code)
