@@ -2,7 +2,16 @@
 
 The short checklist. Features, their data and the book's warnings are in docs/ROADMAP.md; feature numbers
 (#) are the book's ranked list. Rule: a change that finishes an item marks it `[x] (YYYY-MM-DD)` in the same
-commit, and new work gets an item here before it starts. Updated 2026-12-15.
+commit, and new work gets an item here before it starts. Updated 2026-12-16.
+
+## Work in progress (helpers' branches; each is ticked here with its date when the coordinator merges it)
+- [ ] `revoked-week`: #21 trucking authority revoked or inactive this week, national and state posts (Motus AuthHist `p9yb-q9bt`)
+- [ ] `page-weight`: acceptance budget failures (check and company views over budget because of the carrier shard; built assets served without comment lines)
+- [ ] `city-cargo`: #6 city x cargo posts ("Reefer trucking companies in Atlanta, GA")
+- [ ] `crash-posts`: #14 crash pages by state and county, #31 crash conditions
+- [ ] `insurance-history`: #18 insurance on file and cancellation history (Motus Complete Insur `6w58-hmdi`, InsHist `8smm-x75n`)
+- [ ] `driver-lists`: #9 lease-on lists, #22 rookie-friendly (safest companies to start your career)
+- [ ] Manual staged data cycle `stage-man-20261216` (`weekly-data.yml -f mode=staged -f parallel=4`, 4 fetch jobs a run): publishes the first data release with Motus authority and CDL schools; then record new post dates (`--record`, `scripts/published.json`)
 
 ## Done
 - [x] (2026-12-15) Static site, data build scripts, deploy workflow from the newest `data-*` release (f47889c, 6975950, 1600391)
@@ -24,7 +33,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 - [x] (2026-12-15) Tag Manager container sends page views to GA4 `G-47HTMM9Q9L`
 - [x] (2026-12-16) #13 CDL school finder (branch `cdl-schools`): `scripts/build-schools.mjs` reads FMCSA's Training Provider Registry download into `data/schools/`; `/us/cdl-schools/`, 49 state posts and 22 city posts (10+ public locations; 7 places and 2,663 small cities cut or folded), sortable tables, advice, FAQ, Article / ItemList / FAQPage schema, links from state and city hubs, home and `/states/`, `/about/#schools`
 
-## In progress (branches; coordinator merges)
+## Merged branches (2026-12-15 and 2026-12-16)
 - [x] (2026-12-15) Data site `dotdecoded-data` at `data.dotdecoded.com`: data served cross-origin (ACAO *), main site artifact 127 MB without `data/`.
 - [x] (2026-12-15) Driver tools: left drawer with official state size and weight limits (never fleet card figures), G.O.A.L. card, axle-fix helper, Near me (city list preloaded, 10 s timeout). Rankings acceptance budget 47.5 KB.
 - [x] (2026-12-15) Docs: CLAUDE.md, docs/ROADMAP.md, this file.
@@ -35,14 +44,15 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 
 ## Next (code)
 - [x] (2026-12-15) Weekly per-carrier snapshots stored outside the repo: `weekly-history.yml` attaches `snapshot-<week>.json.gz` to the Release `snap-<week>` (DOT, trucks, drivers, status, added, rating only). `SNAPSHOT=1` in build-data now writes to the gitignored `snapshots/`.
-- [x] (2026-12-16) Weekly data workflow `weekly-data.yml` (Mondays 08:00 UTC and January 1): builds all 56 places, guard (`scripts/check-data-release.mjs` + page build + check-pages) before anything is published, `data-YYYYMMDD-all56` release as Latest, dispatches `weekly-history.yml`, deploys the data site then this site, keeps the newest 4 `data-*` releases. Old `build-data.yml` retired. "Newest release" now sorts by `publishedAt`.
-- [ ] Owner: after merging, run `gh workflow run weekly-data.yml` once and watch it (first full build on a runner: time, memory, guard numbers). Needs the `DATA_DISPATCH_TOKEN` secret (Owner tasks) to deploy the data site. (2026-12-16: both one-shot dry runs without a token died on throttling; the staged mode replaces it, see the item above.)
+- [x] (2026-12-16) Weekly data workflow `weekly-data.yml` (first one-shot version; now staged over the weekend, see the staged item below): builds all 56 places, guard (`scripts/check-data-release.mjs` + page build + check-pages) before anything is published, `data-YYYYMMDD-all56` release as Latest, dispatches `weekly-history.yml`, deploys the data site then this site, keeps the newest 4 `data-*` releases. Old `build-data.yml` retired. "Newest release" now sorts by `publishedAt`.
+- [ ] First full build on runners: watch time, memory and guard numbers. (2026-12-16: both one-shot dry runs without a token died on throttling; the staged mode replaces it. `DATA_DISPATCH_TOKEN` is set. The manual cycle `stage-man-20261216` is running, see "Work in progress".)
 - [ ] dotdecoded-data `deploy.yml`: sort the default "newest data-* release" by `publishedAt`, not `createdAt` (createdAt is the target commit's date; same-commit releases tie). The weekly workflow always passes the tag, so only hand runs without `-f tag=` are affected.
 - [ ] Weekly releases add new post paths and cities, but nothing commits `scripts/published.json` (`build-pages.mjs --record`) or `scripts/city-coords.json` (`build-city-coords.mjs`) yet: new posts show the data date as `datePublished` until recorded, new cities are left out of Near me. Decide: a bot commit of those two files in `weekly-data.yml`, or record by hand after each month.
 - [x] (2026-12-16) History follow-ups, part 1: city page tiles with week and year moves and a city "week to week" table from 4 weeks; "left and joined the active list" line (from `census`) on home and state hubs. Both appear on their own once a second week (and its snapshot) is saved; checked with a scratch fixture.
 - [ ] History follow-ups: Tier 4 posts once enough weeks exist (#36 growth and #37 drops need a few weeks of snapshots, #38 survival needs a year or more).
 - [x] (2026-12-16) Blog layer (branch `blog`, `scripts/blog.mjs`, CLAUDE.md "Blog layer"): 7 national question posts under `/blog/<slug>/` (`BlogPosting`), `/blog/` newest first with excerpts (100 a page; older pages noindex), 5 topic hubs (`CollectionPage`), "Related posts" on every post, "Latest posts" on home, `/feed.xml` (RSS 2.0, 50 newest, honest dates), footer link; check-pages and acceptance cover the new kinds. +2.5 MB of site (127.1 to 129.6 MB), +13 indexable pages, +39 noindex index pages.
-- [ ] Blog follow-ups: after merging, `build-pages.mjs <site> --record` and commit `scripts/published.json` for the 7 question posts (until then they show the data date as published); a CDL schools question post once school data ships in the release, if it says more than `/us/cdl-schools/`; week-over-week question posts once `history/` has a few weeks.
+- [x] (2026-12-16) Blog follow-up: first-publish dates of the 7 question posts recorded in `scripts/published.json` (438d2c4).
+- [ ] Blog follow-ups: a CDL schools question post once school data ships in the release, if it says more than `/us/cdl-schools/`; week-over-week question posts once `history/` has a few weeks.
 - [x] (2026-12-16) New Year titles: every "(YEAR)" title, h1, description, headline, og:title and sitemap lastmod comes from the data date (`YEAR` in build-pages), and `weekly-data.yml` builds fresh data on January 1 (retry January 2), so posts say "(2027)" from New Year's Day. Checked with a faked 2027-01-01 build: 3,869 pages "(2027)", none "(2026)".
 - [x] (2026-12-16) National new-companies post `/us/new-this-week/` (owner 2026-12-16, "show all"): every place ranked by new registrations, top cities, every new company of the week (newest server-side, the rest on demand from the data site), sections for states below the 10-company post minimum; state posts list the whole week (no 50 cap); links from home, /states/, state hubs and state posts. Branch `new-us`.
 - [ ] Analytics events for list pages (city, ranking, state, new)
@@ -75,7 +85,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 - [ ] Sole proprietors' legal names on company views are personal names: keep as FMCSA publishes them?
 - [x] (2026-12-16) CDL schools: link a school's own website only when the registry file lists one (owner decision 2026-12-16); no link otherwise, never a guessed or searched site (branch `school-websites`: `webUrl()` in `build-schools.mjs`, `rel="nofollow ugc"` links on the school posts).
 - [ ] Google tag weight (186 KB gz first visit) vs a lighter option
-- [ ] Company view about 70 to 73 KB vs 65 KB budget: smaller carrier files (15 KB cap, about 2,400 more files) or accept
+- [ ] Company view about 70 to 73 KB vs its budget (67 KB, 72 on data layout 2; check and broker check 57.5 on layout 2 and over it on the 2026-12-15 release): smaller carrier files (15 KB cap, about 2,400 more files) or accept (branch `page-weight` is working on it)
 - [ ] Search range files 35 KB vs 16 KB (about 2,000 more files, lighter typing)
 - [x] (2026-12-16) Authority data: legacy `6eyk-hxee` (frozen 2026-05-14) dropped; authority and insurance now from Motus: official `inys-ebih` first, `b7hi-urve` (Motus Complete) for the rest, pending suspension notices from `nnvr-vhtn` (`scripts/authority.mjs`, CLAUDE.md "Operating authority (Motus)").
   - [ ] Follow-up: companies whose Motus business state differs from their census state are missed (GA 47 legacy-active carriers); look them up by USDOT for for-hire carriers with no entry, if the request count allows.

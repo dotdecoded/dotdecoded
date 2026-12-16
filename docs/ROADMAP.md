@@ -6,8 +6,9 @@ cheat sheet, FMCSA data catalog, competitor study). This file is that book disti
 code. It is a living file: when a change finishes or starts an item, update its status here in the same
 commit (see CLAUDE.md, "Way of working"). TODO.md is the short checklist of what to do next.
 
-Status was verified against the code on 2026-12-15 (branch `main` at d2727d0, plus the open branches
-`external-data` and `driver-tools`).
+Status was verified against the code on 2026-12-15 (branch `main` at d2727d0); rows touched by the 2026-12-16
+merges (#13, #16, #18, #20, #21, the blog layer, driver tools, weekly data) were updated on `main` at 438d2c4.
+Branches being built right now are listed in TODO.md, "Work in progress".
 
 - **done**: shipped on main and working.
 - **partly**: some of it is shipped; the "Status" column says what is missing.
@@ -24,7 +25,7 @@ Where the book and a later owner decision disagree, the decision wins. Read "Dec
 | b | **The site is a data blog of state, city and list posts.** No single-company pages in the sitemap and no new single-company pages. Company views (`/carrier/?dot=`) stay as noindex, nofollow lookups. | The book's "real company pages for 50+ truck fleets" (How it is built) and indexed "Swift vs Werner" comparison pages are **on hold** unless the owner reopens them. |
 | c | **Look: Bloomberg terminal / Wall Street data desk** (amber on near-black, ticker band, mono figures, dense tables). | The book's plainer look; "night mode with big text" is folded into the terminal theme. |
 | d | **Data moves to a separate Pages site, `dotdecoded-data`, served at `data.dotdecoded.com`** (in progress on branch `external-data`). The main site keeps only pages; browsers fetch JSON from `DATA_BASE`. | The book keeps data and pages in one site. This also frees most of the 1 GB GitHub Pages limit. |
-| e | **Driver tools** (in progress on branch `driver-tools`): a left drawer with official state size and weight limits (never the fleet card figures), a G.O.A.L. (Get Out And Look) card, an axle-fix helper, and "Near me" (closest city page, computed in the browser from Census Gazetteer coordinates). | Adds tools the book does not list; extends the axle weight calculator (part 12). |
+| e | **Driver tools** (**done** 2026-12-15, merged from branch `driver-tools`): a left drawer with official state size and weight limits (never the fleet card figures), a G.O.A.L. (Get Out And Look) card, an axle-fix helper, and "Near me" (closest city page, computed in the browser from Census Gazetteer coordinates). | Adds tools the book does not list; extends the axle weight calculator (part 12). |
 | f | **Hosting: still GitHub Pages.** | The book says GitHub Pages terms do not allow running an online business there and recommends Cloudflare Pages once ads or money start. **Open owner decision: must be settled before adding ads, paid listings, featured spots or any income.** |
 | g | **Tables**: every data table sorts by clicking its column headers; on small screens tables never hide columns, they scroll sideways in their own box with the first column and the header row kept in view (2026-12-15, **done**, branch `sortable-tables`). | The book's phone tables that drop secondary columns. |
 | h | **Colour themes (2026-12-16)**: the default palette is "market", a finance-portal look (white, deep violet accent, market green and red), with a dark variant; the amber terminal palette stays as the alternative, picked in the footer. Colours only: no other site's name, logo or fonts. | Decision c: the look stays a data desk (ticker, mono figures, dense tables); amber is no longer the default. |
@@ -142,7 +143,7 @@ Tier 4: 0 done, 0 partly, 5 not started (36 to 38 unblocked by the weekly histor
 | Cost to start a trucking company (part 11) | EIA, ATRI | **done**: `/tools/cost/` | An estimate, not financial advice |
 | Rate per mile calculator (part 12) | EIA | **done**: `/tools/rate/` | Label as an estimate |
 | Hours-of-service calculator (part 12) | Federal rules | **done**: `/tools/hos/` | A planning tool, not a log; re-check rules yearly |
-| Axle weight and tandem slide (part 12) | Federal limits | **done**: `/tools/axle/`; axle-fix helper in the driver drawer **in progress** (decision e) | States differ; re-weigh after sliding |
+| Axle weight and tandem slide (part 12) | Federal limits | **done**: `/tools/axle/`; axle-fix helper in the driver drawer **done** 2026-12-15 (decision e) | States differ; re-weigh after sliding |
 | Trucking glossary (part 13) | Written once | **partly**: one `/glossary/` page with anchors; the book wants one page per term | Write it yourself |
 | QuizBuffet link-up (part 13) | Both sites | **not started** (no links either way) | Original questions only |
 | First-year driver guide (part 13) | Own experience + FMCSA | **not started** | Mark it as experience; pay claims general or sourced |
