@@ -8,8 +8,8 @@
 // Quality bar (no thin pages), in this order, each cut counted for the build report:
 //   - the city has a hub page (CITY_PAGE_MIN, and its biggest list kept);
 //   - short: fewer than MIN_ROWS listed fleets after dropping implausible sizes (cut.cityCargoShort);
-//   - thin (CITY_CARGO_MIN, cut.cityCargoThin): fewer than 50 carriers in the city tick the box, or the
-//     fleets listed have fewer than 10 inspected, 200 inspections or 5 fleets with a vehicle rate of
+//   - thin (CITY_CARGO_MIN, cut.cityCargoThin): fewer than 100 carriers in the city tick the box, or the
+//     fleets listed have fewer than 15 inspected, 300 inspections or 7 fleets with a vehicle rate of
 //     their own (5+ vehicle inspections), so the page could not compare them with anything;
 //   - same as the city: the top rows share DUP_OVERLAP or more with the city's biggest fleets, which
 //     the hub already shows (cut.cityCargoDupCity), or with a cargo list kept before it in this city
@@ -47,7 +47,7 @@ const BOX = {
   crgo_garbage: 'Garbage, Refuse, Trash', crgo_passengers: 'Passengers',
 };
 /** Minimums for a city x cargo post (see the header). Same idea as CITY_PAGE_MIN for a city hub, at list scale. */
-export const CITY_CARGO_MIN = { carriers: 50, inspected: 10, insp: 200, rated: 5 };
+export const CITY_CARGO_MIN = { carriers: 100, inspected: 15, insp: 300, rated: 7 }; // owner 2026-12-16: the tighter bar, about 1,500 posts
 const thin = (it, R) => it.carriers < CITY_CARGO_MIN.carriers || it.rows.filter((r) => r[R.vi] + r[R.di] > 0).length < CITY_CARGO_MIN.inspected
   || it.rows.reduce((a, r) => a + r[R.vi] + r[R.di], 0) < CITY_CARGO_MIN.insp || it.rows.filter((r) => r[R.vi] >= 5).length < CITY_CARGO_MIN.rated;
 export const cityCargoSlug = (k) => `cargo-${k}`;
