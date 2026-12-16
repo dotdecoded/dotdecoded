@@ -17,6 +17,7 @@ import { STATE_NAMES } from '../assets/js/states.js';
 import { slugify } from '../assets/js/datalayout.js';
 import { crashPagePath, crashCountyPath, statePagePath, STATES_HUB } from '../assets/js/paths.js';
 import { WEATHER, LIGHT, SURFACE } from './crash-place.mjs';
+import { sourceText } from '../assets/js/source.js';
 
 export const CRASH_STATE_MIN = 100;   // crashes in 24 months for a state post
 export const CRASH_COUNTY_MIN = 300;  // crashes in 24 months for a county post (needs the county's detail block)
@@ -170,8 +171,8 @@ export function crashPages(H, C) {
     const dir = Math.abs(chg) < 0.03 ? 'about the same as' : chg > 0 ? `up ${pct(chg)} from` : `down ${pct(-chg)} from`;
     return `From ${mShort(from)} to ${mShort(to)}, ${int(cur)} crashes were reported, ${dir} the same months a year earlier (${int(prev)}). The last ${LAG_MONTHS} months are left out: states are still sending in those reports.`;
   };
-  const asOfLine = `<p class="src">Data as of ${esc(longDate(H.BUILT))}. Crashes from ${esc(WIN)}. Source: FMCSA Crash File on data.transportation.gov. <a href="/about/#crashes">How we count crashes</a>.</p>`;
-  const src = `<p class="src">Source: ${crashSrc ? `<a href="${esc(crashSrc.url)}">${esc(crashSrc.name)}</a>` : 'FMCSA Crash File'} (FMCSA, from state police crash reports), crashes from ${esc(WIN)}, data as of ${esc(longDate(H.BUILT))}. A crash is in the file when a large truck or bus was involved and someone died, someone was hurt and taken for treatment, or a vehicle was towed away. Each crash is counted once, however many trucks and buses were in it, and placed where it happened. ${FAULT} County names from the crash file's own county codes. States send reports weeks to months after a crash, so the latest months still grow.</p>`;
+  const asOfLine = `<p class="src">${esc(sourceText(longDate(H.BUILT)))} Crashes from ${esc(WIN)}. <a href="/about/#crashes">How we count crashes</a>.</p>`;
+  const src = `<p class="src">${esc(sourceText(longDate(H.BUILT)))} Crashes from ${esc(WIN)}, from state police crash reports. A crash is counted when a large truck or bus was involved and someone died, someone was hurt and taken for treatment, or a vehicle was towed away. Each crash is counted once, however many trucks and buses were in it, and placed where it happened. ${FAULT} County names come from FMCSA's own county codes. States send reports weeks to months after a crash, so the latest months still grow.</p>`;
   const dataset = (nameTxt, desc, place, p) => ({
     '@context': 'https://schema.org', '@type': 'Dataset', name: nameTxt, description: desc, url: `${ORIGIN}${p}`,
     temporalCoverage: `${H.isoDay(meta.window.start)}/${H.isoDay(meta.window.end)}`,
@@ -326,7 +327,7 @@ ${crashAdvice('the US', f, null, '', '', true)}`;
     const top5 = byN.slice(0, 5);
     const faq = [
       ['Which state has the most truck crashes?', `${esc(name(byN[0]))}, with ${int(C.data[byN[0]].total.n)} crashes involving a large truck or bus from ${esc(WIN)}${byN[1] ? `, then ${esc(name(byN[1]))} (${int(C.data[byN[1]].total.n)})` : ''}.`],
-      ['How many people die in truck crashes in the US?', `${int(b.killed)} people died in ${int(b.fatal)} crashes involving a large truck or bus reported from ${esc(WIN)}, in the FMCSA Crash File.`],
+      ['How many people die in truck crashes in the US?', `${int(b.killed)} people died in ${int(b.fatal)} crashes involving a large truck or bus reported from ${esc(WIN)}, in FMCSA data.`],
       ['What share of truck crashes kill someone?', `${pct(f.fatalShare)} nationally. On dark roads without street lights it was ${ps(f.darkNoLightFatal)}, in daylight ${ps(f.dayFatal)}.`],
       ['Do these numbers show who caused the crashes?', `No. ${FAULT}`],
     ];

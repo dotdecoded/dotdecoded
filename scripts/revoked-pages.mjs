@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { revokedHead, revokedRow, reasonShort, reasonKind, isBrokerType } from '../assets/js/revoked-week.js';
 import { revokedPagePath } from '../assets/js/paths.js';
+import { sourceText } from '../assets/js/source.js';
 
 export const REVOKED_US_PATH = revokedPagePath('US');
 const US_SHOW = 100;      // newest companies pre-rendered on the national post; the rest load on demand
@@ -108,12 +109,9 @@ export function revokedPosts(h) {
     return advice(gen, drv, shp);
   }
 
-  const srcFor = (reasonsNote = true) => {
-    const s = meta.sources || {};
-    const hist = s.authHist, census = s.census;
-    return `<p class="src">Sources: ${hist ? `<a href="${esc(hist.url)}">${esc(hist.name)}</a>` : 'FMCSA Motus Complete AuthHist'} for each status change, its date and FMCSA's reason${reasonsNote ? ' (where a reason names the person who filed something, that name is left out; internal ticket numbers are dropped)' : ''}; ${census ? `<a href="${esc(census.url)}">${esc(census.name)}</a>` : 'the FMCSA Company Census File'} for names, cities and trucks, which each company reports itself. FMCSA labels the AuthHist file a validation copy, not an official production publication. Statuses change daily: confirm a company's live record on <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a> before you rely on it.</p>`;
-  };
-  const intro = (n) => `<p class="src">Status changes dated ${esc(longDate(addDays(n.from, 1)))} to ${esc(longDate(n.asOf))}, data as of ${esc(longDate(meta.builtAt.slice(0, 10)))}. Source: FMCSA public data on data.transportation.gov. <a href="/about/#revoked">How we build this list</a>.</p>`;
+  // Visible source lines say only "FMCSA data" with the date (owner, 2026-12-16); the dataset names are on /about/#revoked.
+  const srcFor = (reasonsNote = true) => `<p class="src">${esc(sourceText(longDate(meta.builtAt.slice(0, 10))))} Each status change, its date and FMCSA's reason come from FMCSA's authority history${reasonsNote ? ' (where a reason names the person who filed something, that name is left out; internal ticket numbers are dropped)' : ''}; names, cities and trucks from FMCSA's company census, which each company reports itself. FMCSA labels its authority history a validation copy, not an official production publication. Statuses change daily: confirm a company's live record on <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a> before you rely on it.</p>`;
+  const intro = (n) => `<p class="src">Status changes dated ${esc(longDate(addDays(n.from, 1)))} to ${esc(longDate(n.asOf))}. ${esc(sourceText(longDate(meta.builtAt.slice(0, 10))))} <a href="/about/#revoked">How we build this list</a>.</p>`;
   const dates = (n, latest) => {
     const lastmod = isoDay(latest && latest <= n.asOf ? latest : n.asOf);
     const start = isoDay(addDays(n.from, 1));

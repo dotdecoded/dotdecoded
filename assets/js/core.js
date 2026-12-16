@@ -6,6 +6,7 @@
 // (data/meta.json is served at DATA_BASE + 'meta.json'). The data is not in this site's Pages artifact.
 // Fallback if the custom domain fails: 'https://dotdecoded.github.io/dotdecoded-data/'. The deploy workflow and
 // tests/acceptance.mjs read this line: keep it one line with a single-quoted URL ending in '/'.
+import { SOURCE } from './source.js'; // the ticker label, same wording as every source line
 export const DATA_BASE = 'https://data.dotdecoded.com/';
 /** 'data/x.json' -> DATA_BASE + 'x.json'; any other path is left alone. */
 export const dataUrl = (p) => (p.startsWith('data/') ? DATA_BASE + p.slice(5) : p);
@@ -180,7 +181,7 @@ const pageType = (p) => p.replace(/^\/|\/$|\.html$/g, '').replace(/^tools\/(?=.)
 /** The ticker band: a live label, then the items twice (the copy is aria-hidden) so the CSS scroll loops
  *  without a gap. Same markup as the band scripts/build-pages.mjs writes into the article pages. */
 export function tickerHtml(items) {
-  return `<span class="tk-live"><i class="pulse"></i>FMCSA public data</span><div class="tk-win"><div class="tk-track">${items.join('')}<span class="tk-dup" aria-hidden="true">${items.join('')}</span></div></div>`;
+  return `<span class="tk-live"><i class="pulse"></i>${SOURCE}</span><div class="tk-win"><div class="tk-track">${items.join('')}<span class="tk-dup" aria-hidden="true">${items.join('')}</span></div></div>`;
 }
 
 export function layout(active) {
@@ -188,7 +189,7 @@ export function layout(active) {
   const pre = !!document.querySelector('.site-header');
   if (!pre) document.body.insertAdjacentHTML('afterbegin', `
     <a class="skip" href="${location.pathname}#main">Skip to content</a>
-    <div class="ticker" aria-label="FMCSA data at a glance"><div class="wrap" id="ticker" tabindex="-1"><span class="tk-live"><i class="pulse"></i>FMCSA public data</span><div class="tk-win"><div class="tk-track"><span>Loading</span></div></div></div></div>
+    <div class="ticker" aria-label="FMCSA data at a glance"><div class="wrap" id="ticker" tabindex="-1"><span class="tk-live"><i class="pulse"></i>${SOURCE}</span><div class="tk-win"><div class="tk-track"><span>Loading</span></div></div></div></div>
     <header class="site-header"><div class="wrap">
       <a class="logo" href="/" aria-label="DOTDecoded home">DOT<span>Decoded</span></a>
       <nav class="site-nav" aria-label="Main">

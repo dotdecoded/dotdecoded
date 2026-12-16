@@ -4,6 +4,7 @@
 // verdict about the company.
 import { getJSON, esc, int, date, plural, track } from './core.js';
 import { insurancePath, insuranceFromFile, INS_REASONS } from './datalayout-insurance.js';
+import { sourceText } from './source.js';
 
 const TYPE = { liability: 'Liability (BIPD)', cargo: 'Cargo', bond: 'Surety bond', trust: 'Trust fund', other: 'Other filing' };
 const ENDED = { cancel: 'Cancelled', replaced: 'Replaced by a new filing', namechange: 'Ended with a name change', other: 'Ended, no reason given' };
@@ -43,10 +44,9 @@ export function insuranceSummary(rec) {
   return parts.join(' ');
 }
 
+// Visible source line: just "FMCSA data" and the date (owner, 2026-12-16); the two Motus files are named on /about/#insurance.
 function sourceLine(rec, saferUrl) {
-  const s = rec.src || {};
-  const link = (x, fallback) => (x?.url ? `<a href="${esc(x.url)}">${esc(x.name || fallback)}</a>` : esc(fallback)) + (x?.updated ? ` (updated ${date(x.updated)})` : '');
-  return `Source: ${link(s.insurance, 'FMCSA Motus Complete Insur')} for filings on file and ${link(s.insHistory, 'FMCSA Motus Complete InsHist')} for ended filings, data built ${date(rec.asOf)}. FMCSA labels both a validation copy, not an official production publication. The files do not say who ended a filing or why. Filings change daily: check the <a href="${saferUrl}">live SAFER record</a>.`;
+  return `${esc(sourceText(date(rec.asOf)))} FMCSA labels its insurance history a validation copy, not an official production publication. The records do not say who ended a filing or why. Filings change daily: check the <a href="${saferUrl}">live SAFER record</a>.`;
 }
 
 function docketBlock(d, rec, compact) {

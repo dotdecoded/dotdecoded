@@ -237,7 +237,7 @@ const TICKER = (() => {
   const hs = [H_WEEK, H_YEAR].filter(Boolean).map((h) => [h, histRow(h, 'US')]).filter(([, o]) => o);
   if (hs.length) items.splice(5, 0, ...[['US carriers', 'carriers'], ['US trucks', 'powerUnits']].map(([k, f]) => `<span>${k}<b>${int(us[f])}</b>${hs.map(([h, o]) => chgCount(us[f], o[f], h).replace('<span class="dn dn-flat">', '<i class="dn">').replace(/<\/span>$/, '</i>')).join('')}</span>`));
   // One copy only, to keep pages light; static-page.js (core.js layout) adds the looping copy.
-  return `<span class="tk-live"><i class="pulse"></i>FMCSA public data</span><div class="tk-win"><div class="tk-track">${items.join('')}</div></div>`;
+  return `<span class="tk-live"><i class="pulse"></i>${SOURCE}</span><div class="tk-win"><div class="tk-track">${items.join('')}</div></div>`;
 })();
 const plain = (h) => String(h).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
 
@@ -1341,7 +1341,7 @@ function categorySection() {
   const notes = `<p class="muted">A company can haul several kinds of freight, so it can sit in several rows and the shares add up to more than 100%. Cargo rows are the boxes a company ticks on its MCS-150 registration (hazmat: FMCSA's hazmat flag); there is no equipment type, so "flatbed" means freight that usually rides on flatbeds. Interstate and intrastate are the operation on file, for-hire and private the company's class (a company can be both).</p>
 <p class="muted">Trucks (power units; buses for passenger carriers) and drivers are what each company reports on its MCS-150, unchecked. Some filings cannot be real: summed as filed, the US would have ${int(Math.round(CAT_ALL.filed / 1e6))} million trucks. We count a company's trucks and drivers only when both look possible, and leave out the ${int(left)} companies (${pct(left / CAT_ALL.carriers, 2)}) reporting 100 or more trucks with over 20 trucks per driver, 100 or more drivers with over 20 drivers per truck, or 1,000 or more of either with no roadside inspection in 24 months; they still count as carriers. Median fleet: half of the counted companies run this many trucks or fewer.</p>
 <p class="muted">Vehicle OOS: share of the category's vehicle inspections from ${WIN_FROM} to ${WIN_TO} that ended out of service, against ${pct(CAT_REF)} for all active carriers (▲ above, worse; ▼ below, better).</p>
-<p class="src">Source: FMCSA data, as of ${esc(longDate(BUILT))}.</p>`;
+<p class="src">${esc(sourceText(longDate(BUILT)))}</p>`;
   return section('How many companies, trucks and drivers are in each kind of trucking?', lead + table + notes, 'categories');
 }
 
@@ -1354,7 +1354,7 @@ const lo = ranked[0], hi = ranked[ranked.length - 1];
 {
   const p = STATES_HUB;
   const t = 'Best trucking companies by state';
-  const desc = `Trucking companies in ${statePagesBuilt.size} US states and territories: safest and biggest fleets, out-of-service rates and city lists, from FMCSA public data (${YEAR}).`;
+  const desc = `Trucking companies in ${statePagesBuilt.size} US states and territories: safest and biggest fleets, out-of-service rates and city lists, from ${SOURCE} (${YEAR}).`;
   const answer = `${statePagesBuilt.size} states and territories have a page here. ${lo && hi ? `${stateLink(lo)} has the lowest truck out-of-service rate (${pct(vrOf(lo))}) and ${stateLink(hi)} the highest (${pct(vrOf(hi))}).` : ''}`;
   const body = `${prose([`Pick a state to see how its trucking companies do at roadside inspections, how it compares with its neighbors, its cities, and its safest and biggest fleets. Nationally, ${pct(NAT.vehicleOosRate)} of vehicle inspections and ${pct(NAT.driverOosRate)} of driver inspections ended out of service between ${WIN_FROM} and ${WIN_TO}.`])}
 ${section('How do the states compare?', OOS_NOTE_ARROWS + allStatesTable('Trucking companies by state'))}

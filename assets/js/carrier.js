@@ -225,7 +225,7 @@ function render(c, meta) {
   $('#main').innerHTML = `
     <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › <a href="/state/?st=${esc(c.st)}">${esc(stName)}</a> › ${cityKnown ? `<a href="/city/?st=${c.st}&city=${esc(c.citySlug)}">${esc(nice(c.city))}</a>` : esc(nice(c.city))} › USDOT ${c.dot}</nav>
     <section class="carrier-head">
-      <div class="print-head" aria-hidden="true"><b>DOTDecoded</b> company report · Data built ${date(meta.builtAt.slice(0, 10))} · Live record: ${esc(saferUrl(c.dot))}</div>
+      <div class="print-head" aria-hidden="true"><b>DOTDecoded</b> company report · ${esc(sourceText(date(meta.builtAt.slice(0, 10))).replace(/\.$/, ''))} · Live record: ${esc(saferUrl(c.dot))}</div>
       <div class="title-row">
         <h1>${esc(nice(c.name))}</h1>
         <div class="page-actions">

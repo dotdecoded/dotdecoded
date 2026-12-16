@@ -34,7 +34,7 @@ async function render() {
   if (my !== seq) return;
   trackCalc('mcs150', { found: !!c, dot, status: c ? updateStatus(dot, c.mcs150, t) : 'not-in-data' });
   const box = $('#carrier');
-  const asOf = meta?.builtAt ? ` (data built ${date(meta.builtAt.slice(0, 10))})` : '';
+  const asOf = meta?.builtAt ? ` (as of ${date(meta.builtAt.slice(0, 10))})` : '';
   const safer = '<a href="https://safer.fmcsa.dot.gov/CompanySnapshot.aspx">FMCSA SAFER</a>';
   if (!c) {
     box.innerHTML = `<h2>Last update on file</h2><p>USDOT ${dot} isn’t in our data${asOf}. We only list active carriers based in ${meta?.states?.length ? esc(coveragePhrase(meta.states.map((x) => x.st))) : 'the places we cover'}. The due date above still applies; check your last update on ${safer}.</p>`;

@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { decodeCarrier } from '../assets/js/datalayout.js';
 import { rankingPagePath } from '../assets/js/paths.js';
+import { sourceText } from '../assets/js/source.js';
 import { matchTrainers, trainerKey, TRAINER_RULES } from './trainers.mjs';
 
 export const TRAIN_SLUG = 'company-cdl-training';
@@ -88,9 +89,9 @@ export function createDriverLists(h) {
       trucks: rows.reduce((a, r) => a + r[R.pu], 0), drivers: rows.reduce((a, r) => a + r[R.drv], 0),
       combined: sum.vi + sum.di ? (sum.vo + sum.do) / (sum.vi + sum.di) : null, cond: rows.filter((r) => r[R.rating] === 'C').length };
   };
-  const regLink = schMeta ? `<a href="${esc(schMeta.source.url)}">FMCSA's Training Provider Registry</a>` : '';
-  const intro = () => `<p class="src">Data as of ${esc(longDate(BUILT))}; training registry list as of ${esc(longDate(ASOF))}. Inspections and crashes over 24 months. Sources: FMCSA public data on data.transportation.gov and ${regLink}. <a href="/about/#training">How we tie the two</a>.</p>`;
-  const src = () => sources.replace('</p>', ` Training programs: ${regLink}, <a href="${esc(schMeta.source.file)}">list of all registered training locations</a> as of ${esc(longDate(ASOF))}. The registry has no USDOT numbers: a program is tied to a company only when the names match exactly and only one active company has that name, so a fleet can be missing here.</p>`);
+  // Visible source lines say only "FMCSA data" with the date (owner, 2026-12-16); the registry is named on /about/#training.
+  const intro = () => `<p class="src">${esc(sourceText(longDate(BUILT)))} Training programs as registered with FMCSA as of ${esc(longDate(ASOF))}. Inspections and crashes over 24 months. <a href="/about/#training">How we tie the two</a>.</p>`;
+  const src = () => sources.replace('</p>', ` Training programs as registered with FMCSA as of ${esc(longDate(ASOF))}. The registry has no USDOT numbers: a program is tied to a company only when the names match exactly and only one active company has that name, so a fleet can be missing here.</p>`);
   const WHAT = 'Since February 7, 2022, anyone getting a first Class A or Class B CDL must first finish entry-level driver training with a provider on FMCSA\'s Training Provider Registry.';
   const NOT_HIRING = 'The registry shows that a company trains new drivers. It does not say whether the company is hiring, who it accepts, or what the training costs.';
 
