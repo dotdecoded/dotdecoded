@@ -5,7 +5,7 @@ import { badge, OPERATION, suspectSize } from './safety.js';
 import { coveragePhrase } from './coverage.js';
 import { rememberLookup } from './recent.js';
 import { lazyAutocomplete } from './lazyac.js';
-import { entryStatus, STATUS_BADGE, nonCarrierKind, authoritySummary } from './authority.js';
+import { entryStatus, STATUS_BADGE, nonCarrierKind, authoritySummary, suspText } from './authority.js';
 
 layout('check');
 const form = $('#check-form'), input = $('#check-q'), out = $('#check-out');
@@ -39,11 +39,12 @@ async function main() {
   else if (q) { input.value = q; await run(q); }
 }
 
-/** Source line; names the Motus authority file only when the company shown has entries from it. */
+/** Source line: census, every authority file in meta.sources (Motus since 2026-12-16; older releases name the legacy file and Motus only when used), OOS orders. */
 function setSource(motus) {
-  const link = (s) => `<a href="${esc(s.url)}">${esc(s.name)}</a>`;
-  const mot = motus && meta.sources.motus ? `, ${link(meta.sources.motus)}${meta.sources.motus.updated ? ` (updated ${date(meta.sources.motus.updated)})` : ''}` : '';
-  $('#check-src').innerHTML = `Source: ${link(meta.sources.census)} (updated ${date(meta.sources.census.updated)}), ${link(meta.sources.authority)}${mot} and ${link(meta.sources.oosOrders)}. Data built ${date(meta.builtAt.slice(0, 10))}. Registrations change daily; SAFER has the live record.`;
+  const link = (s) => `<a href="${esc(s.url)}">${esc(s.name)}</a>${s.updated ? ` (updated ${date(s.updated)})` : ''}`;
+  const s = meta.sources;
+  const authFiles = s.suspensions ? [s.authority, s.motus, s.suspensions] : [s.authority, ...(motus && s.motus ? [s.motus] : [])];
+  $('#check-src').innerHTML = `Source: ${[s.census, ...authFiles.filter(Boolean)].map(link).join(', ')} and ${link(s.oosOrders)}. Data built ${date(meta.builtAt.slice(0, 10))}. Registrations change daily; SAFER has the live record.`;
 }
 
 function setUrl(o) {
@@ -139,6 +140,7 @@ function result(c, p, via = p.type === 'mc' ? 'mc' : 'dot') {
   else if (sum.warnNoActive) notes.push(['warn', 'No active operating authority', 'Registered as for-hire, but none of its operating authorities is active in our data. For-hire companies need active authority to haul freight across state lines.']);
   if (!authUnknown && sum.brokerOnly) notes.push(['info', `Registered as ${sum.brokerOnly}, not as a motor carrier`, `Its active operating authority is as ${sum.brokerOnly}, which arranges freight for other companies to haul. It holds no active or pending motor-carrier authority in our data. Worth knowing if the offer is for a driving job.`]);
   if (!authUnknown) for (const a of mcs) if (a.revPend && !a.revUnknown) notes.push(['warn', `Authority revocation pending (${esc(a.docket)})`, 'FMCSA has started revoking this authority, often because insurance lapsed.']);
+  for (const a of sum.suspended) notes.push(['warn', `Suspension notice served (${esc(a.docket)})`, esc(suspText(a, date))]);
   if (!c.insp) notes.push(['info', 'No roadside inspections in the last 24 months', 'Common for small and local companies. On its own it says little.']);
 
   setSource(sum.motus);

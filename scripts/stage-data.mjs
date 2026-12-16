@@ -6,7 +6,7 @@
  * runner (fresh IP), so throttling is spread out instead of piling up in one long job.
  * Owner decision 2026-12-16. Driven by .github/workflows/weekly-data.yml; the rules live in stage-lib.mjs.
  *
- * Parts (114): global (national averages, OOS orders, dataset dates, licensing reach, Motus pull),
+ * Parts (114): global (national averages, OOS orders, dataset dates, Motus suspension notices),
  * data-<ST> x 56 (build-data.mjs BUILD_PHASE=state; needs global), viol-<ST> x 56 (build-violations.mjs
  * VIOL_PARTS_ONLY=1), schools (build-schools.mjs; optional, as in the one-shot build). Each part is
  * part-<id>.tar.gz plus part-<id>.json (sha256, bytes, fetch start and end), uploaded in that order.

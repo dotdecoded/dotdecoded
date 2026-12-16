@@ -209,7 +209,7 @@ function authorityText(c) {
     const st = entryStatus(a);
     const [cls, word] = STATUS_BADGE[st === 'pending' ? 'inactive' : st]; // pending keeps its own badge below, as before
     const kind = nonCarrierKind(a);
-    return `<div class="auth-line"><span class="num">${esc(a.docket)}</span> ${badge(cls, word)}${a.revPend && !a.revUnknown ? ` ${badge('bad', 'Revocation pending')}` : ''}${a.appPend ? ` ${badge('warn', 'Application pending')}` : ''}${kind ? ` <small class="muted">${esc(kind)}</small>` : ''}</div>`;
+    return `<div class="auth-line"><span class="num">${esc(a.docket)}</span> ${badge(cls, word)}${a.revPend && !a.revUnknown ? ` ${badge('bad', 'Revocation pending')}` : ''}${a.susp && isActive(a) ? ` ${badge('bad', 'Suspension notice')} <small class="muted">takes effect ${date(a.susp.effective)}</small>` : ''}${a.appPend ? ` ${badge('warn', 'Application pending')}` : ''}${kind ? ` <small class="muted">${esc(kind)}</small>` : ''}</div>`;
   }).join('') + (brokerOnly ? `<small class="cell-note">Registered as ${esc(brokerOnly)}, not as a motor carrier</small>` : '');
 }
 

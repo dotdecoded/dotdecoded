@@ -2,8 +2,10 @@
 // Two shapes of c.auth entries:
 //   Licensing file (L&I):  { docket, common, contract, broker: 'A'|'I'|'N', appPend, revPend, ... }
 //     MC dockets: common/contract = motor-carrier authority. FF dockets: common/contract = freight-forwarder authority.
-//   Motus file (src 'motus'): { docket, carrier, broker, forwarder: 'A'|'I'|'N', appPend, revUnknown: 1, src, type, status, ... }
-// Motus entries have no common/contract/revPend; revUnknown means "we can't say", never "no revocation".
+//   Motus, one row (src 'motus', releases before 2026-12-16): { docket, carrier|broker|forwarder: 'A'|'I'|'N', appPend, revUnknown: 1, src, type, status, ... }
+//   Motus, one docket (src 'motus', ops, since 2026-12-16): { docket, carrier?, broker?, forwarder?, appPend, ops: [{ type, status }],
+//     susp?: { served, effective } (an involuntary suspension notice not yet in effect), ... } (datalayout.js motusAuthEntry)
+// Motus entries have no common/contract/revPend. revUnknown (old rows) means "we can't say", never "no revocation".
 
 const rank = { A: 2, I: 1 };
 const best = (...xs) => xs.reduce((m, s) => ((rank[s] || 0) > (rank[m] || 0) ? s : m), 'N');
@@ -69,7 +71,7 @@ export function authoritySummary(c) {
   const brokerActive = ks.some((k) => k.broker === 'A');
   const fwdActive = ks.some((k) => k.forwarder === 'A');
   const carrierDocket = list.some((a) => (a.src === 'motus'
-    ? a.carrier === 'A' || a.carrier === 'I' || /carrier/i.test(a.type || '')
+    ? a.carrier === 'A' || a.carrier === 'I' || /carrier/i.test(a.type || '') || (a.ops || []).some((o) => !/^(Broker|Freight Forwarder)/i.test(o.type))
     : /^MC/i.test(a.docket || '')));
   const active = statuses.includes('active'), pending = statuses.includes('pending');
   const withdrawn = statuses.length > 0 && statuses.every((s) => s === 'withdrawn');
@@ -84,5 +86,10 @@ export function authoritySummary(c) {
       ? (brokerActive && fwdActive ? 'a broker and freight forwarder' : brokerActive ? 'a broker' : 'a freight forwarder')
       : '',
     motus: list.some((a) => a.src === 'motus'),
+    // Dockets with an involuntary suspension notice served but not yet in effect (Motus, since 2026-12-16).
+    suspended: list.filter((a) => a.susp && isActive(a)),
   };
 }
+
+/** One sentence for a pending suspension notice; dates are YYYYMMDD, fmt formats one. Facts only. */
+export const suspText = (a, fmt) => `FMCSA served a notice on ${fmt(a.susp.served)} that this authority will be suspended on ${fmt(a.susp.effective)}, in our data. A common cause is cancelled insurance; the company can still file new insurance before that date. Check the live SAFER record for the current status.`;

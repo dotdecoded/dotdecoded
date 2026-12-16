@@ -5,7 +5,7 @@ import {
 import { badge, oosVerdict, RATING, OPERATION, suspectSize } from './safety.js';
 import { placeName } from './states.js';
 import { isSaved, toggleSaved, storageWorks } from './saved-store.js';
-import { isActive, entryStatus, authoritySummary, kinds as authKinds, STATUS_BADGE } from './authority.js';
+import { isActive, entryStatus, authoritySummary, kinds as authKinds, STATUS_BADGE, suspText } from './authority.js';
 
 layout('search');
 main().catch(fail);
@@ -116,7 +116,7 @@ function render(c, meta) {
   const stName = placeName(c.st);
   const rating = RATING[c.rating];
   const forHire = /AUTHORIZED FOR HIRE/.test(c.cls || '');
-  // The FMCSA licensing file lags: recent companies may simply not be in it yet (WS1 sets c.authUnknown).
+  // Releases before 2026-12-16 used the legacy licensing file, which lagged: c.authUnknown marks companies past it.
   const authUnknown = Boolean(c.authUnknown) && !c.auth.length;
   const authThrough = meta.coverage?.authority?.throughAdded;
   const authSum = authoritySummary(c);
@@ -144,6 +144,7 @@ function render(c, meta) {
     // Insurance gaps only matter while an authority on that docket is active (pending or withdrawn with nothing on file is normal).
     if (activeDockets.has(a.docket) && a.bipdReq > 0 && a.bipdFile < a.bipdReq) alerts.push(['warn', `Insurance on file is below the required minimum (${esc(a.docket)})`, `Requires $${int(a.bipdReq)} liability coverage; $${int(a.bipdFile)} is on file.`]);
     if (a.revPend && !a.revUnknown) alerts.push(['warn', `Authority revocation pending (${esc(a.docket)})`, 'FMCSA has started revoking this authority. A common cause is lapsed insurance.']);
+    if (a.susp && isActive(a)) alerts.push(['warn', `Suspension notice served (${esc(a.docket)})`, esc(suspText(a, date))]);
   }
   if (c.rating === 'C') alerts.push(['warn', 'Conditional safety rating', `FMCSA rated this company Conditional after a compliance review on ${date(c.ratingDate)}.`]);
   const age = monthsSince(c.mcs150);
@@ -291,7 +292,7 @@ function render(c, meta) {
     <div class="grid two">
       <section class="card">
         <h2>Operating authority &amp; insurance <small><a class="learn" href="/learn/operating-authority/">What is this?</a></small></h2>
-        ${c.auth.length ? (authSum.brokerOnly ? `<p>Registered as ${esc(authSum.brokerOnly)}, not as a motor carrier.</p>` : '') + c.auth.map(authBlock).join('<hr>') + (c.auth.some((a) => a.src === 'motus') ? `<p class="src">Authority and insurance from ${motus?.url ? `<a href="${esc(motus.url)}">${esc(motus.name || 'FMCSA Motus carrier file')}</a>` : 'the FMCSA Motus carrier file'}${motus?.updated ? ` (updated ${date(motus.updated)})` : ''}. Revocation status is not in this file; see the <a href="${saferUrl(c.dot)}">live SAFER record</a>.</p>` : '') : authUnknown ? `<p class="nodata">Authority records for companies registered after ${authThrough ? esc(date(String(authThrough).slice(0, 6))) : 'early 2026'} are not in the public FMCSA licensing file we use. Check this company's authority on its <a href="${saferUrl(c.dot)}">live SAFER record</a>.</p>` : `<p class="nodata">No MC authority on file. ${forHire ? 'For-hire companies crossing state lines normally need one.' : 'Private and intrastate companies usually don\'t need one.'}</p>`}
+        ${c.auth.length ? (authSum.brokerOnly ? `<p>Registered as ${esc(authSum.brokerOnly)}, not as a motor carrier.</p>` : '') + c.auth.map(authBlock).join('<hr>') + (c.auth.some((a) => a.src === 'motus') ? `<p class="src">${authSource(meta, c)} Check the <a href="${saferUrl(c.dot)}">live SAFER record</a> before you rely on it.</p>` : '') : authUnknown ? `<p class="nodata">Authority records for companies registered after ${authThrough ? esc(date(String(authThrough).slice(0, 6))) : 'early 2026'} are not in the public FMCSA licensing file we use. Check this company's authority on its <a href="${saferUrl(c.dot)}">live SAFER record</a>.</p>` : `<p class="nodata">No MC authority on file. ${forHire ? 'For-hire companies crossing state lines normally need one.' : 'Private and intrastate companies usually don\'t need one.'}</p>`}
       </section>
       <section class="card">
         <h2>Registration</h2>
@@ -417,6 +418,16 @@ function printCopyOfCategoryTable(slot) {
   slot.querySelector('.viol-cats').after(box);
 }
 
+/** Source line for Motus authority entries: the files, with their dates (meta.sources, written by build-data). */
+function authSource(meta, c) {
+  const s = meta.sources || {};
+  const link = (x, fallback) => (x?.url ? `<a href="${esc(x.url)}">${esc(x.name || fallback)}</a>` : esc(fallback)) + (x?.updated ? ` (updated ${date(x.updated)})` : '');
+  if (!c.auth.some((a) => a.ops)) { // releases before 2026-12-16: Motus rows filled companies past the legacy file
+    return `Authority and insurance from ${link(s.motus, 'the FMCSA Motus carrier file')}. Revocation status is not in this file.`;
+  }
+  return `Authority and insurance from FMCSA's Motus registration files: ${link(s.authority, 'Motus Carrier')}, and ${link(s.motus, 'Motus Complete Carrier')} for companies that file does not list yet. Suspension notices from ${link(s.suspensions, 'Motus RevokeSuspend')}.`;
+}
+
 const STAT = { A: ['good', 'Active'], I: ['neutral', 'Inactive'], N: null };
 function authBlock(a) {
   const st = entryStatus(a);
@@ -429,9 +440,11 @@ function authBlock(a) {
     : rows.filter(([, s]) => STAT[s]).map(([label, s]) => badge(STAT[s][0], `${label}: ${STAT[s][1]}`)).join(' ');
   const hauls = [a.property && 'property', a.passenger && 'passengers', a.hhg && 'household goods'].filter(Boolean).join(', ');
   return `<h3>${esc(a.docket)}</h3>
-    <p>${kinds || badge('neutral', 'No authority granted')}${a.appPend ? ` ${badge('warn', 'Application pending')}` : ''}${a.revPend && !a.revUnknown ? ` ${badge('bad', 'Revocation pending')}` : ''}</p>
+    <p>${kinds || badge('neutral', 'No authority granted')}${a.appPend ? ` ${badge('warn', 'Application pending')}` : ''}${a.revPend && !a.revUnknown ? ` ${badge('bad', 'Revocation pending')}` : ''}${a.susp && isActive(a) ? ` ${badge('bad', 'Suspension notice')}` : ''}</p>
     <dl class="facts">
       ${a.src === 'motus' && a.status ? `<dt>FMCSA status</dt><dd>${esc(nice(a.status))}${a.type ? `: ${esc(a.type)}` : ''}</dd>` : ''}
+      ${a.ops?.length ? `<dt>FMCSA status</dt><dd>${a.ops.map((o) => `${esc(o.type)}: ${esc(o.status)}`).join('<br>')}</dd>` : ''}
+      ${a.susp && isActive(a) ? `<dt>Suspension notice</dt><dd>Served ${date(a.susp.served)}, takes effect ${date(a.susp.effective)}</dd>` : ''}
       ${hauls ? `<dt>Authorized for</dt><dd>${esc(hauls)}</dd>` : ''}
       ${a.bipdReq > 0 || a.bipdFile > 0 ? `<dt>Liability insurance</dt><dd>${a.bipdFile ? `$${int(a.bipdFile)} on file` : 'None on file'}${a.bipdReq ? ` (min. $${int(a.bipdReq)})` : ''}</dd>` : ''}
       ${a.cargoReq ? `<dt>Cargo insurance</dt><dd>${a.cargoFile ? 'On file' : 'Required but not on file'}</dd>` : ''}

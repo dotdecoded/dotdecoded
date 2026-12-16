@@ -22,8 +22,8 @@
  *          BUILD_ANCHOR=<ISO time>  the moment every date of the build comes from (24-month window,
  *                               mileage cutoff year, "new companies" windows, meta.builtAt). Default: now.
  *          BUILD_PHASE=global|state|assemble  a staged build (scripts/stage-data.mjs), in resumable parts:
- *                               global   national averages, OOS orders, dataset dates, licensing reach and
- *                                        the Motus pull, into <BUILD_PARTS_DIR>/global/
+ *                               global   national averages, OOS orders, dataset dates and pending Motus
+ *                                        suspension notices, into <BUILD_PARTS_DIR>/global/
  *                               state    one part per place in STATES, into <BUILD_PARTS_DIR>/data-<ST>/
  *                                        (needs the global part there)
  *                               assemble everything across places (national lists, carrier shards, MC files,
@@ -54,6 +54,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { encodeCarrier, carrierShardPath, mcShardPath, CARRIER_FIELDS, normKey, slugify as layoutSlug, cityHash } from '../assets/js/datalayout.js';
 import { createSodaFetch } from './soda-fetch.mjs';
+import { AUTH_SOURCES, fetchSuspensions, fetchStateAuthority, buildAuthority } from './authority.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.join(ROOT, 'data');
@@ -137,9 +138,8 @@ export const DATASETS = {
   census: { id: 'az4n-8mr2', name: 'FMCSA Company Census File' },
   inspections: { id: 'fx4q-ay7w', name: 'FMCSA Vehicle Inspection File' },
   crashes: { id: 'aayw-vxb3', name: 'FMCSA Crash File' },
-  authority: { id: '6eyk-hxee', name: 'FMCSA Licensing & Insurance: Carrier' },
   oosOrders: { id: 'p2mt-9ige', name: 'FMCSA Out of Service Orders' },
-  motus: { id: 'b7hi-urve', name: 'FMCSA Motus Complete Carrier (all with history)' },
+  ...AUTH_SOURCES, // authority, motus, suspensions: scripts/authority.mjs
 };
 
 // Columns that must never be published. Any response containing one aborts the build.
@@ -703,68 +703,6 @@ function emptyCrash() {
   return { n: 0, fatal: 0, killed: 0, injured: 0, tow: 0, last: null, r: 0, p: 0, m: Array(24).fill(0) };
 }
 
-// ---------------------------------------------------------------- Motus (new registration system)
-
-// Only non-private columns. Never add address, phone, name or mail fields here.
-const MOTUS_SELECT = ['docket_number', 'usdot_number', 'op_auth_type', 'op_auth_status',
-  'min_cov_amount', 'bipd_file', 'cargo_req', 'cargo_file', 'bond_req', 'bond_file'];
-// op_auth_type -> which status letter it sets, and what it hauls. Motus does not say whether a
-// motor carrier authority is "common" or "contract", so it gets its own letter (carrier) and the
-// old common/contract fields are left out rather than guessed. Types not listed stay unmapped.
-const MOTUS_TYPES = {
-  'Motor Carrier of Property (Except Household Goods)': { kind: 'carrier', property: true },
-  'Motor Carrier of Household Goods': { kind: 'carrier', hhg: true },
-  'Motor Carrier of Passengers': { kind: 'carrier', passenger: true },
-  'Broker of Property (Except Household Goods)': { kind: 'broker', property: true },
-  'Broker of Household Goods': { kind: 'broker', hhg: true },
-  'Freight Forwarder of Property (Except Household Goods)': { kind: 'forwarder', property: true },
-  'Freight Forwarder of Household Goods': { kind: 'forwarder', hhg: true },
-};
-// op_auth_status -> the old file's letters (A active, I inactive, N none) and pending flag.
-const MOTUS_STATUS = {
-  Active: { letter: 'A', appPend: false },
-  Inactive: { letter: 'I', appPend: false },
-  Pending: { letter: 'N', appPend: true },
-  Withdrawn: { letter: 'N', appPend: false },
-};
-const tf = (v) => String(v).toLowerCase() === 'true' || v === 'Y';
-
-/** One Motus row -> an auth entry in the same shape as the licensing-file entries, or null. */
-function motusEntry(r) {
-  const t = MOTUS_TYPES[r.op_auth_type], st = MOTUS_STATUS[r.op_auth_status];
-  if (!t || !st) return null;
-  return {
-    docket: clean(r.docket_number).replace(/^([A-Z]+)0+/, '$1'),
-    [t.kind]: st.letter,
-    appPend: st.appPend,
-    property: !!t.property, passenger: !!t.passenger, hhg: !!t.hhg,
-    // Motus amounts are whole dollars (the licensing file uses thousands).
-    bipdReq: num(r.min_cov_amount), bipdFile: num(r.bipd_file),
-    cargoReq: tf(r.cargo_req), cargoFile: tf(r.cargo_file),
-    bondReq: tf(r.bond_req), bondFile: tf(r.bond_file),
-    // Motus has no "revocation pending" field: unknown, not "no".
-    revUnknown: 1,
-    src: 'motus', type: r.op_auth_type, status: r.op_auth_status,
-  };
-}
-
-/**
- * How far the licensing & insurance file reaches. throughAdded: latest census add date among
- * carriers that have an authority record. maxDot: highest USDOT number with a record, after
- * dropping isolated outliers (a number more than OUTLIER_GAP above the next one down, while
- * fewer than 1 in 1,000 records lie above it); left out if that cannot be settled.
- */
-function authorityCoverage(carriers, authRows) {
-  let throughAdded = '';
-  for (const c of carriers) if (c.auth.length && c.added && c.added > throughAdded) throughAdded = c.added;
-  const dots = [...new Set(authRows.map((r) => num(r.dot_number)).filter(Boolean))].sort((a, b) => b - a);
-  const OUTLIER_GAP = 100000;
-  let i = 0;
-  while (i < dots.length - 1 && dots[i] - dots[i + 1] > OUTLIER_GAP && i + 1 < dots.length / 1000) i++;
-  const maxDot = dots.length && (i === dots.length - 1 || dots[i] - dots[i + 1] <= OUTLIER_GAP) ? dots[i] : null;
-  return { throughAdded: throughAdded || null, ...(maxDot ? { maxDot } : {}), outliersAbove: i };
-}
-
 // Self-reported fleet sizes contain typos (e.g. 100,001 trucks and 4 drivers); keep
 // them out of size rankings and search order. Same rule as suspectSize() in assets/js/safety.js.
 function plausibleSize(c) {
@@ -942,17 +880,8 @@ async function buildState(st, national, sharedOos, ctx) {
     $where: `crash_carrier_state='${st}' AND report_date ${inWindow.replace('%s', 'report_date')}`,
   }, `${st} crashes`);
 
-  log('Licensing & insurance');
-  const authRows = await soda(DATASETS.authority.id, {
-    $select: [
-      'docket_number', 'dot_number', 'common_stat', 'contract_stat', 'broker_stat',
-      'common_app_pend', 'contract_app_pend', 'broker_app_pend',
-      'common_rev_pend', 'contract_rev_pend', 'broker_rev_pend',
-      'property_chk', 'passenger_chk', 'hhg_chk',
-      'min_cov_amount', 'bipd_file', 'cargo_req', 'cargo_file', 'bond_req', 'bond_file',
-    ].join(','),
-    $where: `bus_state_code='${st}'`,
-  }, `${st} authority`);
+  log('Operating authority (Motus)');
+  const authRows = await fetchStateAuthority(soda, st);
 
   // --- aggregate inspections
   const insp = new Map();
@@ -1000,25 +929,8 @@ async function buildState(st, national, sharedOos, ctx) {
     if (!c.last || r.report_date > c.last) c.last = r.report_date;
   }
 
-  // --- authority by DOT
-  const auth = new Map();
-  for (const r of authRows) {
-    const dot = num(r.dot_number);
-    if (!dot) continue;
-    const list = auth.get(dot) || [];
-    list.push({
-      docket: clean(r.docket_number).replace(/^([A-Z]+)0+/, '$1'),
-      common: r.common_stat, contract: r.contract_stat, broker: r.broker_stat,
-      appPend: [r.common_app_pend, r.contract_app_pend, r.broker_app_pend].includes('Y'),
-      revPend: [r.common_rev_pend, r.contract_rev_pend, r.broker_rev_pend].includes('Y'),
-      property: r.property_chk === 'Y', passenger: r.passenger_chk === 'Y', hhg: r.hhg_chk === 'Y',
-      // Amounts are in thousands of dollars.
-      bipdReq: num(r.min_cov_amount) * 1000, bipdFile: num(r.bipd_file) * 1000,
-      cargoReq: r.cargo_req === 'Y', cargoFile: r.cargo_file === 'Y',
-      bondReq: r.bond_req === 'Y', bondFile: r.bond_file === 'Y',
-    });
-    auth.set(dot, list);
-  }
+  // --- authority by DOT (scripts/authority.mjs: one entry per docket, official Motus file first)
+  const { byDot: auth, stats: authStats } = buildAuthority(authRows, ctx.suspensions);
 
   // --- build carrier records
   const carriers = [];
@@ -1061,48 +973,9 @@ async function buildState(st, national, sharedOos, ctx) {
   carriers.sort((a, b) => b.pu - a.pu || a.dot - b.dot);
   log(`${st}: ${carriers.length.toLocaleString()} carriers, ${insp.size.toLocaleString()} inspected, ${crash.size.toLocaleString()} with crashes`);
 
-  // --- authority coverage. The licensing file has stopped picking up new carriers: it has no
-  // USDOT number above ctx.maxDot (national, found once in main()). An empty auth list for a
-  // carrier past that line means "not in the file", not "no authority". If maxDot could not be
-  // found, fall back to the add-date rule (added after the newest carrier that has a record).
-  const authCoverage = authorityCoverage(carriers, authRows);
-  const pastLine = (c) => (ctx.maxDot ? c.dot > ctx.maxDot : (authCoverage.throughAdded && c.added && c.added > authCoverage.throughAdded));
-  let authUnknown = 0;
-  for (const c of carriers) if (!c.auth.length && pastLine(c)) { c.authUnknown = 1; authUnknown++; }
-
-  // Fill the gap from Motus: the bulk pull covers USDOT numbers above maxDot; anything flagged
-  // at or below it (none so far) is looked up by number.
-  const motusPairs = {};
-  const flagged = carriers.filter((c) => c.authUnknown);
-  if (flagged.length) {
-    const byDot = new Map(flagged.map((c) => [c.dot, c]));
-    const rows = [];
-    for (const c of flagged) for (const r of ctx.motusByDot.get(c.dot) || []) rows.push(r);
-    const below = flagged.filter((c) => !ctx.maxDot || c.dot <= ctx.maxDot).map((c) => c.dot);
-    for (let i = 0; i < below.length; i += 200) {
-      const batch = below.slice(i, i + 200);
-      rows.push(...await soda(DATASETS.motus.id, {
-        $select: MOTUS_SELECT.join(','),
-        $where: `usdot_number in(${batch.map((d) => `'${d}'`).join(',')})`,
-      }, `${st} motus by number ${i / 200 + 1}/${Math.ceil(below.length / 200)}`));
-    }
-    for (const r of rows) {
-      const key = `${r.op_auth_type} | ${r.op_auth_status}`;
-      const e = motusEntry(r);
-      (motusPairs[key] ||= { rows: 0, mapped: !!e }).rows++;
-      const c = byDot.get(num(r.usdot_number));
-      if (!e || !c) continue;
-      if (c.auth.some((a) => a.docket === e.docket)) continue;
-      c.auth.push(e);
-    }
-    let filled = 0;
-    for (const c of flagged) if (c.auth.length) { delete c.authUnknown; filled++; }
-    authUnknown -= filled;
-    log(`${st}: Motus filled ${filled.toLocaleString()} of ${flagged.length.toLocaleString()} carriers past the licensing file`);
-  }
-  authCoverage.motusPairs = motusPairs;
-  authCoverage.authUnknown = authUnknown;
-  log(`${st}: ${authUnknown.toLocaleString()} carriers flagged authUnknown`);
+  // --- authority coverage (build.json): rows per file, and how many carriers have any Motus entry.
+  const authCoverage = { ...authStats, carriersWithAuth: carriers.filter((c) => c.auth.length).length };
+  log(`${st}: authority for ${authCoverage.carriersWithAuth.toLocaleString()} carriers (${authStats.fromOfficial.toLocaleString()} authorities from the official Motus file, ${authStats.fromComplete.toLocaleString()} from the complete file, ${authStats.suspended} pending suspension notices)`);
 
   // --- cross-state outputs go to the sink (finalized in main). Called at the end, after
   // rankings have set carrier.rank.
@@ -1297,23 +1170,6 @@ async function buildState(st, national, sharedOos, ctx) {
 
 // ---------------------------------------------------------------- main
 
-/** Highest USDOT number in the licensing file, skipping isolated outliers (e.g. one 8,973,468 above a run ending 4,582,558). */
-async function licensingMaxDot() {
-  try {
-    const rows = await aggregate(DATASETS.authority.id, { $select: 'dot_number', $order: 'dot_number::number DESC', $limit: '200' });
-    checkPrivate(rows, DATASETS.authority.id);
-    const dots = [...new Set(rows.map((r) => num(r.dot_number)).filter(Boolean))].sort((a, b) => b - a);
-    const GAP = 100000, MAX_OUTLIERS = 10;
-    let i = 0;
-    while (i < MAX_OUTLIERS && i < dots.length - 1 && dots[i] - dots[i + 1] > GAP) i++;
-    if (i >= dots.length - 1 || dots[i] - dots[i + 1] > GAP) return { maxDot: null, outliers: i };
-    return { maxDot: dots[i], outliers: i };
-  } catch (err) {
-    log(`  licensing max USDOT not found (${err.message.slice(0, 80)}): falling back to the add-date rule`);
-    return { maxDot: null, outliers: 0 };
-  }
-}
-
 /** Turn the temporary NDJSON files into the final carrier shards, MC lookups and search files. */
 async function finalize(layoutMeta, patches) {
   await sink.flush();
@@ -1356,14 +1212,14 @@ function checkAnchor(id, part) {
   if (JSON.stringify(part.window) !== JSON.stringify(WINDOW)) throw new Error(`${id}: part is for another 24-month window`);
 }
 
-/** Global part: national averages, OOS orders, dataset dates, licensing reach and the Motus pull. */
+/** Global part: national averages, OOS orders, dataset dates and pending suspension notices (authority.mjs). */
 async function fetchGlobal() {
   const start = new Date().toISOString();
-  const [national, oosRows, updated, lic] = await Promise.all([
+  const [national, oosRows, updated, susp] = await Promise.all([
     nationalAverages(),
     soda(DATASETS.oosOrders.id, { $select: 'dot_number,oos_date,oos_reason', $where: 'rescind_date IS NULL' }, 'OOS orders'),
     Promise.all(Object.entries(DATASETS).map(async ([k, d]) => [k, await datasetUpdated(d.id)])),
-    licensingMaxDot(),
+    fetchSuspensions(soda, ymd(now)),
   ]);
   const oos = new Map();
   for (const r of oosRows) {
@@ -1373,23 +1229,17 @@ async function fetchGlobal() {
     const prev = oos.get(dot);
     if (!prev || date > prev.date) oos.set(dot, { date, reason: clean(r.oos_reason) });
   }
-  log(`Licensing file: highest USDOT ${lic.maxDot ?? 'unknown'}${lic.outliers ? ` (${lic.outliers} isolated outlier(s) skipped)` : ''}`);
-  // Motus rows for every USDOT number past the licensing file, in one bulk pull.
-  const motus = lic.maxDot
-    ? await soda(DATASETS.motus.id, { $select: MOTUS_SELECT.join(','), $where: `usdot_number::number > ${lic.maxDot}` }, 'Motus (past the licensing file)')
-    : [];
   const fetch = { start, end: new Date().toISOString() };
   await writePart('global', (dir) => writeFile(path.join(dir, 'global.json'),
-    JSON.stringify({ v: 1, anchor: now.toISOString(), window: WINDOW, fetch, national, updated, lic, oos: [...oos], motus })));
-  log(`Global part: ${oos.size.toLocaleString()} OOS orders, ${motus.length.toLocaleString()} Motus rows`);
+    JSON.stringify({ v: 2, anchor: now.toISOString(), window: WINDOW, fetch, national, updated, susp, oos: [...oos] })));
+  log(`Global part: ${oos.size.toLocaleString()} OOS orders, ${susp.length.toLocaleString()} pending suspension notices`);
 }
 
 async function loadGlobal() {
   const g = JSON.parse(await readFile(path.join(partDir('global'), 'global.json'), 'utf8'));
   checkAnchor('global', g);
-  const motusByDot = new Map();
-  for (const r of g.motus) { const d = num(r.usdot_number); if (!motusByDot.has(d)) motusByDot.set(d, []); motusByDot.get(d).push(r); }
-  return { ...g, oos: new Map(g.oos), motusByDot };
+  if (g.v !== 2) throw new Error('global: part is from an older build (no Motus suspension notices); fetch it again');
+  return { ...g, oos: new Map(g.oos) };
 }
 
 /**
@@ -1404,7 +1254,7 @@ async function buildStatePart(st, g) {
     try {
       Object.assign(scrubbed, ZERO_SCRUB());
       writers.search.top = [];
-      const ctx = { layoutMeta: newLayoutMeta(), maxDot: g.lic.maxDot, motusByDot: g.motusByDot, nationalPool: [], nationalStats: { sized: 0 } };
+      const ctx = { layoutMeta: newLayoutMeta(), suspensions: g.susp, nationalPool: [], nationalStats: { sized: 0 } };
       const result = await buildState(st, g.national, g.oos, ctx);
       const top = writers.search.top;
       top.sort((a, b) => b[5] - a[5] || a[0] - b[0]);
@@ -1457,7 +1307,7 @@ async function main() {
     for (const st of STATES) await buildStatePart(st, g);
   }
   const g = await loadGlobal();
-  const { national, lic } = g;
+  const { national } = g;
   const updated = g.updated;
 
   // Build into a fresh temporary directory; data/ is only touched by swapIn() at the end.
@@ -1517,8 +1367,6 @@ async function main() {
 
   const statesMeta = states.map(({ authCoverage, seconds, ...rest }) => rest);
   const updatedMap = Object.fromEntries(updated);
-  const cov = states.map((x) => x.authCoverage).filter(Boolean);
-  const through = cov.map((x) => x.throughAdded).filter(Boolean).sort().pop() || null;
   await writeJSON('meta.json', {
     builtAt: now.toISOString(),
     fetched,
@@ -1540,14 +1388,15 @@ async function main() {
       sizeGroups: SIZE_GROUPS.map((g) => ({ slug: g.slug, label: g.label, min: g.min, max: Number.isFinite(g.max) ? g.max : null })),
     },
     cargo: cargoMeta,
-    // Pages read only coverage.authority.throughAdded; the full coverage record is in build.json.
-    coverage: { authority: { throughAdded: through } },
+    // Authority comes from Motus for every carrier (no coverage gap since 2026-12-16; pages read
+    // coverage.authority.throughAdded only for older releases). The per-state counts are in build.json.
+    coverage: { authority: { source: 'motus' } },
     sources: Object.fromEntries(Object.entries(DATASETS).map(([k, d]) => [k, {
       ...d, url: `${PORTAL}/d/${d.id}`, updated: updatedMap[k],
     }])),
   });
   // build.json: what the build and the tests need but no page loads on first view. It grows with
-  // every state (Motus rows, authUnknown counts), so it stays out of meta.json, which every page loads.
+  // every state (Motus authority counts per state), so it stays out of meta.json, which every page loads.
   await writeJSON('build.json', {
     builtAt: now.toISOString(),
     ...(LAYOUT === 2 ? {
@@ -1559,13 +1408,10 @@ async function main() {
     } : {}),
     coverage: {
       authority: {
-        throughAdded: through,
-        ...(lic.maxDot ? { maxDot: lic.maxDot } : {}),
-        rule: lic.maxDot ? 'authUnknown: no licensing-file record and USDOT number above maxDot' : 'authUnknown: no licensing-file record and added after throughAdded',
-        note: 'Carriers past the licensing file are filled from Motus where it has them (auth entries with src "motus"); the rest are flagged authUnknown.',
-        authUnknown: Object.fromEntries(cov.map((x, i) => [states[i].st, x.authUnknown])),
-        motusMapping: { types: MOTUS_TYPES, statuses: MOTUS_STATUS },
-        motusRows: Object.fromEntries(states.map((x) => [x.st, x.authCoverage.motusPairs || {}])),
+        sources: Object.fromEntries(Object.entries(AUTH_SOURCES).map(([k, d]) => [k, d.id])),
+        rule: 'one entry per docket; for each docket and authority type the official Motus row wins, the complete file fills the rest; susp = an involuntary suspension notice effective after the data date on an active authority',
+        suspensionNotices: g.susp.length,
+        perState: Object.fromEntries(states.map((x) => [x.st, x.authCoverage])),
       },
     },
     build: { seconds: Math.round((Date.now() - t0) / 1000), perState: Object.fromEntries(states.map((x) => [x.st, x.seconds])) },
