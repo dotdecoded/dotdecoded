@@ -497,6 +497,11 @@ async function pageList(samples, browser) {
     const ok = await fetch(BASE + url, { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
     if (ok) add('newWeek', url, { data: true, label: url.split('/')[1] });
   }
+  // Authority inactive this week (#21; pre-rendered only when the release has the files and a place has enough).
+  for (const url of ['us/revoked-this-week/', ...Object.keys(samples.states).map((st) => `state/${st.toLowerCase()}/revoked-this-week/`)]) {
+    const ok = await fetch(BASE + url, { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
+    if (ok) add('revoked', url, { data: true, label: url.split('/')[1] });
+  }
   add('state', 'state/?st=ZZ', { notFound: true, label: 'unknown state' });
   add('compare', 'compare/', { label: 'empty' });
   add('check', 'check/', { label: 'empty' });
