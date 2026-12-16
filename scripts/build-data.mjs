@@ -11,7 +11,8 @@
  *          DATA_LAYOUT=2        2 (default): sharded/packed layout for all states (assets/js/datalayout.js)
  *                               1: the original GA-only layout (dot % 1000 shards, plain records)
  *          SODA_APP_TOKEN=...   optional Socrata app token (avoids throttling)
- *          SNAPSHOT=1           also write a weekly history snapshot
+ *          SNAPSHOT=1           also write a per-state snapshot to snapshots/<st>/<date>.json.gz (gitignored;
+ *                               the weekly per-carrier snapshot for Releases is scripts/build-snapshot.mjs)
  *          BUILD_OUT_DIR=/some/dir  build into that folder and stop: data/ is not touched (for checking a build)
  *          BUILD_TEST_FAIL_SWAP=n  test only: fail after n folders were swapped (checks the rollback)
  *          CACHE_DIR=/some/dir  keep raw API responses there and reuse them on the
@@ -40,7 +41,7 @@ const OUT = OUT_ONLY || path.join(ROOT, `.data-build-${process.pid}`); // swappe
 const OWNED = ['carriers', 'cities', 'rankings', 'states', 'search', 'mc']; // + meta.json
 const CACHE_DIR = process.env.CACHE_DIR || '';
 const MAX_FILES = Number(process.env.MAX_FILES || 18000); // the host allows 20,000 files for the whole site
-const HISTORY = path.join(ROOT, 'history');
+const HISTORY = path.join(ROOT, 'snapshots'); // gitignored; history/ in git holds only the weekly summaries (build-history.mjs)
 // The 50 states, DC and the five inhabited territories. Canadian and Mexican codes are left out.
 export const US_CODES = ['AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'DC', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME',
   'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN',
