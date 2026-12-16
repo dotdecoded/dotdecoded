@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FIXED } from './routes.mjs';
+import { stripTree, parsesAsModule } from './strip-comments.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = path.resolve(process.argv[2] || '.');
@@ -18,6 +19,9 @@ const same = SITE === ROOT;
 
 if (!same) {
   fs.cpSync(path.join(ROOT, 'assets'), path.join(SITE, 'assets'), { recursive: true });
+  // The built site serves assets without comment lines (scripts/strip-comments.mjs); a module that would not parse stays as is.
+  const s = stripTree(path.join(SITE, 'assets'), (f, out, kind) => kind !== 'js' || parsesAsModule(out) || (console.warn(`strip: kept ${f} unstripped (did not parse)`), false));
+  console.log(`assets: comments stripped from ${s.files} files, ${(s.before / 1024).toFixed(0)} -> ${(s.after / 1024).toFixed(0)} KB raw`);
   for (const f of ['CNAME']) if (fs.existsSync(path.join(ROOT, f))) fs.copyFileSync(path.join(ROOT, f), path.join(SITE, f));
 }
 let pages = 0, stubs = 0;
