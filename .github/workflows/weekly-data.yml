@@ -10,7 +10,7 @@
 #   - By hand: Actions -> Weekly data -> Run workflow (inputs below).
 #
 # Steps (one job; data/ lives only on the runner, never committed):
-#   1. build-data.mjs (STATES=ALL) and build-violations.mjs, with SODA_APP_TOKEN when set (slower without).
+#   1. build-data.mjs (STATES=ALL), build-violations.mjs and build-schools.mjs (not fatal), with SODA_APP_TOKEN when set (slower without).
 #   2. Guard, before anything is published: check-data-release.mjs (all 56 places, no empty or broken file,
 #      carrier and inspection counts vs the previous release, under 1 GB), datalayout test, and a full page
 #      build + check-pages.mjs on the new data exactly like deploy.yml. Any failure: nothing is published.
@@ -103,6 +103,18 @@ jobs:
           SODA_APP_TOKEN: ${{ secrets.SODA_APP_TOKEN }}
         # STATES defaults to the places in data/meta.json (all 56); parts live in the temp folder and are dropped.
         run: node --max-old-space-size=1024 scripts/build-violations.mjs
+
+      - name: Build CDL schools (FMCSA Training Provider Registry)
+        if: steps.plan.outputs.skip != 'true'
+        # Public "Download all Training Locations" file, writes data/schools/. Not fatal: if the registry is down
+        # or changed its columns, the release ships without data/schools and build-pages skips the school pages
+        # that week (they come back with the next good run). The warning shows in the run summary.
+        continue-on-error: true
+        run: |
+          if ! node scripts/build-schools.mjs data; then
+            echo "::warning::build-schools failed: this release has no data/schools, so the CDL school pages are skipped until the next good run"
+            rm -rf data/schools
+          fi
 
       - name: Previous release's meta.json (for the guard)
         if: steps.plan.outputs.skip != 'true' && steps.plan.outputs.prev != ''

@@ -40,7 +40,8 @@ commit, and new work gets an item here before it starts. Updated 2026-12-15.
 - [x] (2026-12-16) New Year titles: every "(YEAR)" title, h1, description, headline, og:title and sitemap lastmod comes from the data date (`YEAR` in build-pages), and `weekly-data.yml` builds fresh data on January 1 (retry January 2), so posts say "(2027)" from New Year's Day. Checked with a faked 2027-01-01 build: 3,869 pages "(2027)", none "(2026)".
 - [ ] Analytics events for list pages (city, ranking, state, new)
 - [ ] Lighter city and ranking first view (first 25 rows under 20 KB; parked code "parked-firstview")
-- [ ] CDL schools go live: run `node scripts/build-schools.mjs data` before packing the next data release (and in the weekly data workflow once it exists), then `build-pages.mjs <site> --record` and commit `scripts/published.json` for the 72 new paths
+- [x] (2026-12-16) `weekly-data.yml` runs `build-schools.mjs` (not fatal) before packing the release.
+- [ ] CDL schools go live: after the first weekly-data release with `data/schools`, run `build-pages.mjs <site> --record` and commit `scripts/published.json` for the 72 new paths
 - [ ] CDL schools follow-ups: re-check the ELDT facts on the pages yearly; consider a link to each school's own website (in the registry file, left out for now); "schools near me" in the Near me pop-up
 - [ ] Prune old backups in `dotdecoded-cache/backups`
 - [ ] Not tested yet: Safari, Firefox, real phones, real printers, screen readers
