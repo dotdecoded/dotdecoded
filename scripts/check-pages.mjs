@@ -13,11 +13,14 @@
 //   every importable file under assets/ (skipped when checking the repo folder itself, which is unstamped)
 // - no page (generated or fixed) loads Google's tag scripts: analytics is the light sender assets/js/ga.js
 // - sitemap.xml lists only pages that exist and are indexable
+// - old-name stubs (scripts/legacy-stubs.mjs): noindex,follow, the right canonical, the link list (state hubs, /states/), links
+//   resolve; the first site's query pages (city.html, state.html, ...) load assets/js/legacy.js
 // - blog layer (scripts/blog.mjs): the older index pages /blog/page/N/ are noindex, never in the sitemap, and their
 //   links resolve; /feed.xml is RSS 2.0 whose items link to indexable posts, with dates no later than the build
 import fs from 'node:fs';
 import path from 'node:path';
 import { FIXED } from './routes.mjs';
+import { LEGACY_VIEWS, STATES_HUB } from '../assets/js/paths.js';
 import { fileURLToPath } from 'node:url';
 import { assetStamps, moduleGraph, pageModules } from './stamp.mjs';
 import { TOW_NOTE } from './towing.mjs';
@@ -162,10 +165,27 @@ for (const [p] of pages) {
   checkTables(p, html);
   checkAssets(p, html);
 }
+// Old-name stubs (scripts/legacy-stubs.mjs): noindex,follow, never in the sitemap, a link list into real pages; the first
+// site's query pages (LEGACY_VIEWS) load legacy.js with canonical /states/, the others canonical their new URL.
+function checkStub(url, old) {
+  const f = path.join(SITE, old);
+  if (!fs.existsSync(f)) { fail(old, 'old-name redirect stub missing'); return; }
+  const html = fs.readFileSync(f, 'utf8');
+  const view = old in LEGACY_VIEWS;
+  if (!/<meta name="robots" content="noindex,follow">/.test(html)) fail(old, 'stub must be noindex,follow');
+  const canon = html.match(/<link rel="canonical" href="https:\/\/dotdecoded\.com([^"]*)"/g) || [];
+  if (canon.length !== 1 || !canon[0].endsWith(`${view ? STATES_HUB : url}"`)) fail(old, `stub canonical must be ${view ? STATES_HUB : url}`);
+  if (/[–—]|&mdash;|&ndash;/.test(html)) fail(old, 'em or en dash');
+  if (view && !/<script type="module" src="\/assets\/js\/legacy\.js[?"]/.test(html)) fail(old, 'query stub does not load legacy.js');
+  if (!html.includes('<nav class="legacy-links"') || !html.includes(`<a href="${STATES_HUB}">`)) fail(old, 'stub without its link list');
+  if (fs.existsSync(path.join(SITE, 'state')) && !/<a href="\/state\/[a-z]{2}\/">/.test(html)) fail(old, 'stub links no state hub');
+  checkLinks(`/${old}`, html);
+  checkAssets(`/${old}`, html);
+}
 let fixedN = 0;
 for (const [url, old, src] of FIXED) {
   if (src && fs.existsSync(path.join(SITE, src)) && !(url === '/' && kinds['/'])) { const h = fs.readFileSync(path.join(SITE, src), 'utf8'); checkLinks(url, h); checkTables(url, h); checkAssets(url, h); fixedN++; }
-  if (old !== src && !fs.existsSync(path.join(SITE, old))) fail(old, 'old-name redirect stub missing');
+  if (old !== src) checkStub(url, old);
 }
 if (fs.existsSync(path.join(SITE, '404.html'))) { const h = fs.readFileSync(path.join(SITE, '404.html'), 'utf8'); checkLinks('/404.html', h); checkAssets('/404.html', h); }
 // Older blog index pages: written without a kind (not in pages.json), so they are checked here.

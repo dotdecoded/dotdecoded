@@ -22,6 +22,7 @@ import { STATE_NAMES } from '../assets/js/states.js';
 import { footerHtml } from '../assets/js/footer.js';
 import { SOURCE, sourceText } from '../assets/js/source.js';
 import { stampSite } from './stamp.mjs';
+import { writeStubs } from './legacy-stubs.mjs';
 import { FIXED } from './routes.mjs';
 import { sortableTables } from './table-markup.mjs';
 import { cityHasPage, cityPagePath, statePagePath, rankingPagePath, schoolsPagePath, schoolsCityPath, CITY_PAGE_MIN, STATES_HUB } from '../assets/js/paths.js';
@@ -1527,6 +1528,8 @@ if (SITE !== ROOT) {
   }
 }
 
+// Old-name stubs again, now that the posts exist: their link list names every state hub and national post.
+console.log(`old-name stubs: ${writeStubs(SITE)} rewritten with links`);
 // Cache busting and the version (scripts/stamp.mjs), last, once every page and asset is in the site folder.
 if (SITE !== ROOT) {
   const st = stampSite(SITE, ROOT);
