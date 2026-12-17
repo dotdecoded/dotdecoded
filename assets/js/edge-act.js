@@ -33,19 +33,15 @@ export async function openEdge(side, via) {
  *  `import('./edge-act.js').then((m) => m.barAdd('live', html))` once the ticker has its figures (pre-rendered
  *  pages: at once; core.js views refill the band when meta.json is in, which drops plugged items). */
 export function barAdd(key, html, fill) {
-  const tr = $('.ticker .tk-track'), a = tr?.getAnimations?.()[0], w0 = tr?.scrollWidth;
+  const tr = $('.ticker .tk-track'), w0 = tr?.scrollWidth;
   for (const el of document.querySelectorAll(`.ticker [data-bar="${key}"]`)) el.remove();
   if (!tr) return;
-  if (html) for (const box of [tr, $('.tk-dup', tr)]) box?.insertAdjacentHTML('afterbegin', `<i class="bb-plug" data-bar="${key}" style="display:contents;font-style:normal">${html}</i>`);
+  if (html) for (const box of [tr, ...tr.querySelectorAll('.tk-dup')]) box.insertAdjacentHTML('afterbegin', `<i class="bb-plug" data-bar="${key}" style="display:contents;font-style:normal">${html}</i>`);
   if (fill) for (const el of document.querySelectorAll(`.ticker [data-bar="${key}"]`)) fill(el);
-  // What is on screen stays where it is (no layout shift): the loop moves on by the added width, a still band
-  // (reduced motion) scrolls by it.
-  const w1 = tr.scrollWidth;
-  if (w1 === w0) return;
-  if (a?.currentTime != null) {
-    const d = a.effect.getComputedTiming().duration, t = a.currentTime % d;
-    a.currentTime += ((t / d) * w0 + w1 - w0) / w1 * d - t;
-  } else tr.parentElement.scrollLeft += w1 - w0;
+  // What is on screen stays where it is (no layout shift): the crawl (core.js) moves on by the added width, a
+  // still band (reduced motion) scrolls by it.
+  if (tr.tkFit) tr.tkFit(true);
+  else tr.parentElement.scrollLeft += tr.scrollWidth - w0;
 }
 
 /** The bar's extra figures, ahead of the FMCSA ones (core.js calls this on the first interaction): the inspection
@@ -60,10 +56,10 @@ export async function barExtras() {
   if (/^Loading/.test(tr.textContent)) await new Promise((res) => new MutationObserver((r, o) => { o.disconnect(); res(); }).observe($('#ticker'), { childList: true }));
   await loadCss();
   try {
-    // Each loop copy gets its own counters, mounted off the page and moved in whole once filled, so the width is
+    // Each copy of the loop gets its own counters, mounted off the page and moved in whole once filled, so the width is
     // known in the same step (the counters keep ticking: they hold the same nodes).
     const { mountLiveCounters } = await import('./live-count.js');
-    const lines = [0, 1].map(() => Object.assign(document.createElement('i'), { className: 'bb-lc' }));
+    const lines = [...document.querySelectorAll('.ticker .tk-track, .ticker .tk-dup')].map(() => Object.assign(document.createElement('i'), { className: 'bb-lc' }));
     await Promise.all(lines.map((el) => mountLiveCounters(el, { compact: true })));
     barAdd('live', '<span class="bb-x">Live estimates</span>', (el) => el.append(lines.shift()));
   } catch { barAdd('live', ''); }
