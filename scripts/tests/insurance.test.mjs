@@ -78,4 +78,24 @@ assert.equal(insurancePath(123456, { layout: 2, carrierShards: 10, mcShards: 20 
 assert.equal(insurancePath(123456, { layout: 2, insShards: 7 }), `data/insurance/${String(123456 % 7).padStart(2, '0')}.json`);
 assert.equal(insurancePath(123456, { layout: 2, insShards: 1500 }), `data/insurance/${String(123456 % 1500).padStart(4, '0')}.json`);
 
+// Authority grant dates ride along on dockets that already have a filing (older global parts have none).
+{
+  const withGrants = { ...got, grants: [['MC100', 100, 3, '20150302'], ['MC100', 100, 0, '20190101'], ['MC100', 555, 3, '20100101'], ['MC999', 999, 3, '20200101'], ['MC200', 0, 'Some New Type', '20220101']] };
+  const ix2 = insuranceIndex(withGrants);
+  const g100 = buildInsurance(ix2, 100, ['MC100', 'MC300'], asOf, since);
+  assert.deepEqual(g100.dockets[0].granted, [
+    { type: 'Motor Carrier of Property (Except Household Goods)', date: '20190101' },
+    { type: 'Broker of Property (Except Household Goods)', date: '20150302' },
+  ], 'own USDOT only, in MOTUS_TYPES order');
+  assert.equal(g100.dockets[1].granted, undefined);
+  assert.equal(buildInsurance(ix2, 999, ['MC999'], asOf, since), null, 'a grant alone makes no record');
+  const g200 = buildInsurance(ix2, 200, [], asOf, since);
+  assert.deepEqual(g200.dockets[0].granted, [{ type: 'Some New Type', date: '20220101' }], 'a row without USDOT joins by docket; unknown types keep their text');
+  const t2 = JSON.parse(insuranceFileText([[100, packInsurance(g100)], [200, packInsurance(g200)]], head));
+  assert.deepEqual(norm(insuranceFromFile(t2, 100)), norm(g100), 'grants survive the round trip');
+  assert.deepEqual(norm(insuranceFromFile(t2, 200)), norm(g200));
+  assert.equal(JSON.stringify(t2.c['100'][0][4]), '[[0,20190101],[3,20150302]]');
+  assert.deepEqual(buildInsurance(index, 100, ['MC100', 'MC300'], asOf, since), r100, 'no grants without the rows');
+}
+
 console.log('insurance tests ok');

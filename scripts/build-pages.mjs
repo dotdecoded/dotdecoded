@@ -1447,7 +1447,7 @@ console.log(`footer: ${Buffer.byteLength(footer())} bytes on every page, written
 // "Near me" (assets/js/driver-near.js): every city page with its coordinates (scripts/city-coords.json,
 // from the Census Gazetteer) and, per state, whether its safest list and new-this-week posts exist, so the
 // pop-up links only to pages that were built. Read in the browser only when someone taps "Near me".
-// { st: [name, hasSafest, hasNewWeek, [[slug, lat*100, lon*100, name if not the title-cased slug], ...]] }
+// { st: [name, hasSafest, hasNewWeek, [[slug, lat*100, lon*100, name if not the title-cased slug], ...], hasCdlSchoolsPost] }
 if (SITE !== ROOT) {
   const CC = path.join(ROOT, 'scripts', 'city-coords.json');
   const coords = fs.existsSync(CC) ? read(CC).cities : {};
@@ -1465,11 +1465,33 @@ if (SITE !== ROOT) {
       rows.push([c.slug, Math.round(ll[0] * 100), Math.round(ll[1] * 100), ...(name === title(c.slug) ? [] : [name])]);
       placed++;
     }
-    near[st] = [placeName(st), built.has(rankingPagePath(st, 'safest')) ? 1 : 0, built.has(`${statePagePath(st)}new-this-week/`) ? 1 : 0, rows];
+    near[st] = [placeName(st), built.has(rankingPagePath(st, 'safest')) ? 1 : 0, built.has(`${statePagePath(st)}new-this-week/`) ? 1 : 0, rows, schoolPages[st] ? 1 : 0];
   }
   fs.mkdirSync(path.join(SITE, 'assets', 'driver'), { recursive: true });
   fs.writeFileSync(path.join(SITE, 'assets', 'driver', 'near.json'), JSON.stringify(near));
   console.log(`near me: ${placed} city pages with coordinates, ${unplaced} without (run scripts/build-city-coords.mjs after a data release)`);
+
+  // "CDL schools near me" (same pop-up): every city with a public in-person training location and its
+  // coordinates (scripts/school-coords.json), how many locations it has and whether the state and city CDL
+  // posts exist. The names come from the data site's schools/<ST>.json when someone asks. Always written
+  // (empty without school data), because driver-near.js names the file.
+  // { asOf, st: { ST: [hasStatePost, [[slug, lat*100, lon*100, locations, hasCityPost], ...]] } }
+  const SC = path.join(ROOT, 'scripts', 'school-coords.json');
+  const sCoords = fs.existsSync(SC) ? read(SC).cities : {};
+  const sNear = { asOf: SCH?.asOf || null, st: {} };
+  let sPlaced = 0, sUnplaced = 0;
+  for (const st of Object.keys(schoolData).sort()) {
+    const rows = [];
+    for (const c of schoolData[st].cities) {
+      const ll = sCoords[st]?.[c.slug];
+      if (!ll) { sUnplaced += c.rows.length; continue; }
+      rows.push([c.slug, Math.round(ll[0] * 100), Math.round(ll[1] * 100), c.rows.length, schoolPages[st]?.cities.has(c.slug) ? 1 : 0]);
+      sPlaced += c.rows.length;
+    }
+    if (rows.length) sNear.st[st] = [schoolPages[st] ? 1 : 0, rows];
+  }
+  fs.writeFileSync(path.join(SITE, 'assets', 'driver', 'schools-near.json'), JSON.stringify(sNear));
+  console.log(`schools near me: ${sPlaced} school locations placed, ${sUnplaced} in cities without coordinates (run scripts/build-city-coords.mjs after a registry update)`);
 }
 
 // Which pre-rendered pages each place has, for the old query-string views (paths.js placePages): they forward to a
