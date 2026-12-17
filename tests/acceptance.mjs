@@ -531,6 +531,8 @@ async function pageList(samples, browser) {
     const county = url.startsWith('state/') && (await res.text()).match(new RegExp(`href="/(${url}[a-z0-9-]+/)"`));
     if (county) add('crash', county[1], { data: true, label: 'county' });
   }
+  // Inspection calendar (pre-rendered, built when every place has monthly inspections), with the alert line when an event is near.
+  if (await fetch(BASE + 'us/inspection-calendar/', { method: 'HEAD' }).then((r) => r.ok).catch(() => false)) add('calendar', 'us/inspection-calendar/', { data: true });
   // Fleets with their own CDL training (pre-rendered, only with data/schools/providers.json): the national post and each tested state's post.
   for (const url of ['us/company-cdl-training/', ...Object.keys(samples.states).map((st) => `state/${st.toLowerCase()}/company-cdl-training/`)]) {
     const ok = await fetch(BASE + url, { method: 'HEAD' }).then((r) => r.ok).catch(() => false);

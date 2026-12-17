@@ -101,6 +101,7 @@ console.log('path and search tests ok');
   assert.notEqual(L.cityHash('atlanta'), L.cityHash('atlantb'));
   assert.equal(L.stateCitiesPath('CA'), 'data/states/CA-cities.json');
   assert.equal(L.stateCategoriesPath('CA'), 'data/states/CA-categories.json');
+  assert.equal(L.stateDaysPath('CA'), 'data/states/CA-days.json');
   const city = { slug: 'x', cargoFile: '_c2', biggest: [], cargo: [{ slug: 'reefer', carriers: 30 }] };
   assert.equal(L.cityCargoPath('CA', city), 'data/cities/CA/_c2.json');
   assert.equal(L.cityCargoPath('CA', { cargo: [] }), null);

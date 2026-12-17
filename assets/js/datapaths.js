@@ -122,6 +122,8 @@ export const stateCitiesPath = (st) => `data/states/${st}-cities.json`;
 
 /** Trucking by category for one place (scripts/categories.mjs). Read by build-pages only, never by the browser. */
 export const stateCategoriesPath = (st) => `data/states/${st}-categories.json`;
+/** Inspections per day for one place (scripts/inspection-days.mjs; build time only, read by scripts/inspection-calendar.mjs). */
+export const stateDaysPath = (st) => `data/states/${st}-days.json`;
 
 /**
  * Every carrier registered in the last 7 days across all 56 places, for the national post

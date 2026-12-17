@@ -56,6 +56,7 @@ export function createTowing(h) {
   const { DATA, meta, NAT, YEAR, MIN_ROWS, RANK_ROWS, DUP_OVERLAP, ORIGIN, esc, int, pct, plural, list3, noDash, nice, rate, delta,
     ordinal, placeName, page, section, prose, article, itemList, advice, band, LINK, asOf, heads, statePagesBuilt, states, suspectSize,
     statePagePath, cityPagePath, rankingPagePath, STATES_HUB, NEIGHBORS } = h;
+  const badgeMark = h.badgeMark || (() => ''), badgeLegend = h.badgeLegend || (() => '');
   const t0 = Date.now();
   const all = loadTowing(DATA, meta);
   const loadMs = Date.now() - t0;
@@ -126,7 +127,7 @@ export function createTowing(h) {
   // ---------------------------------------------------------------- markup
   const opWord = (op) => (op === 'A' ? 'Interstate' : op ? 'Intrastate' : 'Not given');
   const vCell = (r) => (r.vi >= 5 ? `${pct(r.vo / r.vi)} ${delta(r.vo / r.vi, NAT.vehicleOosRate, { arrow: true })}<br><small>of ${int(r.vi)}</small>` : `<small>${r.vi ? 'Too few' : 'None'}</small>`);
-  const nameCell = (r) => `<a rel="nofollow" href="/carrier/?dot=${r.dot}">${esc(nice(r.name))}</a><br><small>USDOT ${r.dot}</small>`;
+  const nameCell = (r) => `<a rel="nofollow" href="/carrier/?dot=${r.dot}">${esc(nice(r.name))}</a>${badgeMark(r.dot)}<br><small>USDOT ${r.dot}</small>`;
   function companyTable(rows, caption, { city = true, safe = false } = {}) {
     const cols = [
       ['Company', nameCell, 'name'],
@@ -140,7 +141,7 @@ export function createTowing(h) {
     ].filter(Boolean);
     const th = cols.map(([l, , c]) => `<th${c ? ' class="l"' : ''}>${l}</th>`).join('');
     const body = rows.map((r, i) => `<tr><td>${i + 1}</td>${cols.map(([, f, c]) => `<td${c ? ` class="${c}"` : ''}>${f(r)}</td>`).join('')}</tr>`).join('\n');
-    return `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(caption)}</caption><thead><tr><th>#</th>${th}</tr></thead><tbody>\n${body}\n</tbody></table></div></div>`;
+    return `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(caption)}</caption><thead><tr><th>#</th>${th}</tr></thead><tbody>\n${body}\n</tbody></table></div>${badgeLegend(rows.map((r) => r.dot))}</div>`;
   }
   const TBL_NOTE = '<p class="muted tbl-foot">Trucks and drivers are self-reported on the MCS-150. Inspections: roadside inspections in 24 months. Vehicle OOS: share of vehicle inspections that ended with the truck out of service (5+ needed for a rate); ▲ above the national rate for all carriers (worse), ▼ below it (better). Interstate: may cross state lines; intrastate: registered to work inside one state.</p>';
   const note = `<p class="muted tow-note"><b>${esc(TOW_NOTE.split('. ')[0])}.</b> ${esc(TOW_NOTE.split('. ').slice(1).join('. '))}</p>`;

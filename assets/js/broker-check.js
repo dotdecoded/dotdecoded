@@ -173,7 +173,7 @@ function result(c, p, via = p.type === 'mc' ? 'mc' : 'dot') {
     <div class="check-actions">
       <a class="btn" href="${saferDot(c.dot)}">Live FMCSA SAFER record</a>
       <a class="btn secondary" href="${motusRecord(c.dot)}">FMCSA licensing and insurance record</a>
-      <a class="btn secondary" rel="nofollow" href="/carrier/?dot=${c.dot}">Full company report</a>
+      <a class="btn secondary" rel="nofollow" data-full href="/carrier/?dot=${c.dot}">Full company report</a>
     </div>
     <p class="src">From our copy of FMCSA data, built ${built}. ${insOk ? 'Grant dates come from FMCSA\'s authority history, which lacks them for some older authorities' : 'When the broker authority was granted is not in our data'}: the licensing record shows it. Status can change daily.</p>
   </section>${insOk ? '<section class="card" id="bc-ins"></section>' : ''}`;

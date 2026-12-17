@@ -33,11 +33,11 @@ const topicOf = (kind, slug) => ({
   state: 'states', hub: 'states', city: 'cities', cityList: 'safety', newWeek: 'new-companies', newUs: 'new-companies',
   schools: 'cdl-schools', schoolsCity: 'cdl-schools', schoolsHub: 'cdl-schools', cityCargo: 'fleets', towingUs: 'fleets', towing: 'fleets', towingCity: 'fleets',
   training: 'cdl-schools', trainingUs: 'cdl-schools',
-  crash: 'crashes', crashCounty: 'crashes', crashUs: 'crashes', revokedWeek: 'authority', revokedUs: 'authority',
+  crash: 'crashes', crashCounty: 'crashes', crashUs: 'crashes', revokedWeek: 'authority', revokedUs: 'authority', calendar: 'safety',
 }[kind] || ((kind === 'ranking' || kind === 'national') ? (/safest|improved/.test(slug) ? 'safety' : 'fleets') : null));
 // Same-day order in lists: questions, national posts, weekly posts, state posts, then cities.
 const PRIORITY = { question: 0, national: 1, newUs: 1, hub: 1, schoolsHub: 1, newWeek: 2, state: 3, ranking: 4, schools: 4, city: 5, cityList: 6, schoolsCity: 6, cityCargo: 6, towingUs: 1, towing: 4, towingCity: 6, trainingUs: 1, training: 4,
-  crashUs: 1, crash: 4, crashCounty: 6, revokedUs: 1, revokedWeek: 2 };
+  crashUs: 1, crash: 4, crashCounty: 6, revokedUs: 1, revokedWeek: 2, calendar: 1 };
 
 export function buildBlog(x) {
   const { ORIGIN, SITE, BUILT, YEAR, meta, NAT, states, heads, statePagesBuilt, statePages, NEIGHBORS, out, page, emit,
@@ -442,6 +442,7 @@ ${section('Other topics', `<ul class="linklist">${topics.filter((o) => o !== t).
       case 'towingCity': return [...nearCities(st, e.city, 4).map((c) => `${cityPagePath(st, c)}${e.slug}/`), rankingPagePath(st, e.slug), cityPagePath(st, e.city), ...qOf('fleets')];
       case 'training': return [...nbOf(st).map((n) => rankingPagePath(n, 'company-cdl-training')), rankingPagePath(st, 'cdl-schools'), rankingPagePath('US', 'company-cdl-training'), hub];
       case 'crashUs': return [CRASH_Q, ...ofKind('crash'), ...qOf('safety')];
+      case 'calendar': return [...qOf('safety'), ...ofKind('crashUs'), ...ofKind('national')];
       case 'crash': return [...nbOf(st).map(crashPagePath), crashPagePath('US'), CRASH_Q, hub, ...ofKind('crash')];
       case 'crashCounty': return [crashPagePath(st), ...nbOf(st).map(crashPagePath), crashPagePath('US'), CRASH_Q, ...ofKind('crash')];
       case 'revokedUs': return [...ofKind('revokedWeek'), newUsPath, ...qOf('new-companies'), ...ofKind('newWeek')];

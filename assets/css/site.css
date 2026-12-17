@@ -137,6 +137,22 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1rem 0; }
 /* The strip carries its own inks (an ink bar in terminal light). */
 .ticker { --text: var(--strip-text); --text-2: var(--strip-text-2); --accent: var(--strip-accent); --line: var(--strip-line); --good-ink: var(--strip-good); --bad-ink: var(--strip-bad); }
 
+/* Inspection calendar alert under the header (assets/js/blitz.js; written into the page by build-pages, hidden
+   before paint when dismissed or out of its window). Tokens only; the dot blinks only without reduced motion. */
+.blitz { background: var(--warn-bg); border-bottom: 1px solid var(--line); font-size: .85rem; line-height: 1.4; }
+.blitz[hidden] { display: none; }
+.blitz .wrap { display: flex; align-items: center; gap: .35rem .75rem; padding-top: .4rem; padding-bottom: .4rem; }
+.blitz-tag { flex: none; font: 700 .66rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--warn-ink); }
+.blitz-tag .pulse { display: inline-block; width: 6px; height: 6px; background: var(--bad); margin-right: .4rem; vertical-align: 1px; }
+.blitz-msg { flex: 1; min-width: 0; color: var(--text); text-decoration-color: color-mix(in srgb, var(--text) 35%, transparent); }
+.blitz-msg:hover { color: var(--link); }
+.blitz-when { color: var(--warn-ink); }
+.blitz-x { flex: none; background: transparent; border: 1px solid transparent; color: var(--text-2); font: 1.15rem/1 var(--font); min-width: 2rem; min-height: 2rem; cursor: pointer; border-radius: var(--radius); }
+.blitz-x:hover { color: var(--text); border-color: var(--line-2); }
+@media (prefers-reduced-motion: no-preference) { .blitz-tag .pulse { animation: blink 1.6s steps(1) infinite; } }
+@media (max-width: 640px) { .blitz .wrap { flex-wrap: wrap; position: relative; padding-right: 2.75rem; } .blitz-msg { flex-basis: 100%; } .blitz-x { position: absolute; right: .5rem; top: .25rem; } }
+@media print { .blitz { display: none; } }
+
 /* ---------- header / footer */
 .theme-toggle, .hdr-near { margin-left: auto; display: inline-flex; align-items: center; gap: .4rem; background: transparent; color: var(--text-2); border: 1px solid var(--line-2); border-radius: var(--radius); padding: .42rem .6rem; font: 600 .7rem/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; cursor: pointer; white-space: nowrap; }
 .theme-toggle:hover, .hdr-near:hover { color: var(--accent); border-color: var(--accent); }
@@ -400,10 +416,15 @@ dialog.lookup .close:hover { color: var(--text); }
 .lookup-result .mini { border: 1px solid var(--line); padding: 1rem; background: var(--inset); }
 .lookup-result .mini h3 { margin-bottom: .2rem; font: 700 1.1rem var(--font); letter-spacing: 0; text-transform: none; color: var(--text); }
 .lookup-result .mini .muted { font: .74rem var(--mono); }
-.mini-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); margin: .85rem 0; }
+.mini-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); margin: .85rem 0; }
 .mini-stats div { background: var(--surface); padding: .55rem .5rem; }
 .mini-stats b { display: block; font: 600 1.15rem var(--mono); font-variant-numeric: tabular-nums; }
 .mini-stats span { font: .62rem/1.3 var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--text-2); display: block; }
+/* Safety badge (badge-rule.js): a check mark in list tables, a line in the pop-ups, company view and check.
+   The pop-ups' own rules are in company-modal.css, loaded with company-modal.js. */
+.sb { color: var(--good-ink); font-weight: 700; }
+.sb-line { margin: .55rem 0 0; font-size: .9rem; }
+.sb-line .sb { display: inline-block; border: 1px solid currentColor; border-radius: var(--radius); padding: 0 .3rem; line-height: 1.35; }
 .mini-ins { margin: 0 0 .85rem; font-size: .9rem; }
 .mini-ins h4 { margin: 0 0 .3rem; font: 600 .68rem/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }
 .mini-ins p { margin: 0 0 .4rem; }
@@ -555,6 +576,10 @@ body.consent-open main { padding-bottom: 7rem; }
 /* Moves since the saved weeks (history/): one small line each, may wrap on phones. */
 .tile .chg .dn { font-size: .72rem; white-space: normal; }
 .tiles-chg { margin-top: -.5rem; font-size: .76rem; }
+/* Live estimates: home band (.lc tiles) and the compact one-line counters (assets/js/live-count.js) */
+.lc .lc-c { margin-top: .3rem; padding-top: .3rem; border-top: 1px solid var(--line); }
+.lc1 { display: inline-block; margin-right: 1rem; font-size: .76rem; color: var(--text-2); white-space: nowrap; }
+.lc1 b { font: 600 .8rem var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
 /* Phones: the six nav links on one row under the logo (scrolls sideways if a phone is very narrow). */
 @media (max-width: 640px) {
   :root { --hdr-nav: 2.75rem; }

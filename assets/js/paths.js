@@ -2,6 +2,7 @@
 // cities get one. Pure module: used by the build and by the old query-string pages, which send
 // visitors on to the path URL when it exists. Keep both sides reading this one file.
 import { STATE_NAMES } from './states.js';
+import { slugify } from './slug.js';
 
 /** A city gets its own page only with enough data to say something real about it. */
 export const CITY_PAGE_MIN = { carriers: 100, inspected: 25, insp: 200 };
@@ -56,4 +57,46 @@ export async function goToPage(st, what, hash = '') {
   if (!p) return false;
   location.replace(p + hash);
   return true;
+}
+
+/** The first site's query pages (city.html?st=TN&city=whiteville and so on), still crawled from its old sitemap. Each
+ *  forwards (assets/js/legacy.js) to the most useful real page; the stub's HTML (scripts/legacy-stubs.mjs) also lists links. */
+export const LEGACY_VIEWS = { 'city.html': '/city/', 'state.html': '/state/', 'ranking.html': '/rankings/', 'new.html': '/new/', 'carrier.html': '/carrier/' };
+
+/**
+ * Where an old query page goes: { tries: [[st, what]], fallback }. Each try is a goToPage() target, in order; the
+ * fallback is used when none exists. city: city x cargo post, city post, state hub; ranking: list post, state hub;
+ * new: weekly new-companies post, state hub; state: hub. Unknown state: /states/. carrier: the company view by
+ * USDOT (or MC) number. ?live=1 keeps the interactive view. Everything else in the query is dropped.
+ */
+export function legacyPlan(name, search = '') {
+  const q = new URLSearchParams(search);
+  const view = LEGACY_VIEWS[name];
+  if (!view) return { tries: [], fallback: STATES_HUB };
+  if (name === 'carrier.html') {
+    const dot = (q.get('dot') || '').replace(/\D/g, '').slice(0, 9), mc = (q.get('mc') || '').replace(/\D/g, '').slice(0, 9);
+    return { tries: [], fallback: dot ? `${view}?dot=${dot}` : mc ? `${view}?mc=${mc}` : view };
+  }
+  const st = (q.get('st') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2);
+  const known = st === 'US' || st in STATE_NAMES;
+  if (q.get('live') === '1') return { tries: [], fallback: known ? `${view}?${new URLSearchParams({ ...Object.fromEntries(q), st })}` : STATES_HUB };
+  if (!known) return { tries: [], fallback: STATES_HUB };
+  const tries = [];
+  if (name === 'city.html') {
+    const city = slugify(q.get('city')), cargo = slugify(q.get('cargo'));
+    if (city && cargo) tries.push([st, { city, cargo }]);
+    if (city) tries.push([st, { city }]);
+  } else if (name === 'ranking.html') {
+    const r = slugify(q.get('r'));
+    if (r) tries.push([st, { list: r }]);
+  } else if (name === 'new.html') tries.push([st, { list: 'new-this-week' }]);
+  tries.push([st, 'hub']);
+  return { tries, fallback: STATES_HUB };
+}
+
+/** Run legacyPlan for this old page: the first try that exists, else the fallback. */
+export async function legacyForward(name, search) {
+  const { tries, fallback } = legacyPlan(name, search);
+  for (const [st, what] of tries) if (await goToPage(st, what)) return;
+  location.replace(fallback);
 }
