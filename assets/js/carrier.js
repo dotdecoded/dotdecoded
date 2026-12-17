@@ -6,6 +6,7 @@ import { badge, oosVerdict, RATING, OPERATION, suspectSize } from './safety.js';
 import { placeName } from './states.js';
 import { isSaved, toggleSaved, storageWorks } from './saved-store.js';
 import { sourceText } from './source.js';
+import { carrierBadge, BADGE_TITLE } from './badge-rule.js';
 import { isActive, entryStatus, authoritySummary, kinds as authKinds, STATUS_BADGE, suspText } from './authority.js';
 
 layout('search');
@@ -216,7 +217,7 @@ function render(c, meta) {
   }[trend.dir];
 
   const months = meta.window.months;
-  const badgeOk = qualifiesForBadge(c, meta, vV, dV);
+  const badgeOk = carrierBadge(c, meta); // the one shared rule (badge-rule.js, /about/#badge)
   const insOk = c.auth.length && meta.insShards;
   const ranks = rankLines(c.rank, c.st);
   const built = date(meta.builtAt.slice(0, 10));
@@ -237,6 +238,7 @@ function render(c, meta) {
       </div>
       ${c.dba ? `<p class="muted">Doing business as <b>${esc(nice(c.dba))}</b></p>` : ''}
       <p class="lead-fact">${esc(lead)}</p>
+      ${badgeOk ? `<p class="sb-line"><span class="sb" aria-hidden="true">✓</span> ${esc(BADGE_TITLE)}. <a href="/about/#badge">The rule</a> (not an FMCSA endorsement).</p>` : ''}
       <div class="ids"><span>USDOT ${c.dot}</span>${mcs.map((m) => `<span>${esc(m)}</span>`).join('')}<span>${esc(place)}</span><span>${esc(OPERATION[c.op] || 'Operation unknown')}</span></div>
       ${ageText || ranks.length ? `<ul class="head-facts">
         ${ageText ? `<li>${badge(ageAdded < 18 ? 'warn' : 'neutral', ageText)}</li>` : ''}
@@ -391,20 +393,6 @@ function whenNear(el, fn) {
     if (entries.some((e) => e.isIntersecting)) { io.disconnect(); fn(); }
   }, { rootMargin: '800px 0px' });
   io.observe(el);
-}
-
-/**
- * Website badge: offered only to companies that meet the "Safest fleets" minimums
- * (meta.thresholds.safest: trucks, driver and vehicle inspections), have no out-of-service order
- * and no Unsatisfactory rating, and whose vehicle AND driver out-of-service rates are at or below
- * the national averages.
- */
-function qualifiesForBadge(c, meta, vV, dV) {
-  const t = meta.thresholds?.safest || { minPowerUnits: 10, minDriverInsp: 20, minVehicleInsp: 20 };
-  const i = c.insp;
-  if (!i || c.oos || c.rating === 'U' || suspectSize(c.pu, c.drv, i.di + i.vi)) return false;
-  if (c.pu < t.minPowerUnits || i.di < t.minDriverInsp || i.vi < t.minVehicleInsp) return false;
-  return vV.rate != null && dV.rate != null && vV.rate <= meta.national.vehicleOosRate && dV.rate <= meta.national.driverOosRate;
 }
 
 /**

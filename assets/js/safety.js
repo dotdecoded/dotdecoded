@@ -5,7 +5,8 @@ import { esc, pct, plural } from './core.js';
 
 /**
  * Self-reported fleet sizes contain typos (e.g. 100,001 trucks and 4 drivers).
- * Flag sizes that cannot be real so they are not ranked as "biggest".
+ * Flag sizes that cannot be real so they are not ranked as "biggest". Same rule as badge-rule.js
+ * suspectSize (kept here so the many pages that import safety.js do not download badge-rule.js too).
  */
 export function suspectSize(pu, drivers, inspections) {
   if (pu >= 100 && pu > 20 * Math.max(drivers, 1)) return true;
