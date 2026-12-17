@@ -13,13 +13,17 @@ export function fnSource(src, name) {
   if (i < 0 || j < 0) throw new Error(`live-count.js: no top-level function ${name}`);
   return src.slice(i + 7, j + 2);
 }
+/** Drops layout whitespace from simple JS (newlines, spaces around punctuation), never inside quoted strings. */
+export function squeeze(code) {
+  return code.split(/('[^'\n]*'|`[^`]*`|"[^"\n]*")/).map((part, i) => (i % 2 ? part : part.replace(/\n\s*/g, '').replace(/\s*([=+\-*/<>!?:;,(){}[\]&|])\s*/g, '$1'))).join('');
+}
 /**
  * The inline script that runs right after the band's tiles, before the first paint: the same valueAt and paint
  * as assets/js/live-count.js (copied as text, so the math cannot drift), writing the current estimate. The
  * module, loaded on idle, then keeps ticking from there. No-JS readers and crawlers keep the actual numbers.
  */
 export function inlinePaint(src = fs.readFileSync(LIVE_JS, 'utf8')) {
-  const fns = `${fnSource(src, 'valueAt')}${fnSource(src, 'paint')}`.replace(/\n\s*/g, '');
+  const fns = squeeze(`${fnSource(src, 'valueAt')}${fnSource(src, 'paint')}`);
   return `<script>(()=>{${fns}const e=document.getElementById('live-tiles');try{paint(e,JSON.parse(e.dataset.spec),Date.now())}catch(x){}})()</script>`;
 }
 
@@ -64,13 +68,13 @@ export function liveBand(metrics, checks, spec, h) {
     const chk = c ? `<div class="note lc-c">${esc(periodText(c, monthYear))}: we estimated ${int(c.est)} on ${esc(longDate(c.made))}; FMCSA data shows ${int(c.act)} (${offText(c)}).</div>` : '';
     return `<div class="tile"><div class="label">${esc(L.label)}, <span class="lc-y">${m.y}</span></div><div class="value" data-id="${m.id}">${int(m.b)}</div><div class="note lc-s"><b>Actual</b></div><div class="note">Actual through ${esc(longDate(m.through))}: ${int(m.b)}.</div><div class="note">Rate: ${rate}.</div><div class="note">${esc(L.note)}</div>${chk}</div>`;
   };
-  const json = JSON.stringify(spec).replace(/&/g, '&amp;').replace(/'/g, '&#39;');
+  const json = JSON.stringify({ ...spec, m: spec.m.map(({ l, s, ...m }) => m) }) // labels are for the compact line only (assets/live/estimates.json).replace(/&/g, '&amp;').replace(/'/g, '&#39;');
   return `<section class="sec live" id="live"><h2>How many so far this year?</h2>
 <p class="muted">Each number starts as the latest actual count in FMCSA data, then (with JavaScript on) moves forward in real time: an estimate, ticking at the recent rate, until new data shows the real figure.</p>
 <div class="tiles lc" id="live-tiles" data-spec='${json}'>${metrics.map(tile).join('')}</div>${inlinePaint()}
 <p class="muted">How we estimate, and how close past estimates were: <a href="/about/#estimates">live estimates method</a>.</p>
 <p class="src">${esc(h.src)}</p>
-<script type="module">const e=document.getElementById('live-tiles');const go=()=>import('/assets/js/live-count.js').then((m)=>m.mountLiveCounters(e));'requestIdleCallback' in window?requestIdleCallback(go,{timeout:2000}):setTimeout(go,200)</script></section>`;
+<script type="module">const e=document.getElementById('live-tiles');const go=()=>import('/assets/js/live-count.js').then((m)=>m.mountLiveCounters(e));'IntersectionObserver' in window?new IntersectionObserver((x,o)=>{if(x.some((i)=>i.isIntersecting)){o.disconnect();go()}}).observe(e):go()</script></section>`;
 }
 
 /** The /about/#estimates table: every checked estimate, newest first (empty string when none). */

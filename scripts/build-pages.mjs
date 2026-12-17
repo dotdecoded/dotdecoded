@@ -1389,9 +1389,9 @@ function categorySection() {
 }
 
 const stateLink = (st) => (statePagesBuilt.has(st) ? `<a href="${statePagePath(st)}">${esc(placeName(st))}</a>` : esc(placeName(st)));
-const allStatesTable = (caption) => `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(caption)}</caption><thead><tr><th class="l">State</th><th>Carriers</th><th class="x">Inspections</th><th>Vehicle OOS</th><th class="x">Driver OOS</th><th class="x">City pages</th></tr></thead><tbody>\n${states.filter((st) => heads[st]?.summary).map((st) => {
+const allStatesTable = (caption) => `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(caption)}</caption><thead><tr><th class="l">State</th><th>Carriers</th><th>Inspections</th><th>Vehicle OOS</th><th>Driver OOS</th><th>City pages</th></tr></thead><tbody>\n${states.filter((st) => heads[st]?.summary).map((st) => {
   const s = heads[st].summary, vr = rate(s.vo, s.vi), dr = rate(s.do, s.di);
-  return `<tr><td class="name">${stateLink(st)}</td><td>${int(s.carriers)}</td><td class="x">${int(s.insp)}</td><td>${vr != null ? `${pct(vr)} ${delta(vr, NAT.vehicleOosRate, { arrow: true })}` : 'Too few'}</td><td class="x">${dr != null ? `${pct(dr)} ${delta(dr, NAT.driverOosRate, { arrow: true })}` : 'Too few'}</td><td class="x">${int(statePages[st]?.cities.length || 0)}</td></tr>`;
+  return `<tr><td class="name">${stateLink(st)}</td><td>${int(s.carriers)}</td><td>${int(s.insp)}</td><td>${vr != null ? `${pct(vr)} ${delta(vr, NAT.vehicleOosRate, { arrow: true })}` : 'Too few'}</td><td>${dr != null ? `${pct(dr)} ${delta(dr, NAT.driverOosRate, { arrow: true })}` : 'Too few'}</td><td>${int(statePages[st]?.cities.length || 0)}</td></tr>`;
 }).join('\n')}\n</tbody></table></div></div>`;
 const lo = ranked[0], hi = ranked[ranked.length - 1];
 {

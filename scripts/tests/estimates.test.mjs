@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DAY, RATE_DAYS, integrate, valueAt, newCoEstimate, monthlyEstimate, makeEstimates, checkEstimates, historyEstimates, mergeChecks, offBy, browserSpec, estimateInputs, MONTHLY } from '../estimates.mjs';
 import { CARRIER_FIELDS } from '../../assets/js/datalayout.js';
-import { periodText, offText, latestChecks, liveBand, accuracyHtml, inlinePaint, fnSource } from '../live-pages.mjs';
+import { periodText, offText, latestChecks, liveBand, accuracyHtml, inlinePaint, fnSource, squeeze } from '../live-pages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const T = (s) => Date.parse(`${s}T00:00:00Z`);
@@ -41,7 +41,8 @@ for (let i = 0; i < 500; i++) {
 // whitespace aside, and it writes the same numbers, tag and year as the module would.
 const inline = inlinePaint(src);
 assert.ok(inline.startsWith('<script>') && !/<\/script>[\s\S]/.test(inline.slice(0, -9)));
-for (const f of ['valueAt', 'paint']) assert.ok(inline.includes(fnSource(src, f).replace(/\n\s*/g, '')), `inline ${f} is the module's`);
+for (const f of ['valueAt', 'paint']) assert.ok(inline.includes(squeeze(fnSource(src, f))), `inline ${f} is the module's`);
+assert.equal(squeeze("const a = 'x y' + `${b} c`;\n  if (a) { f(1, 2); }"), "const a='x y'+`${b} c`;if(a){f(1,2);}");
 {
   const body2 = inline.slice('<script>(()=>{'.length, inline.indexOf('const e=document'));
   const [inlineValueAt, inlinePaintFn] = new Function(`${body2}; return [valueAt, paint];`)();
