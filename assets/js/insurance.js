@@ -114,7 +114,7 @@ export async function compareInsurance(slot, sides, meta, card, live) {
  * The quick lookup pop-up's short form: the summary sentence, what is on file, the source line and a link
  * to the full report's card. Removes the slot when the release has no insurance files.
  */
-export async function insuranceBrief(slot, c, meta) {
+export async function insuranceBrief(slot, c, meta, via = 'lookup') {
   let rec = null;
   try { rec = await loadInsurance(c.dot, meta); } catch (err) { console.info('insurance not available:', err?.message); }
   if (!rec) { slot.remove(); return null; }
@@ -122,9 +122,9 @@ export async function insuranceBrief(slot, c, meta) {
   const body = rec.dockets.length
     ? `${insuranceSummary(rec)} ${t.onFile ? `${plural(t.onFile, 'filing')} on file now.` : 'No filing on file now.'}`
     : `No insurance filing on file, and none ended in the last 24 months (${date(rec.since)} to ${date(rec.asOf)}).`;
-  slot.innerHTML = `<h4>Insurance filings</h4><p>${body}</p><p class="src">${esc(sourceText(date(rec.asOf)))} <a rel="nofollow" href="/carrier/?dot=${c.dot}">Every filing, with dates, on the full report</a></p>`;
+  slot.innerHTML = `<h4>Insurance filings</h4><p>${body}</p><p class="src">${esc(sourceText(date(rec.asOf)))} <a rel="nofollow" data-full href="/carrier/?dot=${c.dot}">Every filing, with dates, on the full report</a></p>`;
   slot.hidden = false;
-  track('company_insurance_view', { dot: c.dot, via: 'lookup', dockets: rec.dockets.length, cancellations: t.counts.cancel });
+  track('company_insurance_view', { dot: c.dot, via, dockets: rec.dockets.length, cancellations: t.counts.cancel });
   return rec;
 }
 
@@ -141,7 +141,7 @@ export async function renderInsurance(slot, c, meta, { saferUrl, compact = false
   const body = rec.dockets.length
     ? `<p>${insuranceSummary(rec)}</p>${rec.dockets.map((d) => docketBlock(d, rec, compact)).join('<hr>')}`
     : `<p class="nodata">No insurance filing on file, and none ended in the last 24 months (${date(rec.since)} to ${date(rec.asOf)}), in FMCSA's Motus insurance files.</p>`;
-  const more = compact && rec.dockets.some((d) => d.ev.length) ? `<p><a rel="nofollow" href="/carrier/?dot=${c.dot}">Every ended filing, with dates, on the full company report</a></p>` : '';
+  const more = compact && rec.dockets.some((d) => d.ev.length) ? `<p><a rel="nofollow" data-full href="/carrier/?dot=${c.dot}">Every ended filing, with dates, on the full company report</a></p>` : '';
   slot.innerHTML = `${head}${body}${more}<p class="src">${sourceLine(rec, saferUrl)}</p>`;
   slot.classList.remove('pending');
   return rec;
