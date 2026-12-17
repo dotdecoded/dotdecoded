@@ -329,24 +329,11 @@ function setupEdges() {
   };
   addEventListener('scroll', paint, { passive: true });
   paint();
-  // The crawl, the live estimates and the inspection calendar item start on the visitor's first scroll, touch, key
-  // or pointer move (edge-act.js barExtras), so a first visit that only loads the page pays nothing for them.
+  // The crawl, the live estimates, the inspection calendar item and edge swipes start on the visitor's first scroll,
+  // touch, key or pointer move (edge-act.js barExtras), so a first visit that only loads the page pays nothing.
   const ev = ['scroll', 'pointermove', 'pointerdown', 'keydown', 'touchstart'];
-  const more = () => { for (const e of ev) removeEventListener(e, more); edgeAct('barExtras'); };
+  const more = (e) => { for (const n of ev) removeEventListener(n, more); edgeAct('barExtras', e); };
   for (const e of ev) addEventListener(e, more, { passive: true });
-  // Swipe in from an edge opens that side's drawer; a swipe back toward its edge closes an open one.
-  let sx, sy, from = '';
-  addEventListener('touchstart', (e) => {
-    const t = e.touches[0], d = $('dialog[open]');
-    sx = t.clientX; sy = t.clientY;
-    from = e.touches.length > 1 ? '' : d ? (d.matches('.drv-drawer') ? 'xl' : d.matches('.look-drawer') ? 'xr' : '') : sx < 24 ? 'l' : sx > innerWidth - 24 ? 'r' : '';
-  }, { passive: true });
-  addEventListener('touchmove', (e) => {
-    if (!from) return;
-    const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy, s = from.slice(-1), x = from[0] === 'x', inward = s === 'l' ? dx : -dx;
-    if (Math.abs(dy) > 30 && Math.abs(dy) > Math.abs(dx)) from = '';
-    else if (x ? inward < -60 : inward > 40) { from = ''; edgeAct(x ? 'swipeClose' : 'openEdge', s, 'swipe'); }
-  }, { passive: true });
 }
 
 export function fail(err) {

@@ -80,7 +80,8 @@ export function crawl() {
  *  compact live estimates (live-count.js, labelled "Live estimates" and linking to how they are made). Each goes
  *  in whole, in one step, and is skipped quietly when its data is missing. Links in the loop's hidden copy leave
  *  the tab order. */
-export async function barExtras() {
+export async function barExtras(first) {
+  swipes(first);
   const tr = $('.ticker .tk-track');
   if (!tr) return;
   // A query view refills the band when meta.json is in; wait for that, or the items would be dropped.
@@ -106,6 +107,26 @@ export async function barExtras() {
 export function swipeClose() {
   how = 'swipe';
   $('dialog[open]')?.close();
+}
+
+/** Touch swipes: in from a screen edge (24 px) opens that side's drawer once 40 px inward, 60 px back toward its
+ *  edge closes an open one; a mostly vertical move cancels. Installed on the first interaction (barExtras), with
+ *  that first touch, so a swipe that is the visit's first gesture still works. */
+let sx, sy, from = '';
+const swipeStart = (e) => {
+  const t = e.touches?.[0] || e, d = $('dialog[open]');
+  sx = t.clientX; sy = t.clientY;
+  from = e.touches?.length > 1 ? '' : d ? (d.matches('.drv-drawer') ? 'xl' : d.matches('.look-drawer') ? 'xr' : '') : sx < 24 ? 'l' : sx > innerWidth - 24 ? 'r' : '';
+};
+function swipes(first) {
+  addEventListener('touchstart', swipeStart, { passive: true });
+  addEventListener('touchmove', (e) => {
+    if (!from) return;
+    const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy, s = from.slice(-1), x = from[0] === 'x', inward = s === 'l' ? dx : -dx;
+    if (Math.abs(dy) > 30 && Math.abs(dy) > Math.abs(dx)) from = '';
+    else if (x ? inward < -60 : inward > 40) { from = ''; x ? swipeClose() : openEdge(s, 'swipe'); }
+  }, { passive: true });
+  if (first?.type === 'touchstart' || first?.pointerType === 'touch') swipeStart(first); // pointerdown comes first
 }
 
 /** Go to top ('l', the up button) or bottom; keyboard focus lands there too (the logo or the footer). */

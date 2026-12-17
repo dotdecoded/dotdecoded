@@ -561,7 +561,7 @@ body.consent-open main { padding-bottom: 7rem; }
 .ticker .wrap { display: flex; overflow: hidden; }
 .ticker .tk-live { flex: none; padding-right: .9rem; border-right: 1px solid var(--line); color: var(--accent); }
 .ticker .tk-win { flex: 1; min-width: 0; overflow: hidden; }
-.ticker .tk-track { display: inline-flex; white-space: nowrap; will-change: transform; } /* crawl: core.js */
+.ticker .tk-track { display: inline-flex; white-space: nowrap; will-change: transform; } /* crawl: edge-act.js */
 .ticker .tk-dup { display: inline-flex; }
 .ticker .tk-track span:first-child { padding-left: .9rem; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
