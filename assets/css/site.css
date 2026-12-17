@@ -660,14 +660,11 @@ body.consent-open .ticker { display: none; }
    colours, Firefox) apply only where ::-webkit-scrollbar is not supported. Forced colours keep the system bars. */
 @media not (forced-colors: active) {
   ::-webkit-scrollbar { width: 8px; height: 8px; background: var(--surface-2); }
-  html::-webkit-scrollbar, body::-webkit-scrollbar { width: 12px; height: 12px; } /* Chrome styles the page bar from body */
-  ::-webkit-scrollbar-track { background: var(--surface-2); }
-  html::-webkit-scrollbar-track, body::-webkit-scrollbar-track { border-left: 1px solid var(--line); }
+  html::-webkit-scrollbar, body::-webkit-scrollbar { width: 12px; } /* Chrome styles the page bar from body */
   ::-webkit-scrollbar-corner { background: var(--surface-2); }
-  ::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 8px; background: linear-gradient(var(--series-1), var(--series-2)) padding-box; }
-  ::-webkit-scrollbar-thumb:horizontal { background: linear-gradient(90deg, var(--series-1), var(--series-2)) padding-box; }
-  ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background: linear-gradient(color-mix(in srgb, var(--series-1) 78%, var(--text)), color-mix(in srgb, var(--series-2) 78%, var(--text))) padding-box; }
-  ::-webkit-scrollbar-thumb:horizontal:hover, ::-webkit-scrollbar-thumb:horizontal:active { background: linear-gradient(90deg, color-mix(in srgb, var(--series-1) 78%, var(--text)), color-mix(in srgb, var(--series-2) 78%, var(--text))) padding-box; }
+  ::-webkit-scrollbar-thumb { --a: var(--series-1); --b: var(--series-2); border: 2px solid #0000; border-radius: 8px; background: linear-gradient(var(--g, 180deg), var(--a), var(--b)) padding-box; }
+  ::-webkit-scrollbar-thumb:horizontal { --g: 90deg; }
+  ::-webkit-scrollbar-thumb:is(:hover, :active) { --a: color-mix(in srgb, var(--series-1) 78%, var(--text)); --b: color-mix(in srgb, var(--series-2) 78%, var(--text)); }
   @supports not selector(::-webkit-scrollbar) {
     :root { scrollbar-color: var(--series-1) var(--surface-2); }
     body * { scrollbar-width: thin; }

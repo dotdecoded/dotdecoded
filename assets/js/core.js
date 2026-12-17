@@ -140,36 +140,6 @@ export function tickerHtml(items, asOf) {
   return `<span class="tk-live"><i class="pulse"></i>${SOURCE}${asOf ? `<small> as of ${esc(asOf)}</small>` : ''}</span><div class="tk-win"><div class="tk-track">${items.join('')}<span class="tk-dup" aria-hidden="true">${items.join('')}</span></div></div>`;
 }
 
-/** The band's crawl (owner 2026-12-17: "sometimes text disappears"): a transform-only loop measured in px, one
- *  copy per lap at a steady 34 px/s, with as many aria-hidden copies as it takes to cover the window (no gap at
- *  2560 px or with short content). A width change (font swap, data refill, resize, figures plugged in) refits it
- *  without moving what is on screen: edge-act.js barAdd calls tr.tkFit(true) after adding at the front. Hover and
- *  focus pause it; reduced motion leaves the band still and scrollable (CSS). Run again after a refill. */
-function crawl() {
-  const tr = $('.ticker .tk-track'), t = tr?.closest('.ticker');
-  if (!tr || !tr.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  let a, c = 0;
-  const hold = () => a && (t.matches(':hover, :focus-within') ? a.pause() : a.play());
-  const fit = tr.tkFit = (front) => {
-    const ds = tr.querySelectorAll('.tk-dup'), win = tr.parentElement.clientWidth;
-    const w = Math.round(ds[0].getBoundingClientRect().left - tr.getBoundingClientRect().left);
-    if (w <= 0 || !win) return;
-    let n = ds.length;
-    for (; n * w < win; n++) tr.append(ds[0].cloneNode(true));
-    for (; n > 1 && (n - 1) * w >= win; n--) tr.lastElementChild.remove();
-    if (w === c) return;
-    const x = c ? a.effect.getComputedTiming().progress * c : 0, d = w / 0.034;
-    a?.cancel();
-    a = tr.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-w}px)` }], { duration: d, iterations: Infinity });
-    a.currentTime = ((((c ? (front ? x + w - c : x * w / c) : 0) % w) + w) % w) / w * d;
-    c = w; hold();
-  };
-  if (!t.tkOn) for (const e of ['mouseenter', 'mouseleave', 'focusin', 'focusout']) t.addEventListener(e, () => setTimeout(() => $('.ticker .tk-track')?.tkHold?.()));
-  t.tkOn = tr.tkHold = hold;
-  const ro = new ResizeObserver(() => (tr.isConnected ? fit() : ro.disconnect()));
-  ro.observe(tr); ro.observe(tr.parentElement);
-}
-
 export function layout(active) {
   // Pre-rendered pages (scripts/build-pages.mjs) ship their own header and footer; only wire them up.
   const pre = !!document.querySelector('.site-header');
@@ -194,7 +164,6 @@ export function layout(active) {
   // Pre-rendered pages ship one copy of the ticker figures; add the aria-hidden copy the scroll loops on.
   const track = pre && $('.tk-track');
   if (track && !$('.tk-dup', track)) track.insertAdjacentHTML('beforeend', `<span class="tk-dup" aria-hidden="true">${track.innerHTML}</span>`);
-  crawl();
   setupThemeToggle();
   setupVersion();
   const cmd = document.getElementById('cmd-q');
@@ -210,8 +179,7 @@ export function layout(active) {
       ['Natl driver OOS', pct(m.national.driverOosRate)],
       ['Inspections', int(m.national.totalInsp)],
       ...m.states.map((s) => [`${s.st} carriers`, int(s.carriers)]),
-    ].map(([k, v]) => `<span>${esc(k)}<b>${esc(v)}</b></span>`), date(m.builtAt.slice(0, 10)));
-    crawl(); }).catch(() => {});
+    ].map(([k, v]) => `<span>${esc(k)}<b>${esc(v)}</b></span>`), date(m.builtAt.slice(0, 10))); }).catch(() => {});
   // The built site has the footer in every page (scripts/build-pages.mjs). Served without it (the repo
   // root in a local preview), add the same markup, with the data date once meta.json is in.
   if (!$('.site-footer')) import('./footer.js').then(({ footerHtml, dataLine }) => {
@@ -354,8 +322,8 @@ function setupEdges() {
   };
   addEventListener('scroll', paint, { passive: true });
   paint();
-  // The live estimates and the inspection calendar item join the bar on the visitor's first scroll, touch, key or
-  // pointer move (edge-act.js barExtras), so a first visit that only loads the page pays nothing for them.
+  // The crawl, the live estimates and the inspection calendar item start on the visitor's first scroll, touch, key
+  // or pointer move (edge-act.js barExtras), so a first visit that only loads the page pays nothing for them.
   const ev = ['scroll', 'pointermove', 'pointerdown', 'keydown', 'touchstart'];
   const more = () => { for (const e of ev) removeEventListener(e, more); edgeAct('barExtras'); };
   for (const e of ev) addEventListener(e, more, { passive: true });

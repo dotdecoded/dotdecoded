@@ -38,10 +38,41 @@ export function barAdd(key, html, fill) {
   if (!tr) return;
   if (html) for (const box of [tr, ...tr.querySelectorAll('.tk-dup')]) box.insertAdjacentHTML('afterbegin', `<i class="bb-plug" data-bar="${key}" style="display:contents;font-style:normal">${html}</i>`);
   if (fill) for (const el of document.querySelectorAll(`.ticker [data-bar="${key}"]`)) fill(el);
-  // What is on screen stays where it is (no layout shift): the crawl (core.js) moves on by the added width, a
+  // What is on screen stays where it is (no layout shift): the crawl (below) moves on by the added width, a
   // still band (reduced motion) scrolls by it.
   if (tr.tkFit) tr.tkFit(true);
-  else tr.parentElement.scrollLeft += tr.scrollWidth - w0;
+  else if (matchMedia('(prefers-reduced-motion: reduce)').matches) tr.parentElement.scrollLeft += tr.scrollWidth - w0;
+}
+
+/** The band's crawl (owner 2026-12-17: "sometimes text disappears"): a transform-only loop measured in px, one
+ *  copy per lap at a steady 34 px/s, with as many aria-hidden copies as it takes to cover the window (no gap at
+ *  2560 px or with short content). A width change (font swap, data refill, resize, figures plugged in) refits it
+ *  without moving what is on screen: edge-act.js barAdd calls tr.tkFit(true) after adding at the front. Hover and
+ *  focus pause it; reduced motion leaves the band still and scrollable (CSS). Started by barExtras (after a
+ *  query view's refill), before any figure is plugged in, so the band never jumps. */
+export function crawl() {
+  const tr = $('.ticker .tk-track'), t = tr?.closest('.ticker');
+  if (!tr || !tr.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  let a, c = 0;
+  const hold = () => a && (t.matches(':hover, :focus-within') ? a.pause() : a.play());
+  const fit = tr.tkFit = (front) => {
+    const ds = tr.querySelectorAll('.tk-dup'), win = tr.parentElement.clientWidth;
+    const w = Math.round(ds[0].getBoundingClientRect().left - tr.getBoundingClientRect().left);
+    if (w <= 0 || !win) return;
+    let n = ds.length;
+    for (; n * w < win; n++) tr.append(ds[0].cloneNode(true));
+    for (; n > 1 && (n - 1) * w >= win; n--) tr.lastElementChild.remove();
+    if (w === c) return;
+    const x = c ? a.effect.getComputedTiming().progress * c : 0, d = w / 0.034;
+    a?.cancel();
+    a = tr.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-w}px)` }], { duration: d, iterations: Infinity });
+    a.currentTime = ((((c ? (front ? x + w - c : x * w / c) : 0) % w) + w) % w) / w * d;
+    c = w; hold();
+  };
+  if (!t.tkOn) for (const e of ['mouseenter', 'mouseleave', 'focusin', 'focusout']) t.addEventListener(e, () => setTimeout(() => $('.ticker .tk-track')?.tkHold?.()));
+  t.tkOn = tr.tkHold = hold;
+  const ro = new ResizeObserver(() => (tr.isConnected ? fit() : ro.disconnect()));
+  ro.observe(tr); ro.observe(tr.parentElement);
 }
 
 /** The bar's extra figures, ahead of the FMCSA ones (core.js calls this on the first interaction): the inspection
@@ -54,6 +85,7 @@ export async function barExtras() {
   if (!tr) return;
   // A query view refills the band when meta.json is in; wait for that, or the items would be dropped.
   if (/^Loading/.test(tr.textContent)) await new Promise((res) => new MutationObserver((r, o) => { o.disconnect(); res(); }).observe($('#ticker'), { childList: true }));
+  crawl();
   await loadCss();
   try {
     // Each copy of the loop gets its own counters, mounted off the page and moved in whole once filled, so the width is
