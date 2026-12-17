@@ -10,7 +10,7 @@
 import { $, esc, date, carrierName, nice, plural, pct, int, asset, getCarrier, getMeta, track } from './core.js';
 import { oosVerdict, RATING } from './safety.js';
 import { authoritySummary, isActive } from './authority.js';
-import { carrierBadge, BADGE_TITLE } from './badge-rule.js';
+import { carrierBadge, BADGE_LINE } from './badge-rule.js';
 import { sourceText } from './source.js';
 
 // ---------------------------------------------------------------- the summary (also the quick lookup's result)
@@ -24,9 +24,9 @@ export const cardCss = new Promise((done) => {
 
 export const saferUrl = (dot) => `https://safer.fmcsa.dot.gov/query.asp?searchtype=ANY&query_type=queryCarrierSnapshot&query_param=USDOT&query_string=${dot}`;
 
-/** The badge line: a theme-coloured mark, the honest wording and the rule's link. '' when not qualified. */
+/** The badge line: the pill, the honest wording and the rule's link. '' when not qualified. */
 export const badgeLine = (c, meta) => (carrierBadge(c, meta)
-  ? `<p class="sb-line"><span class="sb" aria-hidden="true">✓</span> ${esc(BADGE_TITLE)}. <a href="/about/#badge">The rule</a> (not an FMCSA endorsement).</p>` : '');
+  ? `<p class="sb-line">${BADGE_LINE}</p>` : '');
 
 /** One rate cell: the rate, then the national figure it is compared with. */
 function rateBox(v, label, national) {

@@ -20,6 +20,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { FIXED } from './routes.mjs';
+import { BADGE_PILL } from '../assets/js/badge-rule.js';
 import { LEGACY_VIEWS, STATES_HUB } from '../assets/js/paths.js';
 import { fileURLToPath } from 'node:url';
 import { assetStamps, moduleGraph, pageModules } from './stamp.mjs';
@@ -161,6 +162,14 @@ for (const [p] of pages) {
     if ((o['@type'] === 'Article' || o['@type'] === 'BlogPosting') && (!o.datePublished || !o.dateModified || o.datePublished > o.dateModified)) fail(p, `Article dates: ${o.datePublished} / ${o.dateModified}`);
   }
   for (const t of NEED[kind] || []) if (!types.includes(t)) fail(p, `missing ${t} JSON-LD (has ${types.join(', ')})`);
+  // Safety badge (badge-rule.js BADGE_PILL): every pill is the one markup, a page with pills explains them in a
+  // legend under a table with the rule's link, and the old bare check mark is gone.
+  if (html.includes('class="sb"')) {
+    const pills = html.match(/<b class="sb"[^>]*>[^<]*<\/b>/g) || [];
+    if (pills.some((x) => x !== BADGE_PILL)) fail(p, `safety badge markup differs from BADGE_PILL: ${pills.find((x) => x !== BADGE_PILL)}`);
+    if (!/<p class="muted tbl-foot sb-legend"><b class="sb"[^>]*>Safety badge<\/b> [^<]*<a href="\/about\/#badge">/.test(html)) fail(p, 'safety badge without its legend and /about/#badge link');
+  }
+  if (/<span class="sb"|✓<\/span>/.test(html)) fail(p, 'old safety badge check mark');
   // Towing posts pick companies by name: each one must say so in its intro note and its method line.
   if (/^towing/.test(kind) && (!html.includes('class="muted tow-note"') || !html.includes(TOW_NOTE) || !html.includes('<a rel="nofollow" href="/carrier/?dot='))) fail(p, 'towing post without its by-name note, method line or nofollow company links');
   if (kind === 'home') checkLiveBand(p, html);

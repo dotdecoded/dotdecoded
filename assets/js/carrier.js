@@ -6,7 +6,7 @@ import { badge, oosVerdict, RATING, OPERATION, suspectSize } from './safety.js';
 import { placeName } from './states.js';
 import { isSaved, toggleSaved, storageWorks } from './saved-store.js';
 import { sourceText } from './source.js';
-import { carrierBadge, BADGE_TITLE } from './badge-rule.js';
+import { carrierBadge, BADGE_LINE } from './badge-rule.js';
 import { isActive, entryStatus, authoritySummary, kinds as authKinds, STATUS_BADGE, suspText } from './authority.js';
 
 layout('search');
@@ -238,7 +238,7 @@ function render(c, meta) {
       </div>
       ${c.dba ? `<p class="muted">Doing business as <b>${esc(nice(c.dba))}</b></p>` : ''}
       <p class="lead-fact">${esc(lead)}</p>
-      ${badgeOk ? `<p class="sb-line"><span class="sb" aria-hidden="true">✓</span> ${esc(BADGE_TITLE)}. <a href="/about/#badge">The rule</a> (not an FMCSA endorsement).</p>` : ''}
+      ${badgeOk ? `<p class="sb-line">${BADGE_LINE}</p>` : ''}
       <div class="ids"><span>USDOT ${c.dot}</span>${mcs.map((m) => `<span>${esc(m)}</span>`).join('')}<span>${esc(place)}</span><span>${esc(OPERATION[c.op] || 'Operation unknown')}</span></div>
       ${ageText || ranks.length ? `<ul class="head-facts">
         ${ageText ? `<li>${badge(ageAdded < 18 ? 'warn' : 'neutral', ageText)}</li>` : ''}
