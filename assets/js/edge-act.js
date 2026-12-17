@@ -29,14 +29,49 @@ export async function openEdge(side, via) {
 }
 
 /** Plug figures into the bottom bar (live-counters and the like), before the FMCSA figures: key -> HTML of
- *  `<span>label<b>figure</b></span>` items, each with its own honest label; '' removes them. Use it as
+ *  `<span>label<b>figure</b></span>` items, each with its own honest label; '' removes them; fill(el), if given, fills each copy in place first. Use it as
  *  `import('./edge-act.js').then((m) => m.barAdd('live', html))` once the ticker has its figures (pre-rendered
  *  pages: at once; core.js views refill the band when meta.json is in, which drops plugged items). */
-export function barAdd(key, html) {
+export function barAdd(key, html, fill) {
+  const tr = $('.ticker .tk-track'), a = tr?.getAnimations?.()[0], w0 = tr?.scrollWidth;
   for (const el of document.querySelectorAll(`.ticker [data-bar="${key}"]`)) el.remove();
-  if (!html) return;
+  if (!tr) return;
+  if (html) for (const box of [tr, $('.tk-dup', tr)]) box?.insertAdjacentHTML('afterbegin', `<i class="bb-plug" data-bar="${key}" style="display:contents;font-style:normal">${html}</i>`);
+  if (fill) for (const el of document.querySelectorAll(`.ticker [data-bar="${key}"]`)) fill(el);
+  // What is on screen stays where it is (no layout shift): the loop moves on by the added width, a still band
+  // (reduced motion) scrolls by it.
+  const w1 = tr.scrollWidth;
+  if (w1 === w0) return;
+  if (a?.currentTime != null) {
+    const d = a.effect.getComputedTiming().duration, t = a.currentTime % d;
+    a.currentTime += ((t / d) * w0 + w1 - w0) / w1 * d - t;
+  } else tr.parentElement.scrollLeft += w1 - w0;
+}
+
+/** The bar's extra figures, ahead of the FMCSA ones (core.js calls this on the first interaction): the inspection
+ *  calendar item when an event is near (blitz.js blitzItem, same window as the alert under the header), then the
+ *  compact live estimates (live-count.js, labelled "Live estimates" and linking to how they are made). Each goes
+ *  in whole, in one step, and is skipped quietly when its data is missing. Links in the loop's hidden copy leave
+ *  the tab order. */
+export async function barExtras() {
   const tr = $('.ticker .tk-track');
-  if (tr) for (const box of [tr, $('.tk-dup', tr)]) box?.insertAdjacentHTML('afterbegin', `<i class="bb-plug" data-bar="${key}" style="display:contents;font-style:normal">${html}</i>`);
+  if (!tr) return;
+  // A query view refills the band when meta.json is in; wait for that, or the items would be dropped.
+  if (/^Loading/.test(tr.textContent)) await new Promise((res) => new MutationObserver((r, o) => { o.disconnect(); res(); }).observe($('#ticker'), { childList: true }));
+  await loadCss();
+  try {
+    // Each loop copy gets its own counters, mounted off the page and moved in whole once filled, so the width is
+    // known in the same step (the counters keep ticking: they hold the same nodes).
+    const { mountLiveCounters } = await import('./live-count.js');
+    const lines = [0, 1].map(() => Object.assign(document.createElement('i'), { className: 'bb-lc' }));
+    await Promise.all(lines.map((el) => mountLiveCounters(el, { compact: true })));
+    barAdd('live', '<span class="bb-x">Live estimates</span>', (el) => el.append(lines.shift()));
+  } catch { barAdd('live', ''); }
+  try {
+    const it = $('#blitz') && (await import('./blitz.js')).blitzItem();
+    if (it) barAdd('blitz', `<span class="bb-x bb-${esc(it.phase)}">Inspection calendar <a href="${esc(it.href)}">${esc(it.text)}</a></span>`);
+  } catch { /* no calendar item */ }
+  for (const a of document.querySelectorAll('.ticker .tk-dup a')) a.tabIndex = -1;
 }
 
 /** A swipe back toward the drawer's own edge closes it. */

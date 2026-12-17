@@ -318,6 +318,11 @@ function setupEdges() {
   };
   addEventListener('scroll', paint, { passive: true });
   paint();
+  // The live estimates and the inspection calendar item join the bar on the visitor's first scroll, touch, key or
+  // pointer move (edge-act.js barExtras), so a first visit that only loads the page pays nothing for them.
+  const ev = ['scroll', 'pointermove', 'pointerdown', 'keydown', 'touchstart'];
+  const more = () => { for (const e of ev) removeEventListener(e, more); edgeAct('barExtras'); };
+  for (const e of ev) addEventListener(e, more, { passive: true });
   // Swipe in from an edge opens that side's drawer; a swipe back toward its edge closes an open one.
   let sx, sy, from = '';
   addEventListener('touchstart', (e) => {

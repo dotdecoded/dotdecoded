@@ -86,8 +86,9 @@ for (const w of WIDTHS) for (const p of pages) {
     }, i);
     if (typeof r === 'string') { fails.push(`${at}: ${r}`); continue; }
     if (r.skip) continue;
-    const th = (await page.$$('.table-wrap:not(.thead-float) > table'))[i];
-    const cell = await th.$(`thead th:nth-child(${r.k + 1})`);
+    // The same list as above (tables with a header and more than one body row), or the index points at another table.
+    const th = await page.evaluateHandle((i) => [...document.querySelectorAll('.table-wrap:not(.thead-float) > table')].filter((x) => x.tHead && x.tBodies[0]?.rows.length > 1)[i], i);
+    const cell = await th.asElement().$(`thead th:nth-child(${r.k + 1})`);
     await cell.scrollIntoViewIfNeeded();
     // A point in the cell, off its label, that is not covered (sticky columns, fixed buttons).
     const pt = await cell.evaluate((c) => {

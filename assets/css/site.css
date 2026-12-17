@@ -647,3 +647,24 @@ body.consent-open .ticker { display: none; }
 .bb-dn i { rotate: 135deg; }
 .bb-at-top .bb-up, .bb-at-end .bb-dn { visibility: hidden; }
 @media (max-width: 640px) { .ticker .tk-live { display: flex; flex-direction: column; justify-content: center; font-size: .6rem; line-height: 1.2; } .ticker .pulse { display: none; } }
+
+/* Scrollbars (owner 2026-12-17: "take the colour theme ... gradient, and its background too, all scrolls"). Every
+   scroll area: a track in the surface tint, a rounded thumb in the theme's two series colours (3:1 or more against
+   the track in all 4 variants), a stronger mix on hover and drag. Chrome and Safari draw the gradient through
+   ::-webkit-scrollbar, which Chrome ignores wherever scrollbar-color or scrollbar-width is set, so those two (solid
+   colours, Firefox) apply only where ::-webkit-scrollbar is not supported. Forced colours keep the system bars. */
+@media not (forced-colors: active) {
+  ::-webkit-scrollbar { width: 8px; height: 8px; background: var(--surface-2); }
+  html::-webkit-scrollbar, body::-webkit-scrollbar { width: 12px; height: 12px; } /* Chrome styles the page bar from body */
+  ::-webkit-scrollbar-track { background: var(--surface-2); }
+  html::-webkit-scrollbar-track, body::-webkit-scrollbar-track { border-left: 1px solid var(--line); }
+  ::-webkit-scrollbar-corner { background: var(--surface-2); }
+  ::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 8px; background: linear-gradient(var(--series-1), var(--series-2)) padding-box; }
+  ::-webkit-scrollbar-thumb:horizontal { background: linear-gradient(90deg, var(--series-1), var(--series-2)) padding-box; }
+  ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background: linear-gradient(color-mix(in srgb, var(--series-1) 78%, var(--text)), color-mix(in srgb, var(--series-2) 78%, var(--text))) padding-box; }
+  ::-webkit-scrollbar-thumb:horizontal:hover, ::-webkit-scrollbar-thumb:horizontal:active { background: linear-gradient(90deg, color-mix(in srgb, var(--series-1) 78%, var(--text)), color-mix(in srgb, var(--series-2) 78%, var(--text))) padding-box; }
+  @supports not selector(::-webkit-scrollbar) {
+    :root { scrollbar-color: var(--series-1) var(--surface-2); }
+    body * { scrollbar-width: thin; }
+  }
+}
