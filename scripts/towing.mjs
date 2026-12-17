@@ -21,12 +21,13 @@ import path from 'node:path';
 import { CARRIER_FIELDS, carrierShardPath, slugify } from '../assets/js/datalayout.js';
 import { towMatch } from './towing-match.mjs';
 import { parseNoAddress } from './no-address.mjs';
+import { PLACE_MIN, PLACE_FEW, placeRate, rankStates, rankedAsState, isTerritory, statesWord } from '../assets/js/place-rate.js';
 
 export const TOW_SLUG = 'towing-companies';
 export const TOW_STATE_MIN = { companies: 25, vi: 20 }; // plus MIN_ROWS listed fleets
 // Towing city posts only (owner 2026-12-16: loosen for towing, about 24 cities); other city posts keep CITY_CARGO_MIN.
 export const TOW_CITY_MIN = { carriers: 50, inspected: 10, insp: 100, rated: 5 };
-const GROUP_VI = 20; // vehicle inspections a group needs before its rate is compared with anything
+const GROUP_VI = PLACE_MIN; // vehicle inspections a group (a state's or city's towing companies) needs before its rate is shown or compared (owner 2026-12-17, place minimum)
 const PER_K_MIN = 1000; // carriers, for "share of carriers" comparisons (tiny territories would swing them)
 // The sentence every towing post carries, in its intro and its method line (owner 2026-12-16).
 export const TOW_NOTE = 'Picked by company name (towing, wrecker, roadside). FMCSA has no tow-truck category, and many local tow companies work only within one state and some states do not require them to register with FMCSA, so this lists only registered companies whose names say towing.';
@@ -99,7 +100,9 @@ export function createTowing(h) {
     posts.set(st, { rows, s, big: big.slice(0, RANK_ROWS), safe: safest(rows) });
   }
   const ranked = states.filter((st) => byState.has(st)).sort((a, b) => byState.get(b).length - byState.get(a).length || a.localeCompare(b));
-  const stRank = (st) => ranked.indexOf(st) + 1;
+  // "States" rankings number the 50 states and DC only; territories are listed after them, unranked.
+  const rankedSt = ranked.filter(rankedAsState);
+  const stRank = (st) => rankedSt.indexOf(st) + 1;
   const cityPosts = new Map(); // st -> Map slug -> { c, rows, s, big }
   const hubCities = new Map(); // st -> [city objects with a hub page], biggest first
 
@@ -184,7 +187,7 @@ export function createTowing(h) {
   // ---------------------------------------------------------------- national post
   function usPost() {
     const p = usPath, t = 'Towing companies in the U.S. by state';
-    const top = ranked.slice(0, 3);
+    const top = rankedSt.slice(0, 3);
     const big = biggest(all).slice(0, RANK_ROWS), safe = safest(all);
     const vr = grp(US);
     const answer = `${int(US.n)} active carriers registered with FMCSA have towing, wrecker or roadside service in their name. ${esc(placeName(top[0]))} has the most (${int(byState.get(top[0]).length)}), then ${list3(top.slice(1).map((st) => `${esc(placeName(st))} (${int(byState.get(st).length)})`))}.`;
@@ -193,13 +196,13 @@ export function createTowing(h) {
       `${int(US.inspected)} of them had at least one roadside inspection between ${esc(h.WIN_FROM)} and ${esc(h.WIN_TO)} (${int(US.insp)} inspections in all).${vr != null ? ` Their trucks were put out of service in ${pct(vr)} of ${int(US.vi)} vehicle inspections, against ${pct(NAT.vehicleOosRate)} for all carriers.` : ''}`,
       `They were in ${plural(US.crashes, 'reportable crash', 'reportable crashes')} in 24 months. Crash reports do not show who was at fault.`,
     ];
-    const stRow = (st, i) => {
+    const stRow = ({ st, rank }) => {
       const s = sum(byState.get(st)), r = grp(s), carriers = heads[st]?.summary?.carriers || 0;
       const link = posts.has(st) ? `<a href="${statePath(st)}">${esc(placeName(st))}</a>` : `<a href="${p}#st-${st.toLowerCase()}">${esc(placeName(st))}</a>`;
-      return `<tr><td>${i + 1}</td><td class="name">${link}</td><td>${int(s.n)}</td><td>${carriers >= PER_K_MIN ? pct(s.n / carriers) : 'n/a'}</td><td>${pct(s.inter / s.n)}</td><td>${int(s.insp)}</td><td>${r != null ? `${pct(r)} ${delta(r, NAT.vehicleOosRate, { arrow: true })}` : 'Too few'}</td></tr>`;
+      return `<tr><td>${rank ?? ''}</td><td class="name">${link}${isTerritory(st) ? '<br><small>Territory</small>' : ''}</td><td>${int(s.n)}</td><td>${carriers >= PER_K_MIN ? pct(s.n / carriers) : 'n/a'}</td><td>${pct(s.inter / s.n)}</td><td>${int(s.insp)}</td><td>${r != null ? `${pct(r)} ${delta(r, NAT.vehicleOosRate, { arrow: true })}` : PLACE_FEW}</td></tr>`;
     };
-    const usRow = `<tr data-pin><td></td><td class="name">United States</td><td>${int(US.n)}</td><td>${pct(usShare)}</td><td>${pct(US.inter / US.n)}</td><td>${int(US.insp)}</td><td>${vr != null ? pct(vr) : 'Too few'}</td></tr>`;
-    const stTable = `<p class="muted">Share of carriers: towing companies among all active carriers based in the state (places with ${int(PER_K_MIN)}+ carriers). Interstate: share that may cross state lines. Vehicle OOS: towing companies' vehicle inspections ending out of service (${GROUP_VI}+ needed); ▲ above the national rate for all carriers (worse), ▼ below it (better).</p><div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">Towing companies by state</caption><thead><tr><th>#</th><th class="l">State</th><th>Towing companies</th><th>Share of carriers</th><th>Interstate</th><th>Inspections</th><th>Vehicle OOS</th></tr></thead><tbody>\n${ranked.map(stRow).join('\n')}\n${usRow}\n</tbody></table></div></div>`;
+    const usRow = `<tr data-pin><td></td><td class="name">United States</td><td>${int(US.n)}</td><td>${pct(usShare)}</td><td>${pct(US.inter / US.n)}</td><td>${int(US.insp)}</td><td>${vr != null ? pct(vr) : PLACE_FEW}</td></tr>`;
+    const stTable = `<p class="muted">Share of carriers: towing companies among all active carriers based in the state (places with ${int(PER_K_MIN)}+ carriers). Interstate: share that may cross state lines. Vehicle OOS: towing companies' vehicle inspections ending out of service (${GROUP_VI}+ needed); ▲ above the national rate for all carriers (worse), ▼ below it (better).</p><div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">Towing companies by state</caption><thead><tr><th>#</th><th class="l">State</th><th>Towing companies</th><th>Share of carriers</th><th>Interstate</th><th>Inspections</th><th>Vehicle OOS</th></tr></thead><tbody>\n${rankStates(ranked).map(stRow).join('\n')}\n${usRow}\n</tbody></table></div></div>`;
     const small = ranked.filter((st) => !posts.has(st));
     const none = states.filter((st) => !byState.has(st));
     const smallHtml = small.length || none.length ? section('Which places have too few for a post of their own?', `<p>A state post needs at least ${int(TOW_STATE_MIN.companies)} towing companies, ${MIN_ROWS} with a truck count we can rank and ${TOW_STATE_MIN.vi} vehicle inspections between them. These places are below that, so their companies are listed here.</p>${small.map((st) => { const b = biggest(byState.get(st)), rest = byState.get(st).length - b.length;
@@ -222,7 +225,7 @@ ${section('Towing companies by state', `<ul class="linklist">${ranked.filter((st
     const desc = noDash(`${int(US.n)} U.S. towing, wrecker and roadside companies registered with FMCSA (${YEAR}): ${placeName(top[0])} has the most. States ranked, biggest and safest towing fleets.`);
     return page({ path: p, title: `${t} (${YEAR}) | DOTDecoded`, description: desc, h1: `${t} (${YEAR})`, answer, intro, nav: 'ranking',
       crumbs: [['Home', '/'], ['States', STATES_HUB], ['Towing companies']], body, faq,
-      jsonld: [article(`${t} (${YEAR})`, desc, p), itemList('U.S. states by towing companies', ranked, (st) => `${ORIGIN}${posts.has(st) ? statePath(st) : `${p}#st-${st.toLowerCase()}`}`, (st) => placeName(st)),
+      jsonld: [article(`${t} (${YEAR})`, desc, p), itemList('U.S. states by towing companies', rankedSt, (st) => `${ORIGIN}${posts.has(st) ? statePath(st) : `${p}#st-${st.toLowerCase()}`}`, (st) => placeName(st)),
         ...(safe.length >= MIN_ROWS ? [list('Safest towing companies in the U.S.', safe.slice(0, RANK_ROWS))] : []), list('Biggest towing companies in the U.S.', big)] });
   }
 
@@ -231,12 +234,12 @@ ${section('Towing companies by state', `<ul class="linklist">${ranked.filter((st
     const sp = posts.get(st), s = sp.s, where = placeName(st), W = esc(where), p = statePath(st);
     const t = `Towing companies in ${where}`;
     const carriers = heads[st].summary.carriers, sh = share(s, carriers);
-    const vr = grp(s), stv = rate(heads[st].summary.vo, heads[st].summary.vi);
+    const vr = grp(s), stv = placeRate(heads[st].summary.vo, heads[st].summary.vi);
     const b0 = sp.big[0];
     const answer = `${W} has ${plural(s.n, 'active carrier', 'active carriers')} whose names say towing, wrecker or roadside service, ${pct(sh)} of its carriers (U.S.: ${pct(usShare)}). The biggest by trucks reported is ${esc(nice(b0.name))}.`;
     const pos = stRank(st);
     const ps = [
-      `${W} has the ${pos === 1 ? 'most' : `${ordinal(pos)} most`} towing companies of the ${ranked.length} states and territories with any. ${int(s.intra)} of them (${pct(s.intra / s.n)}) are registered as intrastate, working only inside ${W}, and ${int(s.inter)} may cross state lines.`,
+      `${pos ? `${W} has the ${pos === 1 ? 'most' : `${ordinal(pos)} most`} towing companies of the ${statesWord(rankedSt)} with any. ` : ''}${int(s.intra)} of them (${pct(s.intra / s.n)}) are registered as intrastate, working only inside ${W}, and ${int(s.inter)} may cross state lines.`,
       `${int(s.inspected)} had at least one roadside inspection in 24 months (${int(s.insp)} inspections).${vr != null ? ` Their trucks were put out of service in ${pct(vr)} of ${int(s.vi)} vehicle inspections, against ${stv != null ? `${pct(stv)} for all ${W} carriers and ` : ''}${pct(NAT.vehicleOosRate)} nationally.` : ''}`,
       `They were in ${plural(s.crashes, 'reportable crash', 'reportable crashes')} in 24 months. Crash reports do not show who was at fault.`,
     ];
@@ -247,7 +250,7 @@ ${section('Towing companies by state', `<ul class="linklist">${ranked.filter((st
     const topCities = [...byCity].sort((a, b) => b[1].rows.length - a[1].rows.length || a[0].localeCompare(b[0])).slice(0, 15);
     const cityA = ([slug, x]) => (cp.has(slug) ? `<a href="${cityPath(st, slug)}">${esc(nice(x.name))}</a>` : hubs.has(slug) ? `<a href="${cityPagePath(st, slug)}">${esc(nice(x.name))}</a>` : esc(nice(x.name)));
     if (topCities.length >= 3) ps.push(`Most are in ${list3(topCities.slice(0, 3).map((c) => `${cityA(c)} (${int(c[1].rows.length)})`))}.`);
-    const cityRows = topCities.map((c, i) => { const cs = sum(c[1].rows), r = grp(cs); return `<tr><td>${i + 1}</td><td class="name">${cityA(c)}</td><td>${int(cs.n)}</td><td>${pct(cs.inter / cs.n)}</td><td>${int(cs.insp)}</td><td>${r != null ? `${pct(r)} ${delta(r, NAT.vehicleOosRate, { arrow: true })}` : 'Too few'}</td></tr>`; }).join('\n');
+    const cityRows = topCities.map((c, i) => { const cs = sum(c[1].rows), r = grp(cs); return `<tr><td>${i + 1}</td><td class="name">${cityA(c)}</td><td>${int(cs.n)}</td><td>${pct(cs.inter / cs.n)}</td><td>${int(cs.insp)}</td><td>${r != null ? `${pct(r)} ${delta(r, NAT.vehicleOosRate, { arrow: true })}` : PLACE_FEW}</td></tr>`; }).join('\n');
     const cityHtml = topCities.length >= 3 ? section(`Which ${W} cities have the most towing companies?`, `<p class="muted">Towing companies by the city of their main address. Vehicle OOS needs ${GROUP_VI}+ vehicle inspections. A linked city has a towing post or a city post of its own.</p><div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${W} cities by towing companies</caption><thead><tr><th>#</th><th class="l">City</th><th>Towing companies</th><th>Interstate</th><th>Inspections</th><th>Vehicle OOS</th></tr></thead><tbody>\n${cityRows}\n</tbody></table></div></div>`, 'cities') : '';
     const nb = (NEIGHBORS[st] || '').split(' ').filter((x) => posts.has(x));
     const more = [
@@ -282,7 +285,7 @@ ${section(`More on ${W}`, `<ul class="linklist lists-one-col">${more}</ul>`, 'mo
     const { c, s } = x, city = nice(c.name), C = esc(city), where = placeName(st), W = esc(where), p = cityPath(st, c.slug);
     const t = `Towing companies in ${city}, ${st}`;
     const sh = share(s, c.summary.carriers), ss = posts.get(st).s, stShare = share(ss, heads[st].summary.carriers);
-    const vr = grp(s), cv = rate(c.summary.vo, c.summary.vi), tv = grp(ss);
+    const vr = grp(s), cv = placeRate(c.summary.vo, c.summary.vi), tv = grp(ss);
     const b0 = x.big[0];
     const answer = `${C} has ${plural(s.n, 'active carrier', 'active carriers')} whose names say towing, wrecker or roadside service, ${pct(sh)} of the city's carriers (${W}: ${pct(stShare)}). The biggest by trucks reported is ${esc(nice(b0.name))}.`;
     const peers = [...(cityPosts.get(st) || new Map()).values()];

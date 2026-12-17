@@ -9,6 +9,7 @@ import { statePagePath, cityPagePath, rankingPagePath, crashPagePath, revokedPag
 import { slugify } from '../assets/js/datalayout.js';
 import { STATE_NAMES } from '../assets/js/states.js';
 import { parseNoAddress } from './no-address.mjs';
+import { PLACE_MIN, PLACE_FEW, placeRate, isTerritory, rankedAsState, statesWord, rankStates } from '../assets/js/place-rate.js';
 
 export const BLOG = '/blog/';
 export const FEED = '/feed.xml';
@@ -50,7 +51,9 @@ export function buildBlog(x) {
   const stateA = (st) => (statePagesBuilt.has(st) ? `<a href="${statePagePath(st)}">${esc(placeName(st))}</a>` : esc(placeName(st)));
   const placed = states.filter((st) => heads[st]?.summary);
   const sumOf = (st) => heads[st].summary;
-  const vr = (st) => rate(sumOf(st).vo, sumOf(st).vi), dr = (st) => rate(sumOf(st).do, sumOf(st).di);
+  // Place rates need PLACE_MIN inspections; "states" rankings number the 50 states and DC only (assets/js/place-rate.js).
+  const vr = (st) => placeRate(sumOf(st).vo, sumOf(st).vi), dr = (st) => placeRate(sumOf(st).do, sumOf(st).di);
+  const terr = (st) => (isTerritory(st) ? '<br><small>Territory</small>' : '');
   const tbl = (caption, head, rows, foot = '') => `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(caption)}</caption><thead><tr>${head}</tr></thead><tbody>\n${rows.join('\n')}${foot ? `\n${foot}` : ''}\n</tbody></table></div></div>`;
   const blogPosting = (headline, description, p, topic) => ({ ...article(headline, description, p), '@type': 'BlogPosting', articleSection: TOPICS[topic][0], isPartOf: { '@type': 'Blog', name: 'DOTDecoded blog', url: `${ORIGIN}${BLOG}` } });
   const method = (s) => `<p class="muted"><b>How we count.</b> ${s} Inspections and crashes are counted by the home state of the carrier on its FMCSA registration, not by where the truck was stopped or the crash happened.</p>`;
@@ -76,17 +79,17 @@ export function buildBlog(x) {
   // ---------------------------------------------------------------- Which state has the most trucking companies?
   if (national) {
     const by = [...placed].sort((a, b) => sumOf(b).carriers - sumOf(a).carriers);
-    const [a, b, c] = by;
+    const [a, b, c] = by.filter(rankedAsState);
     const one = (st) => (heads[st].sizes || []).find((z) => z.label === '1')?.carriers || 0;
     const top5 = by.slice(0, 5).reduce((s, st) => s + sumOf(st).carriers, 0);
-    const big = by.filter((st) => sumOf(st).carriers >= HOME_STATE_MIN);
+    const big = by.filter((st) => rankedAsState(st) && sumOf(st).carriers >= HOME_STATE_MIN);
     const perOne = [...big].sort((m, n) => one(n) / sumOf(n).carriers - one(m) / sumOf(m).carriers);
     const answer = `${stateA(a)} has the most active trucking and bus companies: ${int(sumOf(a).carriers)}, or ${pct(sumOf(a).carriers / US_CARRIERS)} of the ${int(US_CARRIERS)} in the U.S. on ${DATE}. ${stateA(b)} (${int(sumOf(b).carriers)}) and ${stateA(c)} (${int(sumOf(c).carriers)}) come next.`;
-    const rows = by.map((st, i) => { const s = sumOf(st); return `<tr><td>${i + 1}</td><td class="name">${stateA(st)}</td><td>${int(s.carriers)}</td><td>${pct(s.carriers / US_CARRIERS)}</td><td>${s.carriers ? pct(one(st) / s.carriers) : 'n/a'}</td><td>${s.carriers ? pct(s.inspected / s.carriers) : 'n/a'}</td></tr>`; });
+    const rows = rankStates(by).map(({ st, rank }) => { const s = sumOf(st); return `<tr><td>${rank ?? ''}</td><td class="name">${stateA(st)}${terr(st)}</td><td>${int(s.carriers)}</td><td>${pct(s.carriers / US_CARRIERS)}</td><td>${s.carriers ? pct(one(st) / s.carriers) : 'n/a'}</td><td>${s.carriers ? pct(s.inspected / s.carriers) : 'n/a'}</td></tr>`; });
     const usOne = placed.reduce((s, st) => s + one(st), 0), usInsp = placed.reduce((s, st) => s + sumOf(st).inspected, 0);
     const foot = `<tr data-pin><td></td><td class="name">United States</td><td>${int(US_CARRIERS)}</td><td>100%</td><td>${pct(usOne / US_CARRIERS)}</td><td>${pct(usInsp / US_CARRIERS)}</td></tr>`;
     const body = `${prose([
-      `The five biggest, ${list3(by.slice(0, 5).map(stateA))}, hold ${pct(top5 / US_CARRIERS)} of all U.S. carriers. At the other end, ${list3(by.slice(-3).reverse().map((st) => `${esc(placeName(st))} (${int(sumOf(st).carriers)})`))} have the fewest.`,
+      `The five biggest, ${list3(by.slice(0, 5).map(stateA))}, hold ${pct(top5 / US_CARRIERS)} of all U.S. carriers. At the other end, ${list3(by.filter(rankedAsState).slice(-3).reverse().map((st) => `${esc(placeName(st))} (${int(sumOf(st).carriers)})`))} have the fewest.`,
       `Most of these companies are small: ${pct(usOne / US_CARRIERS)} of U.S. carriers report a single truck. Among states with ${int(HOME_STATE_MIN)} or more carriers, ${stateA(perOne[0])} has the highest share of one-truck companies (${pct(one(perOne[0]) / sumOf(perOne[0]).carriers)}) and ${stateA(perOne[perOne.length - 1])} the lowest (${pct(one(perOne[perOne.length - 1]) / sumOf(perOne[perOne.length - 1]).carriers)}).`,
     ])}
 ${section('How many trucking companies does each state have?', method(`Active carriers in FMCSA's company census on ${DATE}, by the state of their main address. One truck: the share reporting a single power unit (self-reported). Inspected: the share with at least one roadside inspection from ${esc(WIN_FROM)} to ${esc(WIN_TO)}.`) + tbl('Trucking companies by state', '<th>#</th><th class="l">State</th><th>Carriers</th><th>Share of U.S.</th><th>One truck</th><th>Inspected</th>', rows, foot), 'states')}
@@ -97,11 +100,11 @@ ${advice([`A state with many carriers is not riskier or safer for it: compare <a
       desc: `${placeName(a)} has the most trucking companies (${int(sumOf(a).carriers)}), then ${placeName(b)} and ${placeName(c)}. Every state and territory ranked by active FMCSA carriers on ${longDate(BUILT)}.`,
       faq: [
         ['Which state has the most trucking companies?', `${esc(placeName(a))}, with ${int(sumOf(a).carriers)} active carriers on ${DATE}, ${pct(sumOf(a).carriers / US_CARRIERS)} of the U.S. total.`],
-        ['Which state has the fewest trucking companies?', `${esc(placeName(by[by.length - 1]))}, with ${int(sumOf(by[by.length - 1]).carriers)}. Of the 50 states and DC, ${(() => { const st = by.filter((z) => !['PR', 'GU', 'VI', 'AS', 'MP'].includes(z)).pop(); return `${esc(placeName(st))} has the fewest (${int(sumOf(st).carriers)})`; })()}.`],
+        ['Which state has the fewest trucking companies?', (() => { const st = by.filter(rankedAsState).pop(), t = by[by.length - 1]; return `${esc(placeName(st))}, with ${int(sumOf(st).carriers)}.${isTerritory(t) ? ` Among the territories, ${esc(placeName(t))} has the fewest (${int(sumOf(t).carriers)}).` : ''}`; })()],
         ['How many trucking companies have only one truck?', `${int(usOne)} of ${int(US_CARRIERS)} U.S. carriers (${pct(usOne / US_CARRIERS)}) report a single truck. Fleet sizes are self-reported.`],
         [`How many trucking companies are in ${placeName(b)}?`, `${int(sumOf(b).carriers)} active carriers, ${ordinal(2)} most in the U.S.`],
       ],
-      list: placeLd('States with the most trucking companies', by) });
+      list: placeLd('States with the most trucking companies', by.filter(rankedAsState)) });
   }
 
   // ---------------------------------------------------------------- How many trucking companies are in the U.S.?
@@ -143,28 +146,31 @@ ${advice([`Counts include every active registration, from one-truck owner-operat
   }
 
   // ---------------------------------------------------------------- Which states have the safest trucking companies?
-  const ranked = placed.filter((st) => statePagesBuilt.has(st) && vr(st) != null).sort((a, b) => vr(a) - vr(b));
+  const ranked = placed.filter((st) => statePagesBuilt.has(st) && rankedAsState(st) && vr(st) != null).sort((a, b) => vr(a) - vr(b));
   if (national) {
     const [a, b, c] = ranked;
-    const dBy = [...ranked].sort((m, n) => dr(m) - dr(n));
+    const dBy = ranked.filter((st) => dr(st) != null).sort((m, n) => dr(m) - dr(n));
     const hi = ranked.slice(-3).reverse();
     const nSafe = (st) => heads[st].rankings?.find((r) => r.slug === 'safest')?.count || 0;
     const safeCell = (st) => { const n = nSafe(st); const p = rankingPagePath(st, 'safest'); return n >= 10 && out.some(([q]) => q === p) ? `<a href="${p}">${int(n)}</a>` : n ? int(n) : 'None'; };
     const answer = `By roadside inspections, ${stateA(a)} has the safest trucking companies: ${pct(vr(a))} of their vehicle inspections ended out of service from ${esc(WIN_FROM)} to ${esc(WIN_TO)}, against ${pct(NAT.vehicleOosRate)} nationally. ${stateA(b)} (${pct(vr(b))}) and ${stateA(c)} (${pct(vr(c))}) follow.`;
-    const rows = ranked.map((st, i) => { const s = sumOf(st); return `<tr><td>${i + 1}</td><td class="name">${stateA(st)}</td><td>${pct(vr(st))} ${delta(vr(st), NAT.vehicleOosRate, { arrow: true })}</td><td>${dr(st) != null ? `${pct(dr(st))} ${delta(dr(st), NAT.driverOosRate, { arrow: true })}` : 'Too few'}</td><td>${int(s.insp)}</td><td>${safeCell(st)}</td></tr>`; });
+    const rc = (r, ref) => (r != null ? `${pct(r)} ${delta(r, ref, { arrow: true })}` : PLACE_FEW);
+    // Territories with a state post follow the ranked states, labelled and unnumbered.
+    const terrs = placed.filter((st) => statePagesBuilt.has(st) && isTerritory(st));
+    const rows = [...ranked.map((st, i) => [st, i + 1]), ...terrs.map((st) => [st, ''])].map(([st, n]) => { const s = sumOf(st); return `<tr><td>${n}</td><td class="name">${stateA(st)}${terr(st)}</td><td>${rc(vr(st), NAT.vehicleOosRate)}</td><td>${rc(dr(st), NAT.driverOosRate)}</td><td>${int(s.insp)}</td><td>${safeCell(st)}</td></tr>`; });
     const foot = `<tr data-pin><td></td><td class="name">United States</td><td>${pct(NAT.vehicleOosRate)}</td><td>${pct(NAT.driverOosRate)}</td><td>${int(NAT.totalInsp)}</td><td>${natSlugs.has('safest') ? `<a href="${rankingPagePath('US', 'safest')}">List</a>` : 'n/a'}</td></tr>`;
     const better = ranked.filter((st) => vr(st) < NAT.vehicleOosRate).length;
     const body = `${prose([
-      `For drivers, ${stateA(dBy[0])} is lowest: ${pct(dr(dBy[0]))} of driver inspections ended out of service, against ${pct(NAT.driverOosRate)} nationally. ${int(better)} of the ${ranked.length} states and territories compared here are below the national truck rate.`,
+      `For drivers, ${stateA(dBy[0])} is lowest: ${pct(dr(dBy[0]))} of driver inspections ended out of service, against ${pct(NAT.driverOosRate)} nationally. ${int(better)} of the ${statesWord(ranked)} compared here are below the national truck rate.`,
       `The highest truck rates are in ${list3(hi.map((st) => `${stateA(st)} (${pct(vr(st))})`))}. A state rate is an average over thousands of carriers: every state has fleets with strong and weak records, which is why each state post ranks its own safest fleets.`,
     ])}
-${section('Which states have the lowest out-of-service rates?', method(`The share of roadside inspections from ${esc(WIN_FROM)} to ${esc(WIN_TO)} that ended with the truck (vehicle OOS) or the driver (driver OOS) taken off the road, for the ${ranked.length} places with a state post (${int(x.STATE_MIN.carriers)}+ carriers and ${int(x.STATE_MIN.insp)}+ inspections). Safest fleets: carriers on that state's safest list (10+ trucks, 20+ driver and 20+ vehicle inspections). ▲ is above the national rate (worse), ▼ below it (better).`) + tbl('States ranked by truck out-of-service rate', '<th>#</th><th class="l">State</th><th>Vehicle OOS</th><th>Driver OOS</th><th>Inspections</th><th>Safest fleets</th>', rows, foot), 'states')}
+${section('Which states have the lowest out-of-service rates?', method(`The share of roadside inspections from ${esc(WIN_FROM)} to ${esc(WIN_TO)} that ended with the truck (vehicle OOS) or the driver (driver OOS) taken off the road, for the ${statesWord(ranked)} with a state post (${int(x.STATE_MIN.carriers)}+ carriers and ${int(x.STATE_MIN.insp)}+ inspections) and ${PLACE_MIN}+ vehicle inspections; a driver rate needs ${PLACE_MIN} driver inspections. Territories are not ranked as states. Safest fleets: carriers on that state's safest list (10+ trucks, 20+ driver and 20+ vehicle inspections). ▲ is above the national rate (worse), ▼ below it (better).`) + tbl('States ranked by truck out-of-service rate', '<th>#</th><th class="l">State</th><th>Vehicle OOS</th><th>Driver OOS</th><th>Inspections</th><th>Safest fleets</th>', rows, foot), 'states')}
 <p><a href="${BLOG}which-states-have-the-most-trucks-put-out-of-service/">Which states have the most trucks put out of service?</a><br><a href="${BLOG}which-states-have-the-most-truck-crashes/">Which states have the most truck crashes?</a></p>
 ${advice([`A low state rate means the carriers based there pass inspections more often on average; it does not rate any single company. See ${LINK.oos}.`],
       [`Wherever you live, compare a company's own out-of-service rate with its state's. Each state post lists its safest fleets.`],
       [`Use the state rate as a yardstick, not a filter: check each carrier's own record, and ${LINK.compare}.`])}`;
     question({ slug: 'which-states-have-the-safest-trucking-companies', topic: 'safety', q: 'Which states have the safest trucking companies?', short: 'Safest states', answer, body,
-      desc: `${placeName(a)} has the lowest truck out-of-service rate (${pct(vr(a))}, national ${pct(NAT.vehicleOosRate)}), then ${placeName(b)} and ${placeName(c)}. ${ranked.length} states ranked by FMCSA roadside inspections.`,
+      desc: `${placeName(a)} has the lowest truck out-of-service rate (${pct(vr(a))}, national ${pct(NAT.vehicleOosRate)}), then ${placeName(b)} and ${placeName(c)}. ${statesWord(ranked)} ranked by FMCSA roadside inspections.`,
       faq: [
         ['Which state has the safest trucking companies?', `By roadside inspections, ${esc(placeName(a))}: ${pct(vr(a))} of vehicle inspections ended out of service, against ${pct(NAT.vehicleOosRate)} nationally.`],
         ['Which state has the lowest driver out-of-service rate?', `${esc(placeName(dBy[0]))}, at ${pct(dr(dBy[0]))} of driver inspections (national ${pct(NAT.driverOosRate)}).`],
@@ -177,12 +183,12 @@ ${advice([`A low state rate means the carriers based there pass inspections more
   // ---------------------------------------------------------------- Which states have the most trucks put out of service?
   if (national) {
     const by = placed.filter((st) => sumOf(st).vi >= 5).sort((a, b) => sumOf(b).vo - sumOf(a).vo);
-    const [a, b, c] = by;
-    const big = by.filter((st) => sumOf(st).carriers >= HOME_STATE_MIN);
+    const [a, b, c] = by.filter(rankedAsState);
+    const big = by.filter((st) => rankedAsState(st) && sumOf(st).carriers >= HOME_STATE_MIN);
     const per1k = (st) => sumOf(st).vo / sumOf(st).carriers * 1000;
     const perBy = [...big].sort((m, n) => per1k(n) - per1k(m));
     const answer = `Trucks from ${stateA(a)} companies were put out of service the most: ${int(sumOf(a).vo)} times in ${int(sumOf(a).vi)} vehicle inspections from ${esc(WIN_FROM)} to ${esc(WIN_TO)}. ${stateA(b)} (${int(sumOf(b).vo)}) and ${stateA(c)} (${int(sumOf(c).vo)}) follow; nationwide it was ${int(NAT.vehicleOos)}.`;
-    const rows = by.map((st, i) => { const s = sumOf(st); return `<tr><td>${i + 1}</td><td class="name">${stateA(st)}</td><td>${int(s.vo)}</td><td>${int(s.vi)}</td><td>${s.vi >= 5 ? pct(s.vo / s.vi) : 'Too few'}</td><td>${int(s.do)}</td><td>${s.carriers >= HOME_STATE_MIN ? per1k(st).toFixed(1) : 'Too few'}</td></tr>`; });
+    const rows = rankStates(by).map(({ st, rank }) => { const s = sumOf(st); return `<tr><td>${rank ?? ''}</td><td class="name">${stateA(st)}${terr(st)}</td><td>${int(s.vo)}</td><td>${int(s.vi)}</td><td>${vr(st) != null ? pct(vr(st)) : PLACE_FEW}</td><td>${int(s.do)}</td><td>${s.carriers >= HOME_STATE_MIN ? per1k(st).toFixed(1) : 'Too few'}</td></tr>`; });
     const foot = `<tr data-pin><td></td><td class="name">United States</td><td>${int(NAT.vehicleOos)}</td><td>${int(NAT.vehicleInsp)}</td><td>${pct(NAT.vehicleOosRate)}</td><td>${int(NAT.driverOos)}</td><td>${(NAT.vehicleOos / US_CARRIERS * 1000).toFixed(1)}</td></tr>`;
     const body = `${prose([
       `Counts follow size: the states with the most carriers and inspections lead. For its size, ${stateA(perBy[0])} has the most trucks put out of service: ${per1k(perBy[0]).toFixed(1)} for every 1,000 carriers based there, against ${(NAT.vehicleOos / US_CARRIERS * 1000).toFixed(1)} nationally (states with ${int(HOME_STATE_MIN)}+ carriers).`,
@@ -200,19 +206,19 @@ ${advice([`A big count mostly means many trucks on the road. The rate, out-of-se
         ['Which state has the most trucks out of service for its size?', `${esc(placeName(perBy[0]))}, with ${per1k(perBy[0]).toFixed(1)} per 1,000 carriers based there.`],
         ['Is this where the inspections happened?', 'No. Each inspection counts for the home state of the carrier, wherever the truck was stopped.'],
       ],
-      list: placeLd('States with the most trucks put out of service', by) });
+      list: placeLd('States with the most trucks put out of service', by.filter(rankedAsState)) });
   }
 
   // ---------------------------------------------------------------- Which states have the most truck crashes?
   if (national) {
     const by = placed.filter((st) => sumOf(st).crashes > 0).sort((a, b) => sumOf(b).crashes - sumOf(a).crashes);
-    const [a, b, c] = by;
-    const big = by.filter((st) => sumOf(st).carriers >= HOME_STATE_MIN);
+    const [a, b, c] = by.filter(rankedAsState);
+    const big = by.filter((st) => rankedAsState(st) && sumOf(st).carriers >= HOME_STATE_MIN);
     const per1k = (st) => sumOf(st).crashes / sumOf(st).carriers * 1000;
     const perBy = [...big].sort((m, n) => per1k(n) - per1k(m));
     const US = placed.reduce((s, st) => ({ crashes: s.crashes + sumOf(st).crashes, killed: s.killed + sumOf(st).killed, injured: s.injured + (sumOf(st).injured || 0) }), { crashes: 0, killed: 0, injured: 0 });
     const answer = `Carriers based in ${stateA(a)} had the most reportable crashes: ${int(sumOf(a).crashes)} from ${esc(WIN_FROM)} to ${esc(WIN_TO)}, of ${int(US.crashes)} nationwide. ${stateA(b)} (${int(sumOf(b).crashes)}) and ${stateA(c)} (${int(sumOf(c).crashes)}) follow. Crash reports do not show who was at fault.`;
-    const rows = by.map((st, i) => { const s = sumOf(st); return `<tr><td>${i + 1}</td><td class="name">${stateA(st)}</td><td>${int(s.crashes)}</td><td>${int(s.killed)}</td><td>${int(s.injured || 0)}</td><td>${s.carriers >= HOME_STATE_MIN ? per1k(st).toFixed(1) : 'Too few'}</td></tr>`; });
+    const rows = rankStates(by).map(({ st, rank }) => { const s = sumOf(st); return `<tr><td>${rank ?? ''}</td><td class="name">${stateA(st)}${terr(st)}</td><td>${int(s.crashes)}</td><td>${int(s.killed)}</td><td>${int(s.injured || 0)}</td><td>${s.carriers >= HOME_STATE_MIN ? per1k(st).toFixed(1) : 'Too few'}</td></tr>`; });
     const foot = `<tr data-pin><td></td><td class="name">United States</td><td>${int(US.crashes)}</td><td>${int(US.killed)}</td><td>${int(US.injured)}</td><td>${(US.crashes / US_CARRIERS * 1000).toFixed(1)}</td></tr>`;
     const body = `${prose([
       `Big states lead on counts. For their size, ${list3(perBy.slice(0, 3).map((st) => `${stateA(st)} (${per1k(st).toFixed(1)})`))} have the most crashes per 1,000 carriers, against ${(US.crashes / US_CARRIERS * 1000).toFixed(1)} nationally; ${list3(perBy.slice(-3).reverse().map((st) => `${stateA(st)} (${per1k(st).toFixed(1)})`))} the fewest (states with ${int(HOME_STATE_MIN)}+ carriers).`,
@@ -230,7 +236,7 @@ ${advice([`Crash counts are not a fault measure: a carrier is listed for every r
         ['Which state has the most truck crashes for its size?', `${esc(placeName(perBy[0]))}, with ${per1k(perBy[0]).toFixed(1)} crashes per 1,000 carriers based there.`],
         ['Do these numbers show who caused the crash?', 'No. Every reportable crash is counted, whoever was at fault.'],
       ],
-      list: placeLd('States with the most truck crashes', by) });
+      list: placeLd('States with the most truck crashes', by.filter(rankedAsState)) });
   }
 
   // ---------------------------------------------------------------- Where are the most new trucking companies?
@@ -248,8 +254,8 @@ ${advice([`Crash counts are not a fault measure: a carrier is listed for every r
     const carriersOf = Object.fromEntries(meta.states.map((s) => [s.st, s.carriers]));
     const per1k = (st) => (carriersOf[st] >= HOME_STATE_MIN ? month(st) / carriersOf[st] * 1000 : null);
     const by = [...newSts].sort((a, b) => month(b) - month(a) || placeName(a).localeCompare(placeName(b)));
-    const perBy = by.filter((st) => per1k(st) != null).sort((a, b) => per1k(b) - per1k(a));
-    const [a, b, c] = by;
+    const perBy = by.filter((st) => rankedAsState(st) && per1k(st) != null).sort((a, b) => per1k(b) - per1k(a));
+    const [a, b, c] = by.filter(rankedAsState);
     const next = (d) => new Date(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8) + 1)).toISOString().slice(0, 10);
     const from = longDate(next(n0.from.month)), to = longDate(n0.asOf);
     const cityPages = new Set(states.flatMap((st) => (statePages[st]?.cities || []).map((cc) => cc.slug && `${st}|${cc.slug}`)));
@@ -261,7 +267,7 @@ ${advice([`Crash counts are not a fault measure: a carrier is listed for every r
     const inter = newSts.reduce((s, st) => s + NEW[st].n.rows.filter((r) => r[NEW[st].ix.operation] === 'A').length, 0);
     const solo = newSts.reduce((s, st) => s + NEW[st].n.rows.filter((r) => r[NEW[st].ix.powerUnits] != null && r[NEW[st].ix.powerUnits] <= 1).length, 0);
     const answer = `${stateA(a)} had the most new trucking companies: ${int(month(a))} of the ${int(total)} registered with FMCSA in the 30 days from ${esc(from)} to ${esc(to)}. ${stateA(b)} (${int(month(b))}) and ${stateA(c)} (${int(month(c))}) follow. ${newUsPath ? `<a href="${newUsPath}">This week's ${int(wTotal)}</a> are listed company by company.` : ''}`;
-    const rows = by.map((st, i) => `<tr><td>${i + 1}</td><td class="name">${stateA(st)}</td><td>${int(month(st))}</td><td>${total ? pct(month(st) / total) : 'n/a'}</td><td>${per1k(st) == null ? 'Too few' : per1k(st).toFixed(1)}</td><td>${int(week(st))}</td></tr>`);
+    const rows = rankStates(by).map(({ st, rank }) => `<tr><td>${rank ?? ''}</td><td class="name">${stateA(st)}${terr(st)}</td><td>${int(month(st))}</td><td>${total ? pct(month(st) / total) : 'n/a'}</td><td>${per1k(st) == null ? 'Too few' : per1k(st).toFixed(1)}</td><td>${int(week(st))}</td></tr>`);
     const foot = `<tr data-pin><td></td><td class="name">United States</td><td>${int(total)}</td><td>100%</td><td>${(total / US_CARRIERS * 1000).toFixed(1)}</td><td>${int(wTotal)}</td></tr>`;
     const cityRows = cities.map((cc, i) => `<tr><td>${i + 1}</td><td class="name">${cityName(cc)}</td><td>${int(cc.n)}</td></tr>`);
     const body = `${prose([
@@ -282,7 +288,7 @@ ${advice([`A new USDOT number is a registration, not proof a company is running.
         ['Which city has the most new trucking companies?', `${esc(nice(cities[0].city))}, ${cities[0].st}, with ${int(cities[0].n)} in the 30 days to ${esc(to)}.`],
         ['How many new trucking companies have one truck?', `${int(solo)} of the ${int(total)} report one truck or none.`],
       ],
-      list: placeLd('States with the most new trucking companies', by) });
+      list: placeLd('States with the most new trucking companies', by.filter(rankedAsState)) });
   }
 
   // ---------------------------------------------------------------- Which cities have the most trucking companies?
@@ -297,13 +303,14 @@ ${advice([`A new USDOT number is a registration, not proof a company is running.
     const stCount = {};
     for (const t of top) stCount[t.st] = (stCount[t.st] || 0) + 1;
     const stTop = Object.entries(stCount).sort((m, n) => n[1] - m[1])[0];
-    const withRate = top.filter((t) => sumC(t) && rate(sumC(t).vo, sumC(t).vi) != null);
-    const lowest = [...withRate].sort((m, n) => rate(sumC(m).vo, sumC(m).vi) - rate(sumC(n).vo, sumC(n).vi))[0];
+    const cvr = (t) => placeRate(sumC(t).vo, sumC(t).vi);
+    const withRate = top.filter((t) => sumC(t) && cvr(t) != null);
+    const lowest = [...withRate].sort((m, n) => cvr(m) - cvr(n))[0];
     const answer = `${cityA(a)} has the most active trucking and bus companies of any U.S. city: ${int(a.cc.carriers)} on ${DATE}. ${cityA(b)} (${int(b.cc.carriers)}) and ${cityA(c)} (${int(c.cc.carriers)}) come next.`;
-    const rows = top.map((t, i) => { const s = sumC(t); const r = s ? rate(s.vo, s.vi) : null; return `<tr><td>${i + 1}</td><td class="name">${cityA(t)}</td><td>${int(t.cc.carriers)}</td><td>${s ? int(s.insp) : 'n/a'}</td><td>${r != null ? `${pct(r)} ${delta(r, NAT.vehicleOosRate, { arrow: true })}` : 'n/a'}</td></tr>`; });
+    const rows = top.map((t, i) => { const s = sumC(t); const r = s ? cvr(t) : null; return `<tr><td>${i + 1}</td><td class="name">${cityA(t)}</td><td>${int(t.cc.carriers)}</td><td>${s ? int(s.insp) : 'n/a'}</td><td>${r != null ? `${pct(r)} ${delta(r, NAT.vehicleOosRate, { arrow: true })}` : s ? PLACE_FEW : 'n/a'}</td></tr>`; });
     const body = `${prose([
       `The ten biggest trucking cities hold ${int(inTop10)} carriers, ${pct(inTop10 / US_CARRIERS)} of the U.S. total. ${esc(placeName(stTop[0]))} has the most cities in the top 100 (${int(stTop[1])}).`,
-      lowest ? `Among these 100 cities, ${cityA(lowest)} has the lowest truck out-of-service rate: ${pct(rate(sumC(lowest).vo, sumC(lowest).vi))} of vehicle inspections, against ${pct(NAT.vehicleOosRate)} nationally.` : '',
+      lowest ? `Among these 100 cities, ${cityA(lowest)} has the lowest truck out-of-service rate: ${pct(cvr(lowest))} of vehicle inspections, against ${pct(NAT.vehicleOosRate)} nationally.` : '',
     ])}
 ${section('What are the 100 biggest trucking cities?', method(`Active carriers in FMCSA's company census on ${DATE}, by the city of their main address. Inspections and vehicle OOS (share of vehicle inspections ending out of service, ${esc(WIN_FROM)} to ${esc(WIN_TO)}) are shown for cities with a post. ▲ is above the national rate (worse), ▼ below it (better).`) + tbl('The 100 U.S. cities with the most trucking companies', '<th>#</th><th class="l">City</th><th>Carriers</th><th>Inspections</th><th>Vehicle OOS</th>', rows), 'cities')}
 <p><a href="${BLOG}which-state-has-the-most-trucking-companies/">Which state has the most trucking companies?</a><br><a href="${topicPath('cities')}">Every city post, state by state</a></p>
