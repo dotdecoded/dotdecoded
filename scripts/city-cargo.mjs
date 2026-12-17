@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { cityWithCargo } from '../assets/js/datalayout.js';
 import { cityCargoPagePath } from '../assets/js/paths.js';
+import { placeRate, placeCombined } from '../assets/js/place-rate.js';
 
 // Headline noun per cargo family: "<noun> in Atlanta, GA". Kept close to what people search.
 export const CITY_CARGO_TITLE = {
@@ -118,7 +119,7 @@ export function createCityCargo(h) {
   function cargoAdvice(it, ctx) {
     const { k, rows } = it;
     const C = esc(ctx.city), Wn = esc(ctx.where);
-    const lv = rate(rowSum(rows).vo, rowSum(rows).vi), cv = rate(ctx.sum.vo, ctx.sum.vi);
+    const lv = rate(rowSum(rows).vo, rowSum(rows).vi), cv = placeRate(ctx.sum.vo, ctx.sum.vi);
     const b = band(lv, cv);
     const cond = rows.filter((r) => r[R.rating] === 'C').length, unsat = rows.filter((r) => r[R.rating] === 'U').length;
     const rated = rows.filter((r) => r[R.rating]).length;
@@ -167,7 +168,7 @@ export function createCityCargo(h) {
     const sum = c.summary, s = ctx.stateSum;
     const p = it.path, t = it.title, rows = it.rows, k = it.k;
     const listed = rowSum(rows);
-    const lc = combined(listed), cc = combined(sum), sc = combined(s), nc = (NAT.vehicleOos + NAT.driverOos) / (NAT.vehicleInsp + NAT.driverInsp);
+    const lc = combined(listed), cc = placeCombined(sum), sc = placeCombined(s), nc = (NAT.vehicleOos + NAT.driverOos) / (NAT.vehicleInsp + NAT.driverInsp);
     const stateN = ctx.stateCargo?.carriers || 0;
     const shareCity = sum.carriers ? it.carriers / sum.carriers : null, shareState = s.carriers && stateN ? stateN / s.carriers : null;
     const hauls = esc(HAULS[k] || it.label.toLowerCase());
@@ -217,7 +218,7 @@ ${section(`More lists for ${C}`, `<ul class="linklist lists-one-col">${more}</ul
       crumbs: [['Home', '/'], ['States', STATES_HUB], [where, statePagePath(st)], [city, cityPagePath(st, c.slug)], [CITY_CARGO_TITLE[k] || it.label]], body, nav: 'ranking', faq,
       jsonld: [article(`${t} (${YEAR})`, desc, p), itemList(t, rows)] });
   }
-  const cv = (x) => rate(x.vo, x.vi);
+  const cv = (x) => placeRate(x.vo, x.vi); // a city's own rate: place minimum (assets/js/place-rate.js)
   const singular = (k) => lowerNoun(k).replace(/companies$/, 'company').replace(/haulers$/, 'hauler');
   const lowerNoun = (k) => { const n = CITY_CARGO_TITLE[k] || 'companies'; return n[0].toLowerCase() + n.slice(1); };
 
