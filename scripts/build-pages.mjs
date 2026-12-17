@@ -358,6 +358,8 @@ const itemList = (name, rows, url = (r) => `${ORIGIN}${carrierUrl(r[R.dot])}`, l
   '@context': 'https://schema.org', '@type': 'ItemList', name, numberOfItems: Math.min(rows.length, 10),
   itemListElement: rows.slice(0, 10).map((r, i) => ({ '@type': 'ListItem', position: i + 1, name: label(r), url: url(r) })),
 });
+// Reuse terms of our figures (/about/#license); every Dataset block carries it (check-pages.mjs).
+const DATA_LICENSE = `${ORIGIN}/about/#license`;
 const SRC_KEYS = ['census', 'inspections', 'crashes', 'oosOrders'];
 const dataset = (name, description, place, p) => ({
   '@context': 'https://schema.org', '@type': 'Dataset', name, description, url: `${ORIGIN}${p}`,
@@ -365,7 +367,9 @@ const dataset = (name, description, place, p) => ({
   spatialCoverage: { '@type': 'Place', name: place },
   creator: { '@type': 'Organization', name: 'Federal Motor Carrier Safety Administration (FMCSA)', url: 'https://www.fmcsa.dot.gov/' },
   publisher: ORG, isBasedOn: SRC_KEYS.map((k) => meta.sources[k]?.url).filter(Boolean),
-  dateModified: BUILT, isAccessibleForFree: true,
+  dateModified: BUILT, isAccessibleForFree: true, license: DATA_LICENSE,
+  keywords: ['trucking companies', 'FMCSA', 'roadside inspections', 'out-of-service rate', 'truck crashes', place],
+  variableMeasured: ['Active trucking and bus companies', 'Roadside inspections', 'Out-of-service rate', 'Reportable crashes'],
 });
 const asOf = `<p class="src">${esc(sourceText(longDate(BUILT)))} Inspections and crashes from ${esc(longDate(meta.window.start))} to ${esc(longDate(meta.window.end))}. <a href="/about/">How it works</a>.</p>`;
 const sources = `<p class="src">${esc(sourceText(longDate(BUILT)))} Crash counts include every reportable crash and do not show who was at fault. Trucks, drivers and miles are self-reported by each carrier on its MCS-150. Always confirm a company's live record on <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a> before you rely on it.</p>`;
@@ -995,7 +999,7 @@ ${section(`How many trucks do ${W} carriers run?`, `<p class="muted">Carriers by
   ].filter(Boolean);
   return page({ path: p, title: `${t} (${YEAR}) | DOTDecoded`, description: desc, h1: `${t} (${YEAR})`, answer, intro: asOf,
     crumbs: [['Home', '/'], ['States', STATES_HUB], [where]], body, faq,
-    jsonld: [article(`${t} (${YEAR})`, desc, p), dataset(`Trucking company safety figures for ${where}`, `Active trucking and bus companies based in ${where}, with roadside inspections, out-of-service rates and reportable crashes from ${longDate(meta.window.start)} to ${longDate(meta.window.end)}, built from FMCSA public data.`, where, p),
+    jsonld: [article(`${t} (${YEAR})`, desc, p), dataset(`Trucking company safety figures for ${where}`, `Active trucking and bus companies based in ${where}, with roadside inspections, out-of-service rates and reportable crashes from ${longDate(meta.window.start)} to ${longDate(meta.window.end)}, built from FMCSA data.`, where, p),
       ...(best ? [itemList(byName.safest.title, byName.safest.rows)] : byName.biggest ? [itemList(byName.biggest.title, byName.biggest.rows)] : [])] });
 }
 
@@ -1442,7 +1446,7 @@ ${natLists.length || schoolsLi || newUsLi || revokedUsLi || towLi || crashLi || 
   const website = { '@context': 'https://schema.org', '@type': 'WebSite', name: 'DOTDecoded', url: `${ORIGIN}/`, publisher: ORG, creator: BUILDER, maintainer: BUILDER,
     potentialAction: { '@type': 'SearchAction', target: { '@type': 'EntryPoint', urlTemplate: `${ORIGIN}/search/?q={search_term_string}` }, 'query-input': 'required name=search_term_string' } };
   const html = page({ path: p, title: `US trucking companies by state and city (${YEAR}) | DOTDecoded`, description: desc, h1: TAGLINE, answer, hero, intro: asOf, body, nav: '', faq,
-    jsonld: [website, article(`${t} (${YEAR})`, desc, p), dataset('US trucking company safety figures by state', `Active trucking and bus companies in ${states.length} US states and territories, with roadside inspections, out-of-service rates and reportable crashes from ${longDate(meta.window.start)} to ${longDate(meta.window.end)}, built from FMCSA public data.`, 'United States', p)] });
+    jsonld: [website, article(`${t} (${YEAR})`, desc, p), dataset('US trucking company safety figures by state', `Active trucking and bus companies in ${states.length} US states and territories, with roadside inspections, out-of-service rates and reportable crashes from ${longDate(meta.window.start)} to ${longDate(meta.window.end)}, built from FMCSA data.`, 'United States', p)] });
   if (SITE === ROOT) console.log('home: not written (building into the repo would overwrite the index.html source; build into a site folder)');
   else emit(p, html, 'home');
 }

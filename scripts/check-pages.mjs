@@ -155,6 +155,7 @@ for (const [p] of pages) {
     try { o = JSON.parse(m[1]); } catch (e) { fail(p, `JSON-LD does not parse: ${e.message}`); continue; }
     types.push(o['@type']);
     typeCount[o['@type']] = (typeCount[o['@type']] || 0) + 1;
+    if (o['@type'] === 'Dataset' && o.license !== `${ORIGIN}/about/#license`) fail(p, 'Dataset without license (/about/#license)');
     if (o['@type'] === 'FAQPage') for (const q of o.mainEntity) if (!html.includes(`<h3>${q.name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')}</h3>`)) fail(p, `FAQ question not visible: ${q.name}`);
     if ((o['@type'] === 'Article' || o['@type'] === 'BlogPosting') && (!o.datePublished || !o.dateModified || o.datePublished > o.dateModified)) fail(p, `Article dates: ${o.datePublished} / ${o.dateModified}`);
   }
