@@ -5,9 +5,9 @@
 // Rows are the data release's states/<ST>-revoked.json rows (cols named in the file: dot, name, city, date,
 // powerUnits, auth = [[docket, type, date, reasonIndex], ...]), optionally with the place code in an "st"
 // column (the national files states/US-revoked-week*.json). Reasons are FMCSA's text, indexed in the file.
-import { MOTUS_TYPES } from './datalayout.js';
+import { MOTUS_TYPES } from './carriercodec.js';
 
-// Short names for MOTUS_TYPES, in the same order (datalayout.js appends new types, never reorders).
+// Short names for MOTUS_TYPES, in the same order (carriercodec.js appends new types, never reorders).
 const TYPE_SHORT = ['Property carrier', 'Household goods carrier', 'Passenger carrier', 'Property broker', 'Household goods broker',
   'Freight forwarder', 'Household goods freight forwarder', 'Mexico domiciled property carrier', 'Mexico domiciled private carrier',
   'Mexico domiciled household goods carrier', 'Enterprise property carrier', 'Enterprise household goods carrier', 'Emergency temporary authority'];

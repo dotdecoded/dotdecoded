@@ -2,8 +2,8 @@
 // the carrier and MC files and the carrier record codec). Pure module (no DOM, no fetch), shared with
 // scripts/build-data.mjs. Backward compatible with the old one-state layout, like datalayout.js.
 
-/** "SOUTH  FULTON" -> "south-fulton"; same rule the build uses for citySlug. */
-export const slugify = (s) => (s || '').toString().replace(/\s+/g, ' ').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+import { slugify } from './slug.js';
+export { slugify };
 
 /** Normalized search key: "B&H Heavy-Haul, LLC" -> "b and h heavy haul llc". Same as core.js norm(). */
 export const normKey = (s) => (s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();

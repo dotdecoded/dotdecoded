@@ -120,6 +120,10 @@ const BUNDLE_MAX = envInt('CITY_BUNDLE_KB', 100) * 1024;        // target size o
 const CITY_TARGET = Math.floor(envInt('CITY_FILE_GZ_KB', 16) * 1024 * 0.97);
 const CITY_PACKED_TARGET = Math.floor(envInt('CITY_PACKED_GZ_KB', 12) * 1024 * 0.97);
 const CARGO_BUNDLE_MAX = envInt('CITY_CARGO_KB', 50) * 1024;    // city cargo-list bundle cap, raw (one city may exceed it alone)
+// Ranking first views (2026-12-16): a live list view (/rankings/?st=&r=) reads one bundle of first rows (_l, about
+// 1.2 KB gz a list) instead of a 35 KB bundle of whole lists (_r); the rest of the rows load on "Show more" or a sort.
+const RANK_LEAD_ROWS = envInt('RANK_LEAD_ROWS', 25);
+const RANK_LEAD_TARGET = Math.floor(envInt('RANK_LEAD_GZ_KB', 10) * 1024 * 0.97);
 const SEARCH_FILE_MAX = Math.round(capFor('search') * 3.4);       // raw size rows gather to before the gzip fit
 const SEARCH_TOP = envInt('SEARCH_TOP', 1500);                  // biggest fleets nationally, for short or very common queries
 const SEARCH_QUICK = envInt('SEARCH_QUICK', 300);                // rows in search/top-s.json
@@ -401,15 +405,32 @@ async function checkFileCap() {
   };
 }
 
-/** v2: every non-empty ranking list of a place packed into rankings/<ST>/_r<k>.json bundles; sets index[].file. */
+/**
+ * v2: every non-empty ranking list of a place, split in two (since 2026-12-16):
+ * - first views rankings/<ST>/_l<k>.json ({ st, lists: { slug: { ...list, rows: first RANK_LEAD_ROWS, listed, more } } }),
+ *   packed to RANK_LEAD_TARGET so a live list view reads one small file; index[].file names it.
+ * - the rest of the rows rankings/<ST>/_r<k>.json ({ st, items: { slug: rows } }), packed to PACK_TARGET; the
+ *   lead's `more` names it. A list of RANK_LEAD_ROWS or fewer rows has no `more`.
+ * Readers: rankingFromFile + rankingMorePath/moreRows (datapaths.js) in the browser, rankingOf in build-pages.
+ */
 function packRankings(st, index, list) {
-  const items = list.map(([, json]) => [json.slug, JSON.stringify(json)]);
+  const leads = [], rest = [];
+  for (const [, json] of list) {
+    const { rows, ...head } = json;
+    if (rows.length > RANK_LEAD_ROWS) rest.push([json.slug, JSON.stringify(rows.slice(RANK_LEAD_ROWS))]);
+    leads.push([json.slug, { ...head, rows: rows.slice(0, RANK_LEAD_ROWS), listed: rows.length }]);
+  }
+  const wrapRest = (b) => `{"st":${JSON.stringify(st)},"items":{${b.map(([slug, t]) => `${JSON.stringify(slug)}:${t}`).join(',')}}}`;
+  const moreOf = new Map();
+  const restBins = packFirstFit(rest, wrapRest);
+  restBins.forEach((b, k) => b.forEach(([slug]) => moreOf.set(slug, `_r${k}`)));
+  const items = leads.map(([slug, lead]) => [slug, JSON.stringify(moreOf.has(slug) ? { ...lead, more: moreOf.get(slug) } : lead)]);
   const wrap = (b) => `{"st":${JSON.stringify(st)},"lists":{${b.map(([slug, t]) => `${JSON.stringify(slug)}:${t}`).join(',')}}}`;
-  const bins = packFirstFit(items, wrap);
+  const bins = packFirstFit(items, wrap, RANK_LEAD_TARGET);
   const fileOf = new Map();
-  bins.forEach((b, k) => b.forEach(([slug]) => fileOf.set(slug, `_r${k}`)));
+  bins.forEach((b, k) => b.forEach(([slug]) => fileOf.set(slug, `_l${k}`)));
   for (const r of index) if (fileOf.has(r.slug)) r.file = fileOf.get(r.slug);
-  return bins.map((b, k) => [`rankings/${st}/_r${k}.json`, wrap(b)]);
+  return [...bins.map((b, k) => [`rankings/${st}/_l${k}.json`, wrap(b)]), ...restBins.map((b, k) => [`rankings/${st}/_r${k}.json`, wrapRest(b)])];
 }
 
 /** First-fit-decreasing pack of named items into bundles whose gzipped text stays under PACK_TARGET. */

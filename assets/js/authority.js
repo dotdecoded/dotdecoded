@@ -4,7 +4,7 @@
 //     MC dockets: common/contract = motor-carrier authority. FF dockets: common/contract = freight-forwarder authority.
 //   Motus, one row (src 'motus', releases before 2026-12-16): { docket, carrier|broker|forwarder: 'A'|'I'|'N', appPend, revUnknown: 1, src, type, status, ... }
 //   Motus, one docket (src 'motus', ops, since 2026-12-16): { docket, carrier?, broker?, forwarder?, appPend, ops: [{ type, status }],
-//     susp?: { served, effective } (an involuntary suspension notice not yet in effect), ... } (datalayout.js motusAuthEntry)
+//     susp?: { served, effective } (an involuntary suspension notice not yet in effect), ... } (carriercodec.js motusAuthEntry)
 // Motus entries have no common/contract/revPend. revUnknown (old rows) means "we can't say", never "no revocation".
 
 const rank = { A: 2, I: 1 };

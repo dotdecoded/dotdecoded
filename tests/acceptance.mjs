@@ -262,6 +262,13 @@ async function privacyScan(samples) {
     for (const r of (s.stateJson.rankings || []).filter((x) => x.file || x.count !== 0)) push('rankings', L.rankingPath ? L.rankingPath(st, r.slug, s.stateJson) : `data/rankings/${st}/${r.slug}.json`);
   }
   for (const r of meta.nationalRankings || []) if (r && (r.file || r.slug)) push('rankings', `data/rankings/US/${r.file || r.slug}.json`);
+  // ranking first views (_l, since 2026-12-16) name the bundles holding the rest of their rows (_r): scan those too
+  for (const rel of [...(lists.rankings || [])]) {
+    try {
+      const j = await getJSON(rel);
+      for (const r of Object.values(j.lists || {})) if (r && r.more) push('rankings', rel.replace(/[^/]+\.json$/, `${r.more}.json`));
+    } catch { /* reported as missing below */ }
+  }
   // search: the index's files (v2) or the letter files (old)
   const idxPath = L.searchIndexPath ? L.searchIndexPath(meta) : null;
   if (idxPath) {
@@ -474,6 +481,9 @@ async function pageList(samples, browser) {
     if (s.city && s.cargo) add('cargo', `city/?st=${st}&city=${encodeURIComponent(s.city)}&cargo=${encodeURIComponent(s.cargo)}`, { data: true, crash: true });
     add('rankings', `rankings/?st=${st}`, {});
     if (s.ranking) add('ranking', `rankings/?st=${st}&r=${s.ranking}`, { data: true, crash: true });
+    // the live views behind those posts (live=1 keeps the view): what a list or city without a post shows
+    if (s.ranking) add('ranking', `rankings/?st=${st}&r=${s.ranking}&live=1`, { data: true, crash: true, label: 'live' });
+    if (s.city) add('city', `city/?st=${st}&city=${encodeURIComponent(s.city)}&live=1`, { data: true, crash: true, label: 'live' });
     add('new', `new/?st=${st}`, { data: true });
     add('violations', `violations/?st=${st}`, { data: true });
     for (const [k, c] of Object.entries(s.companies)) add('company', `carrier/?dot=${c.dot}`, { data: true, crash: true, label: `${st} ${k}` });
