@@ -1,7 +1,7 @@
 // DOTDecoded shared helpers: data loading, formatting, layout, lookup pop-up, tables.
-// datalayout.js (carrier files and record decoding for both data layouts) is loaded on the first company
+// carriercodec.js (carrier files and record decoding for both data layouts) is loaded on the first company
 // lookup, datapaths.js (search files) on the first name search, so pages that never fetch a company or
-// search don't download them. A failed load is retried.
+// search don't download them, and a company lookup never downloads the search paths. A failed load is retried.
 // Where the browser fetches data files: the dotdecoded/dotdecoded-data Pages site, which mirrors data/
 // (data/meta.json is served at DATA_BASE + 'meta.json'). The data is not in this site's Pages artifact.
 // Fallback if the custom domain fails: 'https://dotdecoded.github.io/dotdecoded-data/'. The deploy workflow and
@@ -17,8 +17,8 @@ const SCRIPT_V = 'dev';
 export const asset = (p) => { try { return import.meta.resolve(p); } catch { return p; } };
 
 let dataLayout = null, dataPaths = null;
-const loadDataLayout = () => (dataLayout ||= import('./datalayout.js').catch((e) => { dataLayout = null; throw e; }));
-// Search needs only the paths half of the layout (datapaths.js, re-exported by datalayout.js).
+const loadDataLayout = () => (dataLayout ||= import('./carriercodec.js').catch((e) => { dataLayout = null; throw e; }));
+// Search needs only the paths half of the layout (datapaths.js; scripts read both through datalayout.js).
 const loadDataPaths = () => (dataPaths ||= import('./datapaths.js').catch((e) => { dataPaths = null; throw e; }));
 
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -89,7 +89,7 @@ const norm = (s) => (s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-
 
 /**
  * Name search. Returns rows [dot, name, dba, city, powerUnits, st] (st is undefined on the old
- * one-state layout). Which files to read comes from datalayout.js, so this works on both layouts.
+ * one-state layout). Which files to read comes from datapaths.js, so this works on both layouts.
  */
 export async function searchNames(q, limit = 60) {
   const nq = norm(q);

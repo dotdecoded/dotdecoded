@@ -1,13 +1,13 @@
 // DOTDecoded data layout, insurance part (ROADMAP #18, since 2026-12-16): where a carrier's insurance
 // file lives and how it is packed. Pure module (no DOM, no fetch), shared by scripts/build-data.mjs
 // (through scripts/insurance.mjs) and the pages. It sits beside datalayout.js, not in it, because the
-// company view loads datalayout.js on its first screen and the insurance card loads later.
+// company view loads carriercodec.js (through core.js) on its first screen and the insurance card loads later.
 //
 // Files: data/insurance/<k>.json, k = USDOT % meta.insShards (padded like the MC files), each
 //   { v: 1, asOf, since, src: { insurance, insHistory }, ins: [insurer names], c: { "<dot>": packed } }
 // A release without meta.insShards has no insurance files: insurancePath() returns null.
 
-import { MOTUS_TYPES } from './datalayout.js';
+import { MOTUS_TYPES } from './carriercodec.js';
 
 const pad = (n, len) => String(n).padStart(len, '0');
 const trimZeros = (arr) => { let n = arr.length; while (n && arr[n - 1] === 0) n--; return arr.slice(0, n); };

@@ -562,11 +562,22 @@ const lowerFirst = (s) => s[0].toLowerCase() + s.slice(1);
 const states = meta.states.map((s) => s.st);
 const heads = Object.fromEntries(states.map((st) => [st, read(path.join(DATA, 'states', `${st}.json`))]));
 const rankFiles = new Map();
-const rankingOf = (st, entry) => {
-  const f = path.join(DATA, 'rankings', st, `${entry.file || entry.slug}.json`);
+const rankFile = (st, name) => {
+  const f = path.join(DATA, 'rankings', st, `${name}.json`);
   if (!rankFiles.has(f)) rankFiles.set(f, read(f));
-  const j = rankFiles.get(f);
-  return j.lists && !j.rows ? j.lists[entry.slug] : j;
+  return rankFiles.get(f);
+};
+// A whole list: an old per-list file, a bundle of whole lists (_r, releases before 2026-12-17), or a first view
+// (_l: first rows, `listed`, `more`) plus the rest of its rows from the `more` bundle.
+const rankingOf = (st, entry) => {
+  const j = rankFile(st, entry.file || entry.slug);
+  const r = j.lists && !j.rows ? j.lists[entry.slug] : j;
+  if (!r || !r.more) return r;
+  const { more, listed, ...head } = r;
+  const rest = (rankFile(st, more).items || {})[entry.slug] || [];
+  const rows = r.rows.concat(rest);
+  if (listed != null && rows.length !== listed) throw new Error(`rankings/${st}: ${entry.slug} has ${rows.length} rows, its first view says ${listed}`);
+  return { ...head, rows };
 };
 function citiesOf(st) {
   const dir = path.join(DATA, 'cities', st), m = new Map();

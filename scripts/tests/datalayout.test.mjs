@@ -76,7 +76,16 @@ assert.equal(L.cityFromFile({ st: 'VT', cities: { barre: { name: 'BARRE', summar
 assert.equal(L.cityFromFile({ st: 'VT', cities: {} }, 'nope'), null);
 assert.equal(L.rankingPath('CA', 'cargo-reefer', { rankings: [{ slug: 'cargo-reefer', file: 'cargo' }] }), 'data/rankings/CA/cargo.json');
 assert.equal(L.rankingFromFile({ lists: { 'cargo-reefer': { slug: 'cargo-reefer', rows: [] } } }, 'cargo-reefer').slug, 'cargo-reefer');
+// Ranking first views (_l, since 2026-12-16): first rows + `listed` + `more`, rest of the rows in an `items` bundle.
+const lead = L.rankingFromFile({ st: 'GA', lists: { safest: { slug: 'safest', rows: [[1], [2]], listed: 3, more: '_r0' } } }, 'safest');
+assert.equal(L.rankingMorePath('GA', lead), 'data/rankings/GA/_r0.json');
+assert.deepEqual(L.moreRows({ st: 'GA', items: { safest: [[3]] } }, 'safest'), [[3]]);
+assert.equal(L.rankingMorePath('GA', { slug: 'x', rows: [] }), null);
 assert.equal(L.slugify('  SOUTH  FULTON '), 'south-fulton');
+// The codec half pages load alone (carriercodec.js) decodes with the same slug rule as the paths half.
+const CC = await import('../../assets/js/carriercodec.js');
+assert.equal(CC.decodeCarrier(['X', 0, '  SOUTH  FULTON ', 'GA'], { cargo: [] }, 1).citySlug, 'south-fulton');
+assert.equal(L.decodeCarrier, CC.decodeCarrier);
 assert.equal(L.normKey('B&H Heavy-Haul, LLC'), 'b and h heavy haul llc');
 console.log('path and search tests ok');
 

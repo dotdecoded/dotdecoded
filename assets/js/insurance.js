@@ -7,7 +7,7 @@
 import { getJSON, esc, int, date, plural, track } from './core.js';
 import { insurancePath, insuranceFromFile, INS_REASONS } from './datalayout-insurance.js';
 import { sourceText } from './source.js';
-import { MOTUS_TYPES } from './datalayout.js';
+import { MOTUS_TYPES } from './carriercodec.js';
 import { typeShort } from './revoked-week.js';
 
 const TYPE = { liability: 'Liability (BIPD)', cargo: 'Cargo', bond: 'Surety bond', trust: 'Trust fund', other: 'Other filing' };
