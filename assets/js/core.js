@@ -6,8 +6,10 @@
 // (data/meta.json is served at DATA_BASE + 'meta.json'). The data is not in this site's Pages artifact.
 // Fallback if the custom domain fails: 'https://dotdecoded.github.io/dotdecoded-data/'. The deploy workflow and
 // tests/acceptance.mjs read this line: keep it one line with a single-quoted URL ending in '/'.
-import { SOURCE } from './source.js'; // the ticker label, same wording as every source line
-import { send } from './ga.js'; // the light GA4 sender (no Google tag script)
+// the ticker label, same wording as every source line
+import { SOURCE } from './source.js';
+// the light GA4 sender (no Google tag script)
+import { send } from './ga.js';
 export const DATA_BASE = 'https://data.dotdecoded.com/';
 /** 'data/x.json' -> DATA_BASE + 'x.json'; any other path is left alone. */
 export const dataUrl = (p) => (p.startsWith('data/') ? DATA_BASE + p.slice(5) : p);
@@ -109,7 +111,8 @@ export async function searchNames(q, limit = 60) {
       scored.push([n === nq || d === nq ? 0 : n.startsWith(nq) || d.startsWith(nq) ? 1 : 2, r]);
       if (scored.length > 5000) break;
     }
-    scored.sort((a, b) => a[0] - b[0]); // stable: keeps fleet-size order within a score
+    // stable: keeps fleet-size order within a score
+    scored.sort((a, b) => a[0] - b[0]);
     return scored.slice(0, limit).map((x) => x[1]);
   }
   // New layout: names sorted alphabetically and cut into equal-size files; read one or two of them. The
@@ -127,7 +130,8 @@ export async function searchNames(q, limit = 60) {
     seen.add(r.dot);
     scored.push([n === nq || d === nq ? 0 : n.startsWith(nq) || d.startsWith(nq) ? 1 : 2, r.pu == null ? -1 : r.pu, [r.dot, r.name, r.dba, r.city, r.pu, r.st]]);
   }
-  scored.sort((a, b) => a[0] - b[0] || b[1] - a[1]); // best match first, then bigger fleets; unclear sizes last
+  // best match first, then bigger fleets; unclear sizes last
+  scored.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
   return scored.slice(0, limit).map((x) => x[2]);
 }
 
@@ -269,14 +273,16 @@ function setupThemeToggle() {
   };
   btn.addEventListener('click', () => {
     root.dataset.theme = current() === 'dark' ? 'light' : 'dark';
-    try { localStorage.setItem('dd-theme', root.dataset.theme); } catch { /* private mode: lasts for this page only */ }
+    // Private mode: lasts for this page only.
+    try { localStorage.setItem('dd-theme', root.dataset.theme); } catch {}
     track('dd_theme', { theme: root.dataset.theme });
     paint();
   });
   document.addEventListener('change', (e) => {
     if (e.target.id !== 'color-pick') return;
     root.dataset.color = e.target.value;
-    try { localStorage.setItem('dd-color', e.target.value); } catch { /* private mode */ }
+    // Private mode.
+    try { localStorage.setItem('dd-color', e.target.value); } catch {}
     paint();
     track('dd_color', { color_theme: e.target.value });
   });
@@ -351,7 +357,8 @@ export function fail(err) {
    context, every click, form submit, print and script error, and the list events (table_sort, list_link_click,
    related_click, near_me_link). Every event and its parameters: CLAUDE.md "Analytics events". */
 export function track(event, params = {}) {
-  try { (window.dataLayer = window.dataLayer || []).push({ event, ...params }); send(event, params); } catch { /* never break the page */ }
+  // Never break the page.
+  try { (window.dataLayer = window.dataLayer || []).push({ event, ...params }); send(event, params); } catch {}
 }
 
 const clip = (v, n = 100) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -369,8 +376,10 @@ function postCtx(p, ctx) {
   if (a === 'city' && s[2]) o.page_city = s[2];
   const list = a === 'state' ? s[2] : a === 'city' ? s[3] : a === 'us' ? s[1] : null;
   if (list) o.list_slug = list;
-  if (a === 'state' && s[3]) o.page_sub = s[3]; // a post under a list, e.g. a county crash post /state/ga/truck-crashes/fulton/
-  const k = document.querySelector('meta[name="dd-kind"]')?.content; // build-pages' kind of the post (exact, e.g. towingCity)
+  // a post under a list, e.g. a county crash post /state/ga/truck-crashes/fulton/
+  if (a === 'state' && s[3]) o.page_sub = s[3];
+  // build-pages' kind of the post (exact, e.g. towingCity)
+  const k = document.querySelector('meta[name="dd-kind"]')?.content;
   if (k) o.post_kind = k;
   return o;
 }
@@ -409,6 +418,8 @@ function sortClick(e, kind) {
   }, 400);
 }
 
+const openCompany = (dot, el, via = 'link') => import('./company-modal.js').then((m) => m.openCompany(dot, el, via), () => { location.href = '/carrier/?dot=' + dot; });
+
 function setupTracking(active) {
   const q = new URLSearchParams(location.search);
   const ctx = { page_type: document.body.dataset.page || pageType(location.pathname), nav_section: active || 'other', theme: document.documentElement.dataset.theme || 'auto', color_theme: document.documentElement.dataset.color || 'market' };
@@ -435,12 +446,19 @@ function setupTracking(active) {
       click_area: el.closest('header') ? 'header' : el.closest('footer') ? 'footer' : el.closest('dialog') ? 'dialog' : 'main',
       safer: /safer\.fmcsa\.dot\.gov/i.test(href) || undefined,
     });
+    // Company pop-up (company-modal.js, owner decision 2026-12-16): a plain click on a company link opens the
+    // summary in a dialog. The link stays for no-JS visitors, new tabs and modifier clicks; data-full links
+    // ("Full report") and /carrier/ itself, the full view, are left alone. A failed module load navigates.
+    if (dot && !(external || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || el.target || el.hasAttribute('data-full') || location.pathname == '/carrier/')) { e.preventDefault(); openCompany(+dot, el); }
     if (href) listClick(el, href, ctx.page_kind);
     if (external && /\bugc\b/.test(el.rel)) track('school_site_click', { link_host: u.host, page_kind: ctx.page_kind, page_st: ctx.page_st });
     if (dot && ctx.page_type === 'search') track('search_result_click', { dot: +dot, recent: !!el.closest('.recent-list') || undefined });
     if (u && u.pathname === '/feed.xml' && !external) track('feed_click', { page_kind: ctx.page_kind });
   }, { capture: true });
   document.addEventListener('click', (e) => sortClick(e, ctx.page_kind), { capture: true });
+  // A page opened with #dot=N (a shared pop-up address) opens the pop-up at once.
+  const h = /^#dot=(\d+)$/.exec(location.hash);
+  if (h) openCompany(+h[1], null, 'hash');
 
   document.addEventListener('submit', (e) => {
     const f = e.target; const field = f.querySelector?.('input[type="search"], input[name="q"], input:not([type])');
@@ -458,6 +476,7 @@ function setupTracking(active) {
 
   const open = () => import('./consent.js').then((m) => m.showConsentBanner()).catch(() => {});
   document.addEventListener('click', (e) => { if (e.target.closest?.('#cookie-settings')) open(); });
-  let saved = null; try { saved = localStorage.getItem('dd-consent'); } catch { /* blocked storage: ask each visit */ }
+  // Blocked storage: ask each visit.
+  let saved = null; try { saved = localStorage.getItem('dd-consent'); } catch {}
   if (!saved) open();
 }

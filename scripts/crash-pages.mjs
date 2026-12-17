@@ -178,7 +178,9 @@ export function crashPages(H, C) {
     temporalCoverage: `${H.isoDay(meta.window.start)}/${H.isoDay(meta.window.end)}`,
     spatialCoverage: { '@type': 'Place', name: place },
     creator: { '@type': 'Organization', name: 'Federal Motor Carrier Safety Administration (FMCSA)', url: 'https://www.fmcsa.dot.gov/' },
-    publisher: H.ORG, isBasedOn: crashSrc ? [crashSrc.url] : [], dateModified: H.BUILT, isAccessibleForFree: true,
+    publisher: H.ORG, isBasedOn: crashSrc ? [crashSrc.url] : [], dateModified: H.BUILT, isAccessibleForFree: true, license: `${ORIGIN}/about/#license`,
+    keywords: ['truck crashes', 'bus crashes', 'FMCSA Crash File', place],
+    variableMeasured: ['Reportable crashes', 'Fatal crashes', 'People killed', 'People injured'],
   });
   const listLd = (nameTxt, items) => ({
     '@context': 'https://schema.org', '@type': 'ItemList', name: nameTxt, numberOfItems: Math.min(items.length, 10),

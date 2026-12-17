@@ -1,0 +1,14 @@
+/* The company summary of the quick lookup and the company pop-up (company-modal.js loads this file with it,
+   so pages where nobody opens one never download it). Colours from site.css custom properties only. */
+@media (max-width: 560px) { .mini-stats { grid-template-columns: 1fr 1fr; } }
+.mini-stats small { display: block; font-size: .72rem; color: var(--text-2); margin-top: .15rem; }
+.mini-facts { display: grid; grid-template-columns: max-content 1fr; gap: .25rem .75rem; margin: 0 0 .85rem; font-size: .9rem; }
+.mini-facts dt { color: var(--text-2); }
+.mini-facts dd { margin: 0; }
+.mini-links { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 0 0 .6rem; }
+dialog.co-modal { width: min(640px, calc(100vw - 1.5rem)); max-height: calc(100dvh - 1.5rem); overflow: auto; }
+dialog.co-modal header { margin: 0; position: sticky; top: 0; z-index: 1; }
+.co-kicker { margin: 0; font: 600 .7rem/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }
+.co-body { padding: 1rem; }
+.co-body .mini h2 { margin: 0 0 .2rem; font: 700 1.2rem var(--font); letter-spacing: 0; text-transform: none; color: var(--text); }
+.co-body .mini .muted { font: .74rem var(--mono); }

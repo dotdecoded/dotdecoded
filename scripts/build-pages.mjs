@@ -22,6 +22,7 @@ import { STATE_NAMES } from '../assets/js/states.js';
 import { footerHtml } from '../assets/js/footer.js';
 import { SOURCE, sourceText } from '../assets/js/source.js';
 import { stampSite } from './stamp.mjs';
+import { writeStubs } from './legacy-stubs.mjs';
 import { FIXED } from './routes.mjs';
 import { sortableTables } from './table-markup.mjs';
 import { cityHasPage, cityPagePath, statePagePath, rankingPagePath, schoolsPagePath, schoolsCityPath, CITY_PAGE_MIN, STATES_HUB } from '../assets/js/paths.js';
@@ -37,6 +38,8 @@ import { crashPagePath } from '../assets/js/paths.js';
 import { createDriverLists, trainingPagePath } from './driver-lists.mjs';
 import { estimateInputs, makeEstimates, checkEstimates, mergeChecks, browserSpec } from './estimates.mjs';
 import { liveBand, accuracyHtml } from './live-pages.mjs';
+import { suspectSize, BADGE_TITLE } from '../assets/js/badge-rule.js';
+import { loadBadgeSet } from './badge-set.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = path.resolve(process.argv[2] || '.');
@@ -70,8 +73,6 @@ const nice = (s) => (s || '').split(/(\s+|-|\/)/).map((w) => {
   if (KEEP_UPPER.has(u.replace(/[.,]/g, '')) || /&/.test(w) || !/[AEIOUY]/.test(u)) return u;
   return u[0] + u.slice(1).toLowerCase();
 }).join('');
-// Same rule as safety.js suspectSize(): self-reported fleet sizes that cannot be real.
-const suspectSize = (pu, drv, insp) => (pu >= 100 && pu > 20 * Math.max(drv, 1)) || (pu >= 1000 && !insp);
 const cmp = (rate, nat) => (rate < nat ? 'lower than' : rate > nat ? 'higher than' : 'the same as');
 const list3 = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
 const placeName = (st) => (st === 'US' ? 'the United States' : STATE_NAMES[st] || st);
@@ -105,7 +106,20 @@ const rate = (oos, n) => (n >= 5 ? oos / n : null);
 const rateCell = (oos, n) => (n >= 5 ? `${pct(oos / n)}<br><small>of ${int(n)}</small>` : `<small>${n ? 'Too few' : 'None'}</small>`);
 const carrierUrl = (dot) => `/carrier/?dot=${dot}`;
 // Company views are noindex lookups: links to them are nofollow so crawlers stay on the place pages.
-const carrierCell = (r, city) => `<a rel="nofollow" href="${carrierUrl(r[R.dot])}">${esc(nice(r[R.name]))}</a><br><small>USDOT ${r[R.dot]}${city ? `, ${esc(nice(r[R.city]))}` : ''}</small>`;
+// Safety badge (owner 2026-12-16, assets/js/badge-rule.js): a check mark after the name of every company that
+// qualifies, and a legend under any table that has one (badgeLegend). The shards decide (an out-of-service
+// order is not in the compact rows); a release without layout 2 shards marks nothing.
+const t0Badge = Date.now();
+const BADGE = loadBadgeSet(DATA, meta);
+if (BADGE) {
+  const top = Object.entries(BADGE.byState).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([st, n]) => `${st} ${int(n)}`).join(', ');
+  console.log(`safety badge: ${int(BADGE.total)} of ${int(BADGE.carriers)} companies qualify (${top}; GA ${int(BADGE.byState.GA || 0)}, TX ${int(BADGE.byState.TX || 0)}, VT ${int(BADGE.byState.VT || 0)}), read in ${((Date.now() - t0Badge) / 1000).toFixed(1)} s`);
+} else console.log('safety badge: no carrier shards in this release (data layout 2 needed), list tables carry no badge marks');
+const hasBadge = (dot) => !!BADGE?.dots.has(Number(dot));
+const SB_MARK = ' <span class="sb" role="img" aria-label="Safety badge">✓</span>'; // about 60 bytes a marked row
+const badgeMark = (dot) => (hasBadge(dot) ? SB_MARK : '');
+const badgeLegend = (dots) => (dots.some(hasBadge) ? `<p class="muted tbl-foot"><span class="sb" aria-hidden="true">✓</span> ${BADGE_TITLE} (${SAFE.minPowerUnits}+ trucks, ${SAFE.minDriverInsp}+ driver and ${SAFE.minVehicleInsp}+ vehicle inspections, no out-of-service order, not rated Unsatisfactory). <a href="/about/#badge">The rule</a></p>` : '');
+const carrierCell = (r, city) => `<a rel="nofollow" href="${carrierUrl(r[R.dot])}">${esc(nice(r[R.name]))}</a>${badgeMark(r[R.dot])}<br><small>USDOT ${r[R.dot]}${city ? `, ${esc(nice(r[R.city]))}` : ''}</small>`;
 const ratingCell = (r) => esc(RATING[r[R.rating]] || 'None');
 const fine = (r) => r[R.pu] > 0 && !suspectSize(r[R.pu], r[R.drv], r[R.vi] + r[R.di]);
 
@@ -145,7 +159,8 @@ function table(rows, cols, caption) {
   if (!rows.length) return '';
   const th = cols.map(([l, , n, x]) => `<th${cls(!n && 'l', x && 'x')}>${l}</th>`).join('');
   const body = rows.map((r, i) => `<tr><td>${i + 1}</td>${cols.map(([l, f, n, x]) => `<td${cls(!n && (l === 'Carrier' ? 'name' : 'l'), x && 'x')}>${f(r)}</td>`).join('')}</tr>`).join('\n');
-  return `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(caption)}</caption><thead><tr><th>#</th>${th}</tr></thead><tbody>\n${body}\n</tbody></table></div></div>`;
+  const legend = cols.some(([l]) => l === 'Carrier') ? badgeLegend(rows.map((r) => r[R.dot])) : '';
+  return `<div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(caption)}</caption><thead><tr><th>#</th>${th}</tr></thead><tbody>\n${body}\n</tbody></table></div>${legend}</div>`;
 }
 
 // ---------------------------------------------------------------- page shell
@@ -345,6 +360,8 @@ const itemList = (name, rows, url = (r) => `${ORIGIN}${carrierUrl(r[R.dot])}`, l
   '@context': 'https://schema.org', '@type': 'ItemList', name, numberOfItems: Math.min(rows.length, 10),
   itemListElement: rows.slice(0, 10).map((r, i) => ({ '@type': 'ListItem', position: i + 1, name: label(r), url: url(r) })),
 });
+// Reuse terms of our figures (/about/#license); every Dataset block carries it (check-pages.mjs).
+const DATA_LICENSE = `${ORIGIN}/about/#license`;
 const SRC_KEYS = ['census', 'inspections', 'crashes', 'oosOrders'];
 const dataset = (name, description, place, p) => ({
   '@context': 'https://schema.org', '@type': 'Dataset', name, description, url: `${ORIGIN}${p}`,
@@ -352,7 +369,9 @@ const dataset = (name, description, place, p) => ({
   spatialCoverage: { '@type': 'Place', name: place },
   creator: { '@type': 'Organization', name: 'Federal Motor Carrier Safety Administration (FMCSA)', url: 'https://www.fmcsa.dot.gov/' },
   publisher: ORG, isBasedOn: SRC_KEYS.map((k) => meta.sources[k]?.url).filter(Boolean),
-  dateModified: BUILT, isAccessibleForFree: true,
+  dateModified: BUILT, isAccessibleForFree: true, license: DATA_LICENSE,
+  keywords: ['trucking companies', 'FMCSA', 'roadside inspections', 'out-of-service rate', 'truck crashes', place],
+  variableMeasured: ['Active trucking and bus companies', 'Roadside inspections', 'Out-of-service rate', 'Reportable crashes'],
 });
 const asOf = `<p class="src">${esc(sourceText(longDate(BUILT)))} Inspections and crashes from ${esc(longDate(meta.window.start))} to ${esc(longDate(meta.window.end))}. <a href="/about/">How it works</a>.</p>`;
 const sources = `<p class="src">${esc(sourceText(longDate(BUILT)))} Crash counts include every reportable crash and do not show who was at fault. Trucks, drivers and miles are self-reported by each carrier on its MCS-150. Always confirm a company's live record on <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a> before you rely on it.</p>`;
@@ -982,7 +1001,7 @@ ${section(`How many trucks do ${W} carriers run?`, `<p class="muted">Carriers by
   ].filter(Boolean);
   return page({ path: p, title: `${t} (${YEAR}) | DOTDecoded`, description: desc, h1: `${t} (${YEAR})`, answer, intro: asOf,
     crumbs: [['Home', '/'], ['States', STATES_HUB], [where]], body, faq,
-    jsonld: [article(`${t} (${YEAR})`, desc, p), dataset(`Trucking company safety figures for ${where}`, `Active trucking and bus companies based in ${where}, with roadside inspections, out-of-service rates and reportable crashes from ${longDate(meta.window.start)} to ${longDate(meta.window.end)}, built from FMCSA public data.`, where, p),
+    jsonld: [article(`${t} (${YEAR})`, desc, p), dataset(`Trucking company safety figures for ${where}`, `Active trucking and bus companies based in ${where}, with roadside inspections, out-of-service rates and reportable crashes from ${longDate(meta.window.start)} to ${longDate(meta.window.end)}, built from FMCSA data.`, where, p),
       ...(best ? [itemList(byName.safest.title, byName.safest.rows)] : byName.biggest ? [itemList(byName.biggest.title, byName.biggest.rows)] : [])] });
 }
 
@@ -1203,7 +1222,7 @@ const vrOf = (st) => rate(heads[st].summary.vo, heads[st].summary.vi);
 // Towing posts (scripts/towing.mjs): companies picked by name from the carrier shards; state posts decided here, city posts per state below.
 const TW = createTowing({ DATA, meta, NAT, YEAR, BUILT, MIN_ROWS, RANK_ROWS, DUP_OVERLAP, ORIGIN, esc, int, pct, plural, list3, noDash, nice, rate, delta,
   ordinal, placeName, page, section, prose, article, itemList, advice, band, LINK, asOf, heads, statePagesBuilt, states, suspectSize, longDate, WIN_FROM, WIN_TO,
-  statePagePath, cityPagePath, rankingPagePath, STATES_HUB, NEIGHBORS, hubName: (st) => hubNames[st] || `Trucking companies in ${placeName(st)}` });
+  statePagePath, cityPagePath, rankingPagePath, STATES_HUB, NEIGHBORS, badgeMark, badgeLegend, hubName: (st) => hubNames[st] || `Trucking companies in ${placeName(st)}` });
 const ranked = [...statePagesBuilt].filter((st) => vrOf(st) != null).sort((a, b) => vrOf(a) - vrOf(b));
 const hubNames = {};
 // Authority that went inactive this week (#21): which posts exist is known now, the posts are written after the state loop.
@@ -1446,7 +1465,7 @@ ${natLists.length || schoolsLi || newUsLi || revokedUsLi || towLi || crashLi || 
   const website = { '@context': 'https://schema.org', '@type': 'WebSite', name: 'DOTDecoded', url: `${ORIGIN}/`, publisher: ORG, creator: BUILDER, maintainer: BUILDER,
     potentialAction: { '@type': 'SearchAction', target: { '@type': 'EntryPoint', urlTemplate: `${ORIGIN}/search/?q={search_term_string}` }, 'query-input': 'required name=search_term_string' } };
   const html = page({ path: p, title: `US trucking companies by state and city (${YEAR}) | DOTDecoded`, description: desc, h1: TAGLINE, answer, hero, intro: asOf, body, nav: '', faq,
-    jsonld: [website, article(`${t} (${YEAR})`, desc, p), dataset('US trucking company safety figures by state', `Active trucking and bus companies in ${states.length} US states and territories, with roadside inspections, out-of-service rates and reportable crashes from ${longDate(meta.window.start)} to ${longDate(meta.window.end)}, built from FMCSA public data.`, 'United States', p)] });
+    jsonld: [website, article(`${t} (${YEAR})`, desc, p), dataset('US trucking company safety figures by state', `Active trucking and bus companies in ${states.length} US states and territories, with roadside inspections, out-of-service rates and reportable crashes from ${longDate(meta.window.start)} to ${longDate(meta.window.end)}, built from FMCSA data.`, 'United States', p)] });
   if (SITE === ROOT) console.log('home: not written (building into the repo would overwrite the index.html source; build into a site folder)');
   else emit(p, html, 'home');
 }
@@ -1561,6 +1580,8 @@ if (SITE !== ROOT) {
   }
 }
 
+// Old-name stubs again, now that the posts exist: their link list names every state hub and national post.
+console.log(`old-name stubs: ${writeStubs(SITE)} rewritten with links`);
 // Cache busting and the version (scripts/stamp.mjs), last, once every page and asset is in the site folder.
 if (SITE !== ROOT) {
   const st = stampSite(SITE, ROOT);
