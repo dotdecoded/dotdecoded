@@ -7,6 +7,7 @@
 // Fallback if the custom domain fails: 'https://dotdecoded.github.io/dotdecoded-data/'. The deploy workflow and
 // tests/acceptance.mjs read this line: keep it one line with a single-quoted URL ending in '/'.
 import { SOURCE } from './source.js'; // the ticker label, same wording as every source line
+import { send } from './ga.js'; // the light GA4 sender (no Google tag script)
 export const DATA_BASE = 'https://data.dotdecoded.com/';
 /** 'data/x.json' -> DATA_BASE + 'x.json'; any other path is left alone. */
 export const dataUrl = (p) => (p.startsWith('data/') ? DATA_BASE + p.slice(5) : p);
@@ -269,6 +270,7 @@ function setupThemeToggle() {
   btn.addEventListener('click', () => {
     root.dataset.theme = current() === 'dark' ? 'light' : 'dark';
     try { localStorage.setItem('dd-theme', root.dataset.theme); } catch { /* private mode: lasts for this page only */ }
+    track('dd_theme', { theme: root.dataset.theme });
     paint();
   });
   document.addEventListener('change', (e) => {
@@ -343,22 +345,77 @@ export function fail(err) {
   $('#main').innerHTML = `<div class="alert bad"><strong>Something went wrong</strong>${esc(err.message)}</div>`;
 }
 
-/* ---- Analytics (Google Tag Manager dataLayer) ----
-   track() pushes a named event for GTM/GA4. Page modules call it for their own actions;
-   setupTracking() adds the page context plus every click, form submit, print and script error.
-   Consent is handled in the page head (Consent Mode v2) and by the banner in consent.js. */
+/* ---- Analytics (GA4 through the light sender ga.js, since 2026-12-16; no Google tag script) ----
+   track() sends a named event to GA4 (ga.js applies the consent rules) and keeps the old dataLayer push, which
+   lookup.js still reads. Page modules call it for their own actions; setupTracking() adds the page view with its
+   context, every click, form submit, print and script error, and the list events (table_sort, list_link_click,
+   related_click, near_me_link). Every event and its parameters: CLAUDE.md "Analytics events". */
 export function track(event, params = {}) {
-  try { (window.dataLayer = window.dataLayer || []).push({ event, ...params }); } catch { /* never break the page */ }
+  try { (window.dataLayer = window.dataLayer || []).push({ event, ...params }); send(event, params); } catch { /* never break the page */ }
 }
 
 const clip = (v, n = 100) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 // Search text is sent as typed; only email addresses are masked (Google Analytics does not accept them).
 const clean = (v, n = 80) => clip(v, n).replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]');
 
+// Generated posts: what kind of post, and its state, city and list, from the clean path (query views already
+// carry theirs as page_st/page_city/page_r). '/state/ga/safest/' -> state_list, GA, list_slug 'safest'.
+function postCtx(p, ctx) {
+  const s = p.split('/').filter(Boolean), [a] = s, o = {};
+  o.page_kind = !a ? 'home' : a === 'state' ? ['state_view', 'state_hub'][s.length - 1] || 'state_list'
+    : a === 'city' ? (s.length === 1 ? 'city_view' : s.length === 3 ? 'city_hub' : 'city_list')
+    : a === 'us' ? 'us_list' : a === 'blog' ? (s.length === 1 ? 'blog' : 'blog_post') : a === 'rankings' ? 'ranking_view' : a === 'new' ? 'new_view' : ctx.page_type;
+  if ((a === 'state' || a === 'city') && s[1]) o.page_st = s[1].toUpperCase();
+  if (a === 'city' && s[2]) o.page_city = s[2];
+  const list = a === 'state' ? s[2] : a === 'city' ? s[3] : a === 'us' ? s[1] : null;
+  if (list) o.list_slug = list;
+  if (a === 'state' && s[3]) o.page_sub = s[3]; // a post under a list, e.g. a county crash post /state/ga/truck-crashes/fulton/
+  const k = document.querySelector('meta[name="dd-kind"]')?.content; // build-pages' kind of the post (exact, e.g. towingCity)
+  if (k) o.post_kind = k;
+  return o;
+}
+
+// Where an outside link goes: SAFER, FMCSA's registry or licensing record, the builder, a school's site, other.
+const outKind = (u, el) => (/safer\.fmcsa/.test(u.host) ? 'safer' : /tpr\.fmcsa/.test(u.host) ? 'registry' : /motus\.dot/.test(u.host) ? 'motus' : /fmcsa|dot\.gov|ecfr|legislat/.test(u.host) ? 'government'
+  : /artivicolab/.test(u.host) ? 'artivicolab' : /\bugc\b/.test(el.rel) ? 'school' : 'other');
+
+/** Search events: what kind of query (USDOT, MC or a name) and its length, beside the term itself. */
+export const queryInfo = (t) => { const s = String(t || '').trim(); return { query_kind: /^\d+$/.test(s) ? 'dot' : /^mc\W*\d+$/i.test(s) ? 'mc' : s ? 'name' : 'empty', query_length: s.length }; };
+
+const tableName = (t) => clip(t?.caption?.textContent || t?.closest('.table-wrap')?.getAttribute('aria-label') || t?.closest('section')?.querySelector('h2')?.textContent || t?.id || 'table', 80);
+const linkType = (u) => (u.origin !== location.origin ? 'outside' : (u.pathname.match(/^\/(carrier|city|state|us|blog|learn|tools)\//)?.[1] || 'other').replace('carrier', 'company'));
+
+// A link picked from a list: a table row, the related posts, or the Near me result.
+function listClick(el, href, kind) {
+  const u = new URL(href, location.href), link_type = linkType(u), link_path = clip(u.origin === location.origin ? u.pathname + u.search : u.host, 100);
+  const td = el.closest('td, th'), t = td?.closest('table');
+  if (t && !t.closest('.thead-float')) {
+    const row = td.parentElement, c0 = row.cells[0]?.textContent.trim();
+    const col = t.tHead?.rows[0]?.cells[td.cellIndex]?.textContent.trim();
+    track('list_link_click', { table: tableName(t), column: clip(col, 40) || undefined, position: /^\d+$/.test(c0) ? +c0 : row.sectionRowIndex + 1, link_type, link_path, page_kind: kind });
+  } else if (el.closest('#related')) track('related_click', { link_type, link_path, page_kind: kind });
+  else if (el.closest('.drv-links')) track('near_me_link', { link_type, link_path, page_kind: kind });
+}
+
+// A click on a table's sort button (the real header; the floating copy passes its clicks to it). The
+// direction is read once the table has sorted (sortable.js loads on the first click; lists re-render).
+function sortClick(e, kind) {
+  const th = e.target.closest?.('th'), b = th?.querySelector('button');
+  if (!b || !b.contains(e.target) || th.closest('.thead-float')) return;
+  const t = th.closest('table'), host = (th.closest('.table-wrap') || t).parentElement, i = [...host.querySelectorAll('table')].indexOf(t), col = th.cellIndex;
+  setTimeout(() => {
+    const now = host.querySelectorAll('table')[i]?.tHead?.rows[0]?.cells[col];
+    track('table_sort', { table: tableName(t), column: clip(th.textContent.replace(/[▲▼]/g, ''), 40), dir: now?.getAttribute('aria-sort') || 'none', page_kind: kind });
+  }, 400);
+}
+
 function setupTracking(active) {
   const q = new URLSearchParams(location.search);
   const ctx = { page_type: document.body.dataset.page || pageType(location.pathname), nav_section: active || 'other', theme: document.documentElement.dataset.theme || 'auto', color_theme: document.documentElement.dataset.color || 'market' };
   for (const k of ['st', 'city', 'cargo', 'r', 'dot', 'a', 'b', 'q']) if (q.get(k)) ctx[`page_${k}`] = clean(q.get(k));
+  Object.assign(ctx, ctx.page_type === '404' ? { page_kind: '404', missing_path: clip(location.pathname + location.search, 100) } : postCtx(location.pathname, ctx));
+  send('page_view', ctx);
+  if (q.get('q')) send('view_search_results', { search_term: clean(q.get('q')) });
   track('dd_page', ctx);
 
   document.addEventListener('click', (e) => {
@@ -366,8 +423,11 @@ function setupTracking(active) {
     if (!el) return;
     const href = el.tagName === 'A' ? el.href : '';
     const external = !!href && new URL(href, location.href).origin !== location.origin;
+    const u = href && new URL(href, location.href), dot = u && u.pathname === '/carrier/' && u.searchParams.get('dot');
     track(external ? 'dd_outbound' : 'dd_click', {
-      click_text: clip(el.getAttribute('aria-label') || el.textContent, 80),
+      // A company link's text is its name, often a person's (sole proprietors): send the USDOT number instead.
+      click_text: dot ? `USDOT ${dot}` : clip(el.getAttribute('aria-label') || el.textContent, 80),
+      out_kind: external ? outKind(u, el) : undefined,
       click_url: href ? clip(href, 200) : undefined,
       click_kind: el.tagName.toLowerCase(),
       click_id: el.id || undefined,
@@ -375,7 +435,12 @@ function setupTracking(active) {
       click_area: el.closest('header') ? 'header' : el.closest('footer') ? 'footer' : el.closest('dialog') ? 'dialog' : 'main',
       safer: /safer\.fmcsa\.dot\.gov/i.test(href) || undefined,
     });
+    if (href) listClick(el, href, ctx.page_kind);
+    if (external && /\bugc\b/.test(el.rel)) track('school_site_click', { link_host: u.host, page_kind: ctx.page_kind, page_st: ctx.page_st });
+    if (dot && ctx.page_type === 'search') track('search_result_click', { dot: +dot, recent: !!el.closest('.recent-list') || undefined });
+    if (u && u.pathname === '/feed.xml' && !external) track('feed_click', { page_kind: ctx.page_kind });
   }, { capture: true });
+  document.addEventListener('click', (e) => sortClick(e, ctx.page_kind), { capture: true });
 
   document.addEventListener('submit', (e) => {
     const f = e.target; const field = f.querySelector?.('input[type="search"], input[name="q"], input:not([type])');
@@ -385,7 +450,11 @@ function setupTracking(active) {
   }, { capture: true });
 
   addEventListener('beforeprint', () => track('dd_print', { page_type: ctx.page_type }));
-  addEventListener('error', (e) => track('dd_error', { error_message: clip(e.message, 150), error_source: clip(e.filename, 120) }));
+  // Script errors, at most 5 a page (a loop that throws must not flood GA4), with the file and line.
+  let errs = 0;
+  const err = (message, source) => { if (errs++ < 5) track('dd_error', { error_message: clip(message, 150), error_source: clip(source, 120), page_kind: ctx.page_kind }); };
+  addEventListener('error', (e) => err(e.message, e.filename && `${e.filename}:${e.lineno}`));
+  addEventListener('unhandledrejection', (e) => err(`promise: ${e.reason?.message || e.reason}`, e.reason?.stack?.split('\n')[1]));
 
   const open = () => import('./consent.js').then((m) => m.showConsentBanner()).catch(() => {});
   document.addEventListener('click', (e) => { if (e.target.closest?.('#cookie-settings')) open(); });

@@ -1,4 +1,4 @@
-import { $, params, layout, fail, getMeta, parseQuery, resolveNumber, esc, nice, date, track } from './core.js';
+import { $, params, layout, fail, getMeta, parseQuery, resolveNumber, esc, nice, date, track, queryInfo } from './core.js';
 import { sourceText } from './source.js';
 import { attachAutocomplete, suggest, displayName, trucksText, placeText, recentLookups, rememberLookup, clearRecentLookups } from './autocomplete.js';
 import { coveragePhrase, placeName } from './coverage.js';
@@ -43,7 +43,7 @@ out.addEventListener('change', (e) => {
   let n = 0;
   for (const a of out.querySelectorAll('a.result[data-st]')) { const on = !st || a.dataset.st === st; a.hidden = !on; if (on) n++; }
   out.querySelector('#st-count').textContent = st ? `${n} in ${placeName(st)}` : '';
-  track('search', { search_term: lastTerm, results: n, state_filter: st || 'all' });
+  track('search', { search_term: lastTerm, ...queryInfo(lastTerm), results: n, state_filter: st || 'all' });
 });
 recentBox.addEventListener('click', (e) => {
   if (e.target.closest('#recent-clear')) { clearRecentLookups(); renderRecent(); input.focus(); }
@@ -69,8 +69,8 @@ async function run(q) {
   if (p.type !== 'name') {
     const c = await resolveNumber(p);
     lastTerm = safeTerm(q);
-    track('search', { search_term: lastTerm, results: c ? 1 : 0, state_filter: 'all' });
-    if (!c) track('search_no_results', { search_term: lastTerm });
+    track('search', { search_term: lastTerm, ...queryInfo(lastTerm), results: c ? 1 : 0, state_filter: 'all' });
+    if (!c) track('search_no_results', { search_term: lastTerm, ...queryInfo(lastTerm) });
     if (c) { rememberLookup(c); location.replace(`/carrier/?dot=${c.dot}`); return; }
     out.innerHTML = `<p>No active carrier with ${p.type === 'mc' ? 'MC' : 'USDOT or MC'} number <b>${p.n}</b> among companies based in ${esc(coveragePhrase(meta.states.map((s) => s.st)))}. Try the official <a href="https://safer.fmcsa.dot.gov/CompanySnapshot.aspx">FMCSA SAFER snapshot</a>.</p>`;
     return;
@@ -78,8 +78,8 @@ async function run(q) {
   if (q.trim().length < 2) { out.innerHTML = '<p>Type at least two letters.</p>'; return; }
   shown = await suggest(q, MAX_RESULTS);
   lastTerm = safeTerm(q);
-  track('search', { search_term: lastTerm, results: shown.length, state_filter: 'all' });
-  if (!shown.length) track('search_no_results', { search_term: lastTerm });
+  track('search', { search_term: lastTerm, ...queryInfo(lastTerm), results: shown.length, state_filter: 'all' });
+  if (!shown.length) track('search_no_results', { search_term: lastTerm, ...queryInfo(lastTerm) });
   const states = [...new Set(shown.map((r) => r.st).filter(Boolean))].sort();
   out.innerHTML = shown.length
     ? `<div class="results-head"><p class="muted">${shown.length >= MAX_RESULTS ? `Top ${MAX_RESULTS} matches, closest names first. Add a word to narrow it down.` : `${shown.length} match${shown.length === 1 ? '' : 'es'}, closest names first.`}</p>

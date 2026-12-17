@@ -31,7 +31,7 @@ function build() {
     out.innerHTML = '<p class="loading">Looking it up…</p>';
     try {
       const [c, meta] = await Promise.all([resolveNumber(p), getMeta()]);
-      track('lookup_result', { kind: p.type, found: !!c });
+      track('lookup_result', { kind: p.type, found: !!c, dot: c?.dot });
       out.innerHTML = c ? miniCard(c, meta) : `<p>No active carrier with ${p.type === 'mc' ? 'MC' : 'USDOT'} ${p.n} in our data. We only list active carriers based in ${meta.states?.length ? esc(coveragePhrase(meta.states.map((s) => s.st))) : 'the places we cover'}. Check <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a>.</p>`;
     } catch (err) {
       out.innerHTML = `<p class="nodata">${esc(err.message)}</p>`;

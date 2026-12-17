@@ -786,6 +786,8 @@ async function main() {
     }
     const budget = budgets[p.type] ?? BUDGET_OTHER;
     if (w.gz > budget * KB) fails.push({ check: 'total weight', detail: `${kb(w.gz)} KB gz first visit > ${budget} KB (${w.dataFiles} data files, ${kb(w.dataGz)} KB of it data)`, views: ['390'] });
+    // Analytics is the light sender assets/js/ga.js since 2026-12-16: a page asking for gtm.js or gtag.js again is a regression.
+    if (w.tagPage) fails.push({ check: 'google tag script', detail: 'the page requests www.googletagmanager.com (gtm.js or gtag/js), about 180 KB gz; analytics goes through assets/js/ga.js', views: ['390'] });
     for (const f of w.files.filter((x) => x.data && !caps.exempt(x.rel) && x.gz > caps.limitKB(x.rel) * KB)) fails.push({ check: 'data file cap', detail: `${f.rel} ${kb(f.gz)} KB gz > ${caps.limitKB(f.rel)} KB`, views: ['390'] });
     return { ...p, budgetKB: budget, weight: { ...w, files: w.files.map(({ rel, raw, gz: g }) => ({ rel, raw, gz: g })) }, fails };
   });
@@ -821,7 +823,7 @@ async function main() {
   console.log(third
     ? third.reached
       ? `3rd-party KB: Google Tag Manager scripts measured once on the home page (${third.files.map((f) => `${f.url.replace(/^https:\/\//, '')} ${kb(f.gz)}`).join(', ')}); not counted in any budget. Blocked in every other test; ${third.aborted} analytics hit(s) aborted during the measurement.`
-      : '3rd-party KB: could not download the tag scripts (offline?); "yes" marks pages that request them. Not counted in any budget.'
+      : '3rd-party KB: no Google tag script requested (analytics is the first-party assets/js/ga.js, counted in the page weight).'
     : '3rd-party KB: not measured (--no-third-party).');
 
   console.log(`\nPRIVACY SCAN of the data: ${privacy.total} files (${Object.entries(privacy.read).map(([k, n]) => `${k} ${n}`).join(', ')}); minimum ${PRIV_MIN_FILES}. ${privacy.hits.length ? `${privacy.hits.length} HITS` : 'no hits'}${privacy.enough ? '' : ' · TOO FEW FILES READ'}`);

@@ -147,10 +147,8 @@ function table(rows, cols, caption) {
 }
 
 // ---------------------------------------------------------------- page shell
-// The Google tag + consent block is taken from index.html so every page carries the same one.
+// No Google tag in the head (since 2026-12-16): analytics is sent by assets/js/ga.js, imported by core.js.
 const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-const TAG = indexHtml.slice(indexHtml.indexOf('<!-- Google tag'), indexHtml.indexOf('<meta charset'));
-if (!TAG.includes('GTM-')) throw new Error('build-pages: Google tag block not found in index.html');
 const ICON = indexHtml.match(/<link rel="icon"[^>]*>/)[0];
 // Up/down against the national figure, as on a market board: an arrow and a sign in text (never colour
 // alone), red when worse (more out of service), green when better. Within 0.1 point: level.
@@ -272,7 +270,7 @@ function page({ path: p, title, description, h1, answer, intro = '', crumbs, bod
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
-${TAG}<meta charset="utf-8">
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <base href="/">
 <title>${esc(title)}</title>
@@ -520,6 +518,8 @@ const counts = { state: 0, ranking: 0, newWeek: 0, newUs: 0, revokedWeek: 0, rev
 function emit(p, html, kind, lastmod = BUILT) {
   const file = path.join(SITE, p.endsWith('/') ? `${p}index.html` : p);
   fs.mkdirSync(path.dirname(file), { recursive: true });
+  // The post's own kind (towingCity, crashCounty, revokedWeek, training, ...) for analytics: core.js sends it as post_kind.
+  if (kind && p.endsWith('/')) html = html.replace('</head>', `<meta name="dd-kind" content="${kind}">\n</head>`);
   fs.writeFileSync(file, html);
   bytes += Buffer.byteLength(html);
   if (kind) { counts[kind]++; out.push([p, lastmod, kind]); }
