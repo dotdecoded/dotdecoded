@@ -4,6 +4,7 @@ import { $, params, layout, fail, getMeta, getCarrier, parseQuery, resolveNumber
 import { sourceText } from './source.js';
 import { badge, OPERATION, suspectSize } from './safety.js';
 import { coveragePhrase } from './coverage.js';
+import { carrierBadge, BADGE_TITLE } from './badge-rule.js';
 import { rememberLookup } from './recent.js';
 import { lazyAutocomplete } from './lazyac.js';
 import { entryStatus, STATUS_BADGE, nonCarrierKind, authoritySummary, suspText } from './authority.js';
@@ -159,10 +160,11 @@ function result(c, p, via = p.type === 'mc' ? 'mc' : 'dot') {
       <dt>Out-of-service order</dt><dd>${c.oos ? badge('bad', `Yes, since ${date(c.oos.date)}`) : 'None on file'}</dd>
       <dt>Operation</dt><dd>${esc(OPERATION[c.op] || 'n/a')}</dd>
       <dt>Size</dt><dd>${suspectSize(c.pu, c.drv, c.insp ? c.insp.di + c.insp.vi : 0) ? 'Truck count unclear' : plural(c.pu, 'truck')}, ${plural(c.drv, 'driver')} <small class="muted">(self-reported)</small></dd>
+      ${carrierBadge(c, meta) ? `<dt>Safety badge</dt><dd><span class="sb" aria-hidden="true">✓</span> ${esc(BADGE_TITLE.replace(/^Safety badge: /, ''))}. <a href="/about/#badge">The rule</a> (not an FMCSA endorsement).</dd>` : ''}
     </dl>
     <div class="check-actions">
       <a class="btn" href="${saferDot(c.dot)}">Live FMCSA SAFER record</a>
-      <a class="btn secondary" rel="nofollow" href="/carrier/?dot=${c.dot}">Full company report</a>
+      <a class="btn secondary" rel="nofollow" data-full href="/carrier/?dot=${c.dot}">Full company report</a>
       <a class="btn secondary" href="/compare/?a=${c.dot}">Compare with another offer</a>
     </div>
     <p class="src">From our copy of FMCSA data, built ${date(meta.builtAt.slice(0, 10))}. Status can change daily; SAFER shows the current record.</p>
