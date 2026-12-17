@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Weekly history summary: one small JSON file per ISO week of the DATA date, kept in git under history/.
+// Also keeps the live estimates of that data and the check of the previous saved ones (scripts/estimates.mjs).
 // FMCSA only publishes today's numbers, so a week not saved is a week lost: this file is how the site can
 // later say "US carriers up 0.3% since Dec 8". Aggregates only (national, per state, per city with a page):
 // no per-company rows, no names, no personal data.
@@ -18,7 +19,8 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { cityHasPage } from '../assets/js/paths.js';
-import { slugify } from '../assets/js/datalayout.js';
+import { slugify, CARRIER_FIELDS } from '../assets/js/datalayout.js';
+import { estimateInputs, historyEstimates } from './estimates.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -119,6 +121,17 @@ if (snapPath && prevPath && fs.existsSync(snapPath) && fs.existsSync(prevPath)) 
     const sum = (o) => Object.values(o).reduce((x, y) => x + y, 0);
     out.census = { since: prev.dataDate, note: 'USDOT numbers that left or joined the active census between the two data dates, by the state of record (a move between states counts in neither).', left: { us: sum(left), ...left }, joined: { us: sum(joined), ...joined } };
   }
+}
+
+// Live estimates (scripts/estimates.mjs): this data's estimate, and the check of the newest earlier saved
+// estimate against this data, so later builds can say how close each estimate was. Absent when the data
+// has neither monthly series nor carrier shards.
+{
+  const prev = (fs.existsSync(OUT) ? fs.readdirSync(OUT) : []).filter((f) => /^\d{4}-W\d{2}\.json$/.test(f))
+    .map((f) => read(path.join(OUT, f))).filter((h) => h.dataDate < dataDate && h.estimates?.metrics)
+    .sort((a, b) => a.dataDate.localeCompare(b.dataDate)).pop();
+  const est = historyEstimates(estimateInputs(DATA, CARRIER_FIELDS), prev?.estimates);
+  if (est) out.estimates = est;
 }
 
 fs.mkdirSync(OUT, { recursive: true });

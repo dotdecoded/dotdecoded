@@ -35,6 +35,8 @@ import { revokedPosts, REVOKED_US_PATH } from './revoked-pages.mjs';
 import { loadCrashes, crashPages } from './crash-pages.mjs';
 import { crashPagePath } from '../assets/js/paths.js';
 import { createDriverLists, trainingPagePath } from './driver-lists.mjs';
+import { estimateInputs, makeEstimates, checkEstimates, mergeChecks, browserSpec } from './estimates.mjs';
+import { liveBand, accuracyHtml } from './live-pages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = path.resolve(process.argv[2] || '.');
@@ -1380,6 +1382,22 @@ ${natLists.length || schoolsLi || newUsLi || revokedUsLi || towLi || crashLi || 
     jsonld: [article(t, desc, p), itemList('US states and territories', builtStates, (st) => `${ORIGIN}${statePagePath(st)}`, (st) => placeName(st))] }), 'hub');
 }
 
+// ---------------------------------------------------------------- live estimates (scripts/estimates.mjs)
+// Counters that start at the latest actual count and tick at the recent rate (home band, assets/live/
+// estimates.json for any page, /about/#estimates). Checks: every earlier estimate saved in history/ that
+// later data has now covered (stored by build-history.mjs), plus the newest saved estimate against this data.
+const LIVE = (() => {
+  const inp = estimateInputs(DATA, CARRIER_FIELDS);
+  const metrics = makeEstimates(inp);
+  if (!metrics.length) { console.log('live estimates: none (no monthly series or carrier shards)'); return null; }
+  const prev = [...HIST].reverse().find((h) => h.estimates?.metrics);
+  const checks = mergeChecks([...HIST.flatMap((h) => h.estimates?.checks || []), ...checkEstimates(prev?.estimates, inp)]);
+  const src = sourceText(longDate(BUILT));
+  const h = { esc, int, longDate, monthYear, src };
+  console.log(`live estimates: ${metrics.map((m) => `${m.id} ${int(m.b)} through ${m.through}, ${m.perDay}/day`).join('; ')}; ${checks.length} checked against later data`);
+  return { metrics, checks, h, spec: browserSpec(metrics, longDate(BUILT), src) };
+})();
+
 // ---------------------------------------------------------------- home page: the whole country at a glance
 // Pre-rendered at build time like the state pages. Skipped when building into the repo itself (".") so the
 // tracked index.html source (the no-data fallback) is never overwritten.
@@ -1410,6 +1428,7 @@ const HOME_STATE_MIN = 1000; // carriers, for "per carrier" comparisons (tiny te
   ].filter(Boolean);
   const hero = `<form class="searchbar" role="search" action="/search/"><label class="sr-only" for="hero-q">Company name, USDOT or MC number</label><input id="hero-q" name="q" autocomplete="off" placeholder="Look up a company: name, USDOT or MC number"><button class="btn lookup">Search</button></form>`;
   const body = `${tiles(usSum, { national: true, chg: placeChanges('US', usSum) })}${censusLine('US')}
+${LIVE ? liveBand(LIVE.metrics, LIVE.checks, LIVE.spec, LIVE.h) : ''}
 ${prose([`Inspectors ran ${int(NAT.totalInsp)} roadside inspections between ${WIN_FROM} and ${WIN_TO}. ${pct(NAT.vehicleOosRate)} of vehicle inspections and ${pct(NAT.driverOosRate)} of driver inspections ended with the truck or driver taken off the road. Pick a state for its safest and biggest fleets, its cities and its new companies.`])}
 <div class="facts-grid">${facts.join('\n')}</div>
 ${categorySection()}
@@ -1454,6 +1473,21 @@ if (SITE !== ROOT) for (const [, , src] of FIXED) {
   if (next !== html) { fs.writeFileSync(file, next); fixedFooters++; }
 }
 console.log(`footer: ${Buffer.byteLength(footer())} bytes on every page, written into ${fixedFooters} fixed pages`);
+
+// Live estimates for any page (assets/js/live-count.js mountLiveCounters(el, { compact: true })), and the
+// accuracy table in the built /about/ (#est-acc keeps its no-data text when nothing was checked yet).
+if (SITE !== ROOT && LIVE) {
+  fs.mkdirSync(path.join(SITE, 'assets', 'live'), { recursive: true });
+  fs.writeFileSync(path.join(SITE, 'assets', 'live', 'estimates.json'), JSON.stringify(LIVE.spec));
+  const about = path.join(SITE, 'about', 'index.html'), acc = accuracyHtml(LIVE.checks, LIVE.h);
+  if (acc && fs.existsSync(about)) {
+    const html = fs.readFileSync(about, 'utf8');
+    const next = html.replace(/<div id="est-acc">[\s\S]*?<\/div><!--\/est-acc-->/, `<div id="est-acc">${sortableTables(acc)}</div><!--/est-acc-->`);
+    if (next === html) throw new Error('about/index.html: no <div id="est-acc">...</div><!--/est-acc--> block for the estimates table');
+    fs.writeFileSync(about, next);
+  }
+  console.log(`live estimates: assets/live/estimates.json ${Buffer.byteLength(JSON.stringify(LIVE.spec))} bytes; /about/ table ${LIVE.checks.length} rows`);
+}
 
 // "Near me" (assets/js/driver-near.js): every city page with its coordinates (scripts/city-coords.json,
 // from the Census Gazetteer) and, per state, whether its safest list and new-this-week posts exist, so the

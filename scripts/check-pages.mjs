@@ -158,9 +158,33 @@ for (const [p] of pages) {
   for (const t of NEED[kind] || []) if (!types.includes(t)) fail(p, `missing ${t} JSON-LD (has ${types.join(', ')})`);
   // Towing posts pick companies by name: each one must say so in its intro note and its method line.
   if (/^towing/.test(kind) && (!html.includes('class="muted tow-note"') || !html.includes(TOW_NOTE) || !html.includes('<a rel="nofollow" href="/carrier/?dot='))) fail(p, 'towing post without its by-name note, method line or nofollow company links');
+  if (kind === 'home') checkLiveBand(p, html);
   checkLinks(p, html);
   checkTables(p, html);
   checkAssets(p, html);
+}
+// Live estimates band on home (scripts/live-pages.mjs): when present, every tile carries an actual number with
+// its "Actual through <date>" label, the method link, the source line, the crash fault note when crashes are
+// shown, and a spec the browser can parse whose base values equal the static numbers. No check line without
+// "FMCSA data shows". assets/live/estimates.json must exist and parse (the compact counters read it).
+function checkLiveBand(p, html) {
+  const band = html.match(/<section class="sec live" id="live">([\s\S]*?)<\/section>/)?.[1];
+  if (!band) return;
+  const spec = band.match(/data-spec='([^']*)'/)?.[1];
+  let o = null;
+  try { o = JSON.parse(spec.replace(/&#39;/g, "'").replace(/&amp;/g, '&')); } catch { fail(p, 'live band: data-spec missing or not JSON'); return; }
+  for (const m of o.m) {
+    const v = band.match(new RegExp(`data-id="${m.id}">([\\d,]+)<`))?.[1];
+    if (!v || Number(v.replace(/,/g, '')) !== m.b) fail(p, `live band: ${m.id} static number ${v} is not the actual ${m.b}`);
+    if (!(m.b >= 0 && m.t > 0 && m.e > m.t && m.r.length)) fail(p, `live band: ${m.id} spec incomplete`);
+  }
+  if ((band.match(/<div class="note lc-s"><b>Actual<\/b><\/div><div class="note">Actual through [A-Z][a-z]+ \d{1,2}, \d{4}: [\d,]+\.<\/div>/g) || []).length !== o.m.length) fail(p, 'live band: every tile needs its "Actual" tag and "Actual through <date>: <count>"');
+  if (!band.includes('ticking at the recent rate') || !band.includes('href="/about/#estimates"')) fail(p, 'live band: honest estimate label or method link missing');
+  if (!/<p class="src">Source: FMCSA data, as of [A-Z][a-z]+ \d{1,2}, \d{4}\.<\/p>/.test(band)) fail(p, 'live band: source line missing');
+  if (o.m.some((m) => m.id === 'crash') && !band.includes('Crash reports do not show who was at fault.')) fail(p, 'live band: crash fault note missing');
+  if ((band.match(/class="note lc-c"/g) || []).length !== (band.match(/FMCSA data shows [\d,]+ \(/g) || []).length) fail(p, 'live band: a check line without its actual figure');
+  const jf = path.join(SITE, 'assets', 'live', 'estimates.json');
+  try { if (JSON.parse(fs.readFileSync(jf, 'utf8')).m.length !== o.m.length) fail(p, 'live band: assets/live/estimates.json differs'); } catch { fail(p, 'live band: assets/live/estimates.json missing'); }
 }
 let fixedN = 0;
 for (const [url, old, src] of FIXED) {
