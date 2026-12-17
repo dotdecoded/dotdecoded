@@ -118,7 +118,7 @@ commit, and new work gets an item here before it starts. Updated 2026-12-16.
   - [ ] Follow-up: deploy order for this change: merge just before a weekly data run, or deploy the main site after the first Motus release, so the fixed pages' new Motus wording and the data agree.
 
 ## Owner tasks (accounts and settings)
-- [ ] Search Console: add dotdecoded.com and submit `https://dotdecoded.com/sitemap.xml` (there is no index.xml)
+- [x] (2026-12-16) Search Console: dotdecoded.com added and `https://dotdecoded.com/sitemap.xml` submitted by the owner (there is no index.xml); the site already has traffic
 - [x] (2026-12-15) DNS: `data.dotdecoded.com` answers (serves `meta.json`)
 - [x] (2026-12-16) Secret `DATA_DISPATCH_TOKEN` set (fine-grained, org `dotdecoded`, only `dotdecoded-data`, Contents read and write; verified push access). It expires: see CLAUDE.md "Secrets".
 - [ ] Free Socrata app token as `SODA_APP_TOKEN` (strongly recommended: anonymous runs from GitHub runners get throttled hard; the build survives but is much slower)
