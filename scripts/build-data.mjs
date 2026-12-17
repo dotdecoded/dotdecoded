@@ -57,7 +57,7 @@ import { fileURLToPath } from 'node:url';
 import { encodeCarrier, carrierShardPath, mcShardPath, CARRIER_FIELDS, normKey, slugify as layoutSlug, cityHash, NEW_WEEK_PART_ROWS, usNewWeekPath, stateCategoriesPath, usRevokedWeekPath } from '../assets/js/datalayout.js';
 import { newCategories, addCarrier, packCategories } from './categories.mjs';
 import { createSodaFetch } from './soda-fetch.mjs';
-import { AUTH_SOURCES, fetchSuspensions, fetchStateAuthority, buildAuthority, fetchAuthChanges, revokedForPlace, sameDayForPlace } from './authority.mjs';
+import { AUTH_SOURCES, fetchSuspensions, fetchStateAuthority, buildAuthority, fetchAuthChanges, fetchGrants, revokedForPlace, sameDayForPlace } from './authority.mjs';
 import { CRASH_PLACE_COLS, crashPlaceWhere, aggregate as aggregateCrashPlace } from './crash-place.mjs';
 import { INS_SOURCES, fetchInsurance, insuranceIndex, buildInsurance, monthsBefore } from './insurance.mjs';
 import { insurancePath, insuranceFileText, packInsurance } from '../assets/js/datalayout-insurance.js';
@@ -1328,16 +1328,18 @@ function checkAnchor(id, part) {
 async function fetchGlobal() {
   const start = new Date().toISOString();
   const weekFrom = ymd(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - NEW_DAYS.week)));
-  const [national, oosRows, updated, susp, rev, insUpdated] = await Promise.all([
+  const [national, oosRows, updated, susp, rev, insUpdated, grants] = await Promise.all([
     nationalAverages(),
     soda(DATASETS.oosOrders.id, { $select: 'dot_number,oos_date,oos_reason', $where: 'rescind_date IS NULL' }, 'OOS orders'),
     Promise.all(Object.entries(DATASETS).map(async ([k, d]) => [k, await datasetUpdated(d.id)])),
     fetchSuspensions(soda, ymd(now)),
     fetchAuthChanges(soda, weekFrom, ymd(now)),
     Promise.all(Object.entries(INS_SOURCES).map(async ([k, d]) => [k, await datasetUpdated(d.id)])),
+    fetchGrants(soda, ymd(now)), // first grant date per authority (broker check), stored with the insurance rows
   ]);
   // After the others: the insurance pulls are the biggest (about 28 pages) and keep their own order.
   const insRows = await fetchInsurance(soda, WINDOW.start);
+  insRows.grants = grants;
   const oos = new Map();
   for (const r of oosRows) {
     const dot = num(r.dot_number);
@@ -1352,14 +1354,14 @@ async function fetchGlobal() {
   const ins = {
     asOf: ymd(now), since: monthsBefore(ymd(now)), fetchedSince: insRows.since,
     src: Object.fromEntries(Object.entries(INS_SOURCES).map(([k, d]) => [k, { id: d.id, name: d.name, url: `${PORTAL}/d/${d.id}`, updated: insUpd[k] || null }])),
-    rows: { cur: insRows.cur.length, hist: insRows.hist.length, insurers: insRows.insurers.length, duplicatesDropped: insRows.dropped },
+    rows: { cur: insRows.cur.length, hist: insRows.hist.length, insurers: insRows.insurers.length, duplicatesDropped: insRows.dropped, grants: grants.length },
   };
   await writePart('global', async (dir) => {
     await writeFile(path.join(dir, 'global.json'),
       JSON.stringify({ v: 3, anchor: now.toISOString(), window: WINDOW, fetch, national, updated, susp, rev, ins, oos: [...oos] }));
     await writeFile(path.join(dir, 'insurance.json'), JSON.stringify(insRows));
   });
-  log(`Global part: ${oos.size.toLocaleString()} OOS orders, ${susp.length.toLocaleString()} pending suspension notices, ${ins.rows.cur.toLocaleString()} insurance filings on file and ${ins.rows.hist.toLocaleString()} ended since ${insRows.since}, ${rev.rows.length.toLocaleString()} authorities inactive this week (${rev.stats.sameDay} left out: another status the same day)`);
+  log(`Global part: ${oos.size.toLocaleString()} OOS orders, ${susp.length.toLocaleString()} pending suspension notices, ${ins.rows.cur.toLocaleString()} insurance filings on file and ${ins.rows.hist.toLocaleString()} ended since ${insRows.since}, ${grants.length.toLocaleString()} authority grant dates, ${rev.rows.length.toLocaleString()} authorities inactive this week (${rev.stats.sameDay} left out: another status the same day)`);
 }
 
 async function loadGlobal() {

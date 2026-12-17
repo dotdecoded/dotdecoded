@@ -224,3 +224,34 @@ export function sameDayForPlace(rev, byDot) {
   if (!Array.isArray(rev.sameDayDots)) return null;
   return rev.sameDayDots.filter((dot) => byDot.has(dot)).length;
 }
+
+// ---------------------------------------------------------------- when each authority was granted (broker check)
+
+const GRANT_SELECT = ['docket_number', 'usdot_number', 'op_auth_type', 'status_change_date'];
+
+/**
+ * Global phase: the first "Granted" date of every authority (USDOT + docket + authority type) in AuthHist
+ * `p9yb-q9bt` (rows with status Active and reason GRANTED or Granted: about 330,000, seven pages, one pull
+ * a week). Not every authority has one: migrated legacy histories are incomplete, so a missing date means
+ * "not in the record", never "never granted". Returns [[docket, usdot, type, date]] sorted, type an index
+ * into MOTUS_TYPES or the text of a new type.
+ */
+export async function fetchGrants(soda, asOf) {
+  const rows = await soda(AUTH_SOURCES.authHist.id, {
+    $select: GRANT_SELECT.join(','),
+    $where: "upper(reason)='GRANTED' AND op_auth_status='Active'",
+  }, 'Motus authority history (grants)', (r) => [normDocket(r.docket_number), num(r.usdot_number), r.op_auth_type || '', ymd8(r.status_change_date)]);
+  return firstGrants(rows, asOf);
+}
+
+/** Rows [docket, usdot, type text, date] -> the earliest plausible date (1935 to asOf) per authority, sorted. */
+export function firstGrants(rows, asOf) {
+  const first = new Map();
+  for (const [docket, dot, type, date] of rows) {
+    if (!docket || !type || !/^\d{8}$/.test(date) || date < '19350101' || date > asOf) continue;
+    const key = `${docket}|${String(dot).padStart(10, '0')}|${type}`;
+    const cur = first.get(key);
+    if (!cur || date < cur[3]) first.set(key, [docket, dot, type, date]);
+  }
+  return [...first.keys()].sort().map((k) => { const [docket, dot, type, date] = first.get(k); const t = MOTUS_TYPES.indexOf(type); return [docket, dot, t >= 0 ? t : type, date]; });
+}

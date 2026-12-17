@@ -4,6 +4,9 @@
 // "Near me" tool (assets/js/nearme.js) uses it to find the closest city page, entirely in the browser.
 // Source: US Census Bureau Gazetteer files (public domain), places first, then county subdivisions
 // (New England towns, townships). Run after a data release when new cities get pages; commit the output.
+// Also writes scripts/school-coords.json (since 2026-12-16): every city with a public in-person CDL school
+// location in data/schools/<ST>.json, for "CDL schools near me" in the same pop-up (skipped when the data
+// folder has no schools/).
 // Usage: node scripts/build-city-coords.mjs <dataDir> [gazetteerDir]
 //   gazetteerDir: where the two Gazetteer zips are downloaded and unpacked (default: the OS temp folder).
 import fs from 'node:fs';
@@ -12,6 +15,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { CITY_PAGE_MIN } from '../assets/js/paths.js';
+import { slugify } from '../assets/js/datapaths.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.resolve(process.argv[2] || path.join(ROOT, 'data'));
@@ -71,6 +75,13 @@ for (const [rank, kind] of [[0, 'place'], [1, 'cousubs']]) {
   }
 }
 
+/** Gazetteer record for a city name as the data spells it, or undefined. */
+function locate(st, name) {
+  const raw = spell(name);
+  const twp = / (twp|township)$/.test(raw) && raw.replace(/ (twp|township)$/, '');
+  return (twp && index.get(`cousub:${st}:${key(twp)}`)) || index.get(`${st}:${key(ALIAS[st]?.[raw] || raw)}`);
+}
+
 const half = { carriers: CITY_PAGE_MIN.carriers / 2, inspected: CITY_PAGE_MIN.inspected / 2, insp: CITY_PAGE_MIN.insp / 2 };
 const out = {};
 let found = 0;
@@ -84,9 +95,7 @@ for (const f of fs.readdirSync(path.join(DATA, 'cities')).sort()) {
     for (const c of j.cities && !j.summary ? Object.values(j.cities) : j.slug ? [j] : []) {
       const s = c && c.summary;
       if (!s || s.carriers < half.carriers || s.inspected < half.inspected || s.insp < half.insp) continue;
-      const raw = spell(c.name || c.slug);
-      const twp = / (twp|township)$/.test(raw) && raw.replace(/ (twp|township)$/, '');
-      const hit = (twp && index.get(`cousub:${st}:${key(twp)}`)) || index.get(`${st}:${key(ALIAS[st]?.[raw] || raw)}`);
+      const hit = locate(st, c.name || c.slug);
       if (!hit) { missing.push(`${st}:${c.slug}`); continue; }
       if (out[st]?.[c.slug]) continue;
       (out[st] ||= {})[c.slug] = [Math.round(hit.lat * 100) / 100, Math.round(hit.lon * 100) / 100];
@@ -98,3 +107,27 @@ const file = path.join(ROOT, 'scripts', 'city-coords.json');
 const sorted = Object.fromEntries(Object.keys(out).sort().map((st) => [st, Object.fromEntries(Object.keys(out[st]).sort().map((s) => [s, out[st][s]]))]));
 fs.writeFileSync(file, `${JSON.stringify({ source: `US Census Bureau ${YEAR} Gazetteer (places, county subdivisions), public domain`, cities: sorted })}\n`);
 console.log(`city-coords: ${found} cities with coordinates, ${missing.length} without (${missing.slice(0, 30).join(', ')}${missing.length > 30 ? ', ...' : ''}); ${fs.statSync(file).size} bytes`);
+
+// CDL school cities (data/schools/<ST>.json rows, keyed by the same slug build-pages gives them).
+const SCH = path.join(DATA, 'schools');
+if (fs.existsSync(SCH)) {
+  const sch = {};
+  let ok = 0;
+  const miss = [];
+  for (const f of fs.readdirSync(SCH).filter((x) => /^[A-Z]{2}\.json$/.test(x)).sort()) {
+    const j = JSON.parse(fs.readFileSync(path.join(SCH, f), 'utf8'));
+    const ci = j.cols.indexOf('city');
+    for (const city of new Set(j.rows.map((r) => r[ci]))) {
+      const slug = slugify(city);
+      if (!slug || sch[j.st]?.[slug]) continue;
+      const hit = locate(j.st, city);
+      if (!hit) { miss.push(`${j.st}:${slug}`); continue; }
+      (sch[j.st] ||= {})[slug] = [Math.round(hit.lat * 100) / 100, Math.round(hit.lon * 100) / 100];
+      ok++;
+    }
+  }
+  const sfile = path.join(ROOT, 'scripts', 'school-coords.json');
+  const ssorted = Object.fromEntries(Object.keys(sch).sort().map((st) => [st, Object.fromEntries(Object.keys(sch[st]).sort().map((s) => [s, sch[st][s]]))]));
+  fs.writeFileSync(sfile, `${JSON.stringify({ source: `US Census Bureau ${YEAR} Gazetteer (places, county subdivisions), public domain`, cities: ssorted })}\n`);
+  console.log(`school-coords: ${ok} school cities with coordinates, ${miss.length} without (${miss.slice(0, 30).join(', ')}${miss.length > 30 ? ', ...' : ''}); ${fs.statSync(sfile).size} bytes`);
+}

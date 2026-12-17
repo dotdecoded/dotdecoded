@@ -227,6 +227,27 @@ function insuranceText(c) {
 
 // ---------------------------------------------------------------- render
 
+function cardBody(title, rows, note, i) {
+  return `<h2 id="sec-${i}">${title}</h2>
+      <div class="cmp-wrap"><table class="cmp" aria-labelledby="sec-${i}">
+        <thead><tr><th scope="col"><span class="sr-only">Measure</span></th><th scope="col">${head('a')}</th><th scope="col">${head('b')}</th></tr></thead>
+        <tbody>${rows.map(([label, a, b]) => `<tr><th scope="row">${label}</th><td data-side="A">${a}</td><td data-side="B">${b}</td></tr>`).join('')}</tbody>
+      </table></div>
+      ${note ? `<p class="src">${note}</p>` : ''}`;
+}
+
+// ---------------------------------------------------------------- insurance filings (#18), loaded on scroll
+
+let insToken = 0;
+/** The card exists only when this release has insurance files and a side has an authority docket. */
+const insWanted = (A, B) => !!meta.insShards && [A, B].some((c) => c?.auth?.length);
+
+/** Load both sides' insurance records (insurance.js and its data files, only now) and fill the card. */
+function fillInsurance(slot, A, B, token) {
+  return import('./insurance.js').then((m) => m.compareInsurance(slot, [A, B], meta,
+    (rows, note) => cardBody('Insurance filings <small>on file and ended</small>', rows, note, 'ins'), () => token === insToken));
+}
+
 function head(side) {
   const st = state[side];
   const tag = `<span class="side-tag">${side.toUpperCase()}</span>`;
@@ -262,14 +283,7 @@ function render() {
   const secs = sections(A, B);
   out.innerHTML = `${missingNote('a')}${missingNote('b')}${same}
     ${A || B ? '<section class="card"><h2>Out-of-service rates <small>vs national average</small></h2><div id="cmp-chart"></div></section>' : ''}
-    ${secs.map(([title, rows, note], i) => `<section class="card cmp-card">
-      <h2 id="sec-${i}">${title}</h2>
-      <div class="cmp-wrap"><table class="cmp" aria-labelledby="sec-${i}">
-        <thead><tr><th scope="col"><span class="sr-only">Measure</span></th><th scope="col">${head('a')}</th><th scope="col">${head('b')}</th></tr></thead>
-        <tbody>${rows.map(([label, a, b]) => `<tr><th scope="row">${label}</th><td data-side="A">${a}</td><td data-side="B">${b}</td></tr>`).join('')}</tbody>
-      </table></div>
-      ${note ? `<p class="src">${note}</p>` : ''}
-    </section>`).join('')}
+    ${secs.map(([title, rows, note], i) => `<section class="card cmp-card">${cardBody(title, rows, note, i)}</section>${i === 3 && insWanted(A, B) ? '<section class="card cmp-card pending" id="cmp-ins" aria-busy="true"></section>' : ''}`).join('')}
     <section class="card">
       <h2>Before you decide</h2>
       <ul>
@@ -294,6 +308,15 @@ function render() {
     for (const { s, c, d } of sides) rows.push({ label: `${s} · ${carrierName(c)}: drivers (${plural(c.insp?.di || 0, 'inspection')})`, value: d.rate, ref: nat.driverOosRate, refLabel: 'National' });
     if (rows.length) compareRates(chart, { caption: 'Share of inspections that ended out of service, compared with the national average', rows });
     else chart.closest('.card').remove();
+  }
+  const ins = $('#cmp-ins');
+  if (ins) {
+    const token = ++insToken;
+    new IntersectionObserver((e, io) => {
+      if (!e[0].isIntersecting) return;
+      io.disconnect();
+      fillInsurance(ins, A, B, token).catch(() => ins.remove());
+    }, { rootMargin: '200px' }).observe(ins);
   }
   $$('.cmp a[href^="/carrier/"]').forEach((a) => a.addEventListener('click', () => {
     const s = state[SIDES.find((x) => String(state[x]?.dot) === new URL(a.href).searchParams.get('dot'))];

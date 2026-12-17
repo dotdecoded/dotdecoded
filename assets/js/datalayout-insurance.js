@@ -7,6 +7,8 @@
 //   { v: 1, asOf, since, src: { insurance, insHistory }, ins: [insurer names], c: { "<dot>": packed } }
 // A release without meta.insShards has no insurance files: insurancePath() returns null.
 
+import { MOTUS_TYPES } from './datalayout.js';
+
 const pad = (n, len) => String(n).padStart(len, '0');
 const trimZeros = (arr) => { let n = arr.length; while (n && arr[n - 1] === 0) n--; return arr.slice(0, n); };
 
@@ -35,6 +37,9 @@ const unday = (n) => (n ? String(n) : '');
  * Packed docket: [docket, cur?, ev?, counts?] with trailing empties dropped; cur item [t, insurer,
  * amount, eff], ev item [reason, t, insurer, amount, eff, end], t = type index * 2 + excess, dates as
  * YYYYMMDD numbers (0 = not given).
+ * Since 2026-12-16 a docket may carry a fifth item, granted: [[authority type, date]] (type an index into
+ * MOTUS_TYPES or the text of a new type), when AuthHist has the date each authority was first granted.
+ * Readers that predate it ignore it, so the file version stays 1.
  */
 export function encodeInsurance(rec, intern) {
   return rec.dockets.map((d) => {
@@ -44,6 +49,7 @@ export function encodeInsurance(rec, intern) {
       d.cur.length ? d.cur.map((p) => [insType(p), intern(p.insurer), p.amount, day(p.eff)]) : 0,
       d.ev.length ? d.ev.map((e) => [Math.max(0, INS_REASONS.indexOf(e.reason)), insType(e), intern(e.insurer), e.amount, day(e.eff), day(e.end)]) : 0,
       counts.length ? counts : 0,
+      d.granted?.length ? d.granted.map((g) => { const t = MOTUS_TYPES.indexOf(g.type); return [t >= 0 ? t : g.type, day(g.date)]; }) : 0,
     ]);
   });
 }
@@ -56,11 +62,12 @@ export function insuranceFromFile(json, dot) {
   if (!json || json.v !== 1 || !json.c) return null;
   const name = (i) => json.ins?.[i] ?? '';
   const type = (t) => ({ type: INS_TYPES[t >> 1] || 'other', excess: !!(t & 1) });
-  const dockets = (json.c[dot] || []).map(([docket, cur, ev, counts]) => ({
+  const dockets = (json.c[dot] || []).map(([docket, cur, ev, counts, granted]) => ({
     docket,
     cur: (cur || []).map(([t, i, amount, eff]) => ({ ...type(t), insurer: name(i), amount, eff: unday(eff) })),
     ev: (ev || []).map(([r, t, i, amount, eff, end]) => ({ reason: INS_REASONS[r] || 'other', ...type(t), insurer: name(i), amount, eff: unday(eff), end: unday(end) })),
     counts: Object.fromEntries(INS_REASONS.map((r, k) => [r, (counts || [])[k] || 0])),
+    ...(Array.isArray(granted) && granted.length ? { granted: granted.map(([t, d]) => ({ type: typeof t === 'number' ? MOTUS_TYPES[t] || String(t) : t, date: unday(d) })) } : {}),
   }));
   return { asOf: json.asOf, since: json.since, src: json.src || {}, dockets };
 }

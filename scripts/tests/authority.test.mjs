@@ -1,7 +1,7 @@
 // Tests for scripts/authority.mjs and the Motus 'M' entry in assets/js/datalayout.js. No network.
 // Run: node scripts/tests/authority.test.mjs
 import assert from 'node:assert/strict';
-import { buildAuthority, normDocket, fetchSuspensions, cleanReason, inactiveThisWeek, fetchAuthChanges, revokedForPlace, sameDayForPlace } from '../authority.mjs';
+import { buildAuthority, normDocket, fetchSuspensions, cleanReason, inactiveThisWeek, fetchAuthChanges, revokedForPlace, sameDayForPlace, firstGrants, fetchGrants } from '../authority.mjs';
 import { encodeCarrier, decodeCarrier, MOTUS_TYPES, usRevokedWeekPath } from '../../assets/js/datalayout.js';
 import { reasonShort, reasonKind, typeShort, revokedRow, revokedHead } from '../../assets/js/revoked-week.js';
 
@@ -139,6 +139,26 @@ assert.equal(reasonKind('Administrative Correction'), 'other');
   assert.ok(tr.includes('>Unclear</td></tr>'));
   assert.equal((revokedHead(true).match(/<th/g) || []).length, (tr.match(/<td/g) || []).length);
   assert.equal((revokedHead(false).match(/<th/g) || []).length, (revokedRow(['TX', 7, 'X', '', '20261212', 2, []], ix, 'TX', [], h, false).match(/<td/g) || []).length);
+}
+
+// --- first grant date per authority (broker check)
+{
+  const B = 'Broker of Property (Except Household Goods)', P = 'Motor Carrier of Property (Except Household Goods)';
+  const rows = [
+    { docket_number: 'MC-0100', usdot_number: '7', op_auth_type: B, status_change_date: '20200105' },
+    { docket_number: 'MC100', usdot_number: '7', op_auth_type: B, status_change_date: '20150302' }, // earlier: wins
+    { docket_number: 'MC100', usdot_number: '7', op_auth_type: P, status_change_date: '20190101' },
+    { docket_number: 'MC100', usdot_number: '7', op_auth_type: 'Some New Type', status_change_date: '20210101' },
+    { docket_number: 'MC200', usdot_number: '8', op_auth_type: B, status_change_date: '18000302' }, // implausible: dropped
+    { docket_number: 'MC200', usdot_number: '8', op_auth_type: B, status_change_date: '25170922' }, // after the data date: dropped
+    { docket_number: '', usdot_number: '9', op_auth_type: B, status_change_date: '20200101' }, // no docket: dropped
+  ];
+  const fake = (list) => async (id, params, label, map) => { assert.equal(id, 'p9yb-q9bt'); assert.match(params.$where, /GRANTED/); return list.map(map); };
+  const a = await fetchGrants(fake(rows), '20261216');
+  const b = await fetchGrants(fake([...rows].reverse()), '20261216');
+  assert.deepEqual(a, b, 'grants do not depend on row order');
+  assert.deepEqual(a, [['MC100', 7, 3, '20150302'], ['MC100', 7, 0, '20190101'], ['MC100', 7, 'Some New Type', '20210101']]);
+  assert.deepEqual(firstGrants([], '20261216'), []);
 }
 
 console.log('authority tests ok');

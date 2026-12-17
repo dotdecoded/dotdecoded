@@ -95,7 +95,7 @@ jobs:
             echo "COORDS_OK=1" >> "$GITHUB_ENV"
           else
             echo "::warning::build-city-coords.mjs failed; using the committed scripts/city-coords.json"
-            git checkout -- scripts/city-coords.json
+            git checkout -- scripts/city-coords.json scripts/school-coords.json
           fi
 
       - name: Assemble the site (pages, assets, CNAME, article pages, sitemap)
@@ -118,7 +118,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/record"
           cp scripts/published.json "$RUNNER_TEMP/record/published.json"
-          if [ "${COORDS_OK:-}" = "1" ]; then cp scripts/city-coords.json "$RUNNER_TEMP/record/city-coords.json"; fi
+          if [ "${COORDS_OK:-}" = "1" ]; then cp scripts/city-coords.json "$RUNNER_TEMP/record/city-coords.json"; cp scripts/school-coords.json "$RUNNER_TEMP/record/school-coords.json"; fi
           printf 'DATA_TAG=%s\nDATA_DAY=%s\n' "$DATA_TAG" "$DATA_DAY" > "$RUNNER_TEMP/record/release.env"
       - uses: actions/upload-artifact@v4
         with:
@@ -196,12 +196,13 @@ jobs:
             merged=$(node scripts/merge-published.mjs "$RUNNER_TEMP/record/published.json" scripts/published.json "$DATA_DAY")
             added=${merged#added=}
             if [ -f "$RUNNER_TEMP/record/city-coords.json" ]; then cp "$RUNNER_TEMP/record/city-coords.json" scripts/city-coords.json; fi
-            git add -- scripts/published.json scripts/city-coords.json
-            if git diff --cached --name-only | grep -vxE 'scripts/(published|city-coords)\.json'; then echo "::error::Only the two recorded files may be committed"; exit 1; fi
+            if [ -f "$RUNNER_TEMP/record/school-coords.json" ]; then cp "$RUNNER_TEMP/record/school-coords.json" scripts/school-coords.json; fi
+            git add -- scripts/published.json scripts/city-coords.json scripts/school-coords.json
+            if git diff --cached --name-only | grep -vxE 'scripts/(published|city-coords|school-coords)\.json'; then echo "::error::Only the recorded files may be committed"; exit 1; fi
             if git diff --cached --quiet; then echo "Nothing new to record for $DATA_TAG"; exit 0; fi
-            coords=$(git diff --cached --quiet -- scripts/city-coords.json && echo "unchanged" || echo "updated")
+            coords=$(git diff --cached --quiet -- scripts/city-coords.json scripts/school-coords.json && echo "unchanged" || echo "updated")
             git commit -q -m "Recorded: first-publish dates and Near me coordinates for $DATA_TAG" \
-              -m "$added new post paths first published $DATA_DAY (the data date, never the run date); city-coords.json $coords. Written by the record job of deploy.yml after deploy run $GITHUB_RUN_ID; pushed with GITHUB_TOKEN, so it starts no deploy."
+              -m "$added new post paths first published $DATA_DAY (the data date, never the run date); city-coords.json and school-coords.json $coords. Written by the record job of deploy.yml after deploy run $GITHUB_RUN_ID; pushed with GITHUB_TOKEN, so it starts no deploy."
             if git push -q origin HEAD:main; then git log --oneline -1; exit 0; fi
             echo "push rejected (main moved), try $try"; sleep $((try * 10))
           done

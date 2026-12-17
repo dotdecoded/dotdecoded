@@ -145,6 +145,9 @@ function result(c, p, via = p.type === 'mc' ? 'mc' : 'dot') {
   const bondLine = (b) => (b.bond === 'filed' ? badge('good', 'On file') : b.bond === 'missing' ? badge(b.status === 'Active' ? 'bad' : 'neutral', 'Required, not on file') : '<span class="muted">Not required in the record</span>');
   const carrierActive = f.carrierDockets.filter((d) => d.status === 'Active');
   const suspNone = motus ? 'None in our data' : 'Not in this data release; see the live record';
+  // Bond and insurance history and authority grant dates (#18, broker follow-up): the insurance file loads
+  // with its card, when the card comes near the screen; releases without insurance files keep the old lines.
+  const insOk = !!meta.insShards && (c.auth || []).length > 0;
 
   out.innerHTML = `<section class="card check-result">
     <h2>${lead[1]}</h2>
@@ -161,16 +164,37 @@ function result(c, p, via = p.type === 'mc' ? 'mc' : 'dot') {
       <dt>Motor-carrier authority <small class="muted">(same USDOT)</small></dt><dd>${f.carrierDockets.length ? statusLines(f.carrierDockets) : '<span class="muted">None on file</span>'}</dd>
       ${carrierActive.length ? `<dt>Carrier liability insurance</dt><dd>${carrierActive.map((d) => `<span class="mono">${esc(d.docket)}</span> ${d.bipdFile ? `${money(d.bipdFile)} on file` : 'None on file'}${d.bipdReq ? `, ${money(d.bipdReq)} required` : ''}`).join('<br>')}</dd>` : ''}
       ${f.forwarder ? `<dt>Freight forwarder</dt><dd>${badge('good', 'Active')}</dd>` : ''}
+      ${insOk && f.brokers.length ? `<dt>Broker authority granted</dt><dd id="bc-granted"><span class="muted">Shown with the filings below</span></dd>` : ''}
       <dt>Registered with FMCSA</dt><dd>${c.added ? `${date(c.added)} <small class="muted">(USDOT number, ${span(age)} ago)</small>` : 'n/a'}</dd>
       <dt>Based in</dt><dd>${esc(nice(c.city))}, ${esc(c.st)}</dd>
       <dt>Out-of-service order</dt><dd>${c.oos ? badge('bad', `Yes, since ${date(c.oos.date)}`) : 'None on file'}</dd>
-      <dt>Bond and insurance history</dt><dd><span class="muted">Not in our data. The licensing record lists each filing and cancellation with its date.</span></dd>
+      <dt>Bond and insurance history</dt><dd id="bc-hist">${insOk ? 'Last 24 months, in the card below' : '<span class="muted">Not in our data. The licensing record lists each filing and cancellation with its date.</span>'}</dd>
     </dl>
     <div class="check-actions">
       <a class="btn" href="${saferDot(c.dot)}">Live FMCSA SAFER record</a>
       <a class="btn secondary" href="${motusRecord(c.dot)}">FMCSA licensing and insurance record</a>
       <a class="btn secondary" rel="nofollow" href="/carrier/?dot=${c.dot}">Full company report</a>
     </div>
-    <p class="src">From our copy of FMCSA data, built ${built}. When the broker authority was granted is not in our data: the licensing record shows it. Status can change daily.</p>
-  </section>`;
+    <p class="src">From our copy of FMCSA data, built ${built}. ${insOk ? 'Grant dates come from FMCSA\'s authority history, which lacks them for some older authorities' : 'When the broker authority was granted is not in our data'}: the licensing record shows it. Status can change daily.</p>
+  </section>${insOk ? '<section class="card" id="bc-ins"></section>' : ''}`;
+  const ins = $('#bc-ins');
+  if (ins) {
+    new IntersectionObserver((e, io) => e[0].isIntersecting && (io.disconnect(), import('./insurance.js')
+      .then((m) => m.mount(ins, c, meta, saferDot(c.dot), false, 'broker').then((rec) => showGranted(m, rec, f)))
+      .catch(() => ins.remove())), { rootMargin: '200px' }).observe(ins);
+  }
+}
+
+/** Fill "Broker authority granted" from the insurance record's grant dates (AuthHist), per broker docket. */
+function showGranted(m, rec, f) {
+  const hist = $('#bc-hist');
+  if (!rec && hist) hist.innerHTML = '<span class="muted">Not in our data. The licensing record lists each filing and cancellation with its date.</span>';
+  const dd = $('#bc-granted');
+  if (!dd) return;
+  const lines = f.brokers.map((b) => {
+    const g = m.grantsOf(rec?.dockets.find((d) => d.docket === b.docket) || {}, /^Broker/i);
+    const when = g.length ? g.map((x) => `${date(x.date)}${g.length > 1 ? ` <small class="muted">${esc(x.short)}</small>` : ''}`).join(', ') : '<span class="muted">Not in our data; the licensing record shows it</span>';
+    return `<span class="mono">${esc(b.docket)}</span> ${when}`;
+  });
+  dd.innerHTML = lines.join('<br>');
 }

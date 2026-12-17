@@ -25,6 +25,7 @@
  */
 import { normDocket } from './authority.mjs';
 import { INS_SHOW } from '../assets/js/datalayout-insurance.js';
+import { MOTUS_TYPES } from '../assets/js/datalayout.js';
 
 export const INS_SOURCES = {
   insurance: { id: '6w58-hmdi', name: 'FMCSA Motus Complete Insur (all with history)' },
@@ -110,7 +111,11 @@ export function insuranceIndex(ins) {
   };
   for (const r of ins.cur) add(r, 'cur');
   for (const r of ins.hist) add(r, 'hist');
-  return { insurers: ins.insurers, byDot, byDocket };
+  // Authority grant dates (authority.mjs fetchGrants, stored beside the insurance rows since 2026-12-16;
+  // an older global part has none): docket -> [[usdot, type, date]].
+  const grants = new Map();
+  for (const [docket, dot, type, date] of ins.grants || []) { if (!grants.has(docket)) grants.set(docket, []); grants.get(docket).push([dot, type, date]); }
+  return { insurers: ins.insurers, byDot, byDocket, grants };
 }
 
 /**
@@ -141,9 +146,17 @@ export function buildInsurance(index, dot, dockets, asOf, since) {
     const ahead = d.ev.filter((e) => e.end > asOf), past = d.ev.filter((e) => e.end <= asOf);
     for (const e of past) d.counts[e.reason] = (d.counts[e.reason] || 0) + 1;
     d.ev = [...ahead, ...past.slice(0, INS_SHOW)];
+    // When each authority on this docket was first granted, where AuthHist has it (only on dockets that
+    // already have a filing here, so no carrier gets a record for its grant dates alone).
+    const g = (index.grants?.get(d.docket) || []).filter(([gd]) => !gd || gd === dot)
+      .map(([, t, date]) => ({ type: typeof t === 'number' ? MOTUS_TYPES[t] || String(t) : t, date }))
+      .sort((a, b) => typeRank(a.type) - typeRank(b.type) || cmp([a.type, a.date], [b.type, b.date]));
+    if (g.length) d.granted = g;
   }
   return { dockets: out };
 }
+
+const typeRank = (t) => { const i = MOTUS_TYPES.indexOf(t); return i < 0 ? MOTUS_TYPES.length : i; };
 
 /** YYYYMMDD of the same day 24 months before (Feb 29 -> Feb 28). */
 export function monthsBefore(asOf, months = 24) {
