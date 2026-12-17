@@ -20,6 +20,7 @@ import zlib from 'node:zlib';
 import { STATE_NAMES } from '../assets/js/states.js';
 import { slugify, normKey } from '../assets/js/datalayout.js';
 import { trainerKey, afterDba as dbaPart } from './trainers.mjs';
+import { cutAddress, cityNoAddress } from './no-address.mjs';
 
 const DATA = path.resolve(process.argv[2] || 'data');
 const GIVEN = process.argv[3];
@@ -117,7 +118,8 @@ const sameProvider = (name, prov) => { const n = bare(name), p = bare(prov); ret
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 // "Jane Doe DBA Doe Truck School": keep only the business name after DBA (a sole proprietor's legal name is a person's name).
 const afterDba = (s) => { const parts = s.split(/\bd\s*\/?\s*b\s*\/?\s*a\b[\s:.,-]*/i); return clean(parts[parts.length - 1]) || s; };
-const scrub = (s) => { s = afterDba(clean(s)); return CONTACT.test(s) || (s.match(/[A-Za-z]/g) || []).length < 3 ? null : s; };
+// A street address or PO box typed after the name ("... School at 215 Simino Ln") is cut (scripts/no-address.mjs).
+const scrub = (s) => { s = cutAddress(afterDba(clean(s))); return CONTACT.test(s) || (s.match(/[A-Za-z]/g) || []).length < 3 ? null : s; };
 
 // ---------------------------------------------------------------- website (as the provider listed it)
 // Only what the registry's Website column says, never a guessed or searched site. Kept: http(s) URLs with a
@@ -218,7 +220,7 @@ async function main() {
     s.counts[kind === 'travel' ? (pub ? 'travelPublic' : 'travelPrivate') : (pub ? 'public' : 'private')]++;
     if (!pub) continue; // private enrollment only: counted, never listed
     const nm = scrub(r[COL.name]), prov = scrub(r[COL.provider]);
-    const city = kind === 'public' ? scrub(r[COL.city]) : '';
+    const city = kind === 'public' ? scrub(cityNoAddress(clean(r[COL.city]))) : '';
     if (!nm || (kind === 'public' && !city)) { count.dropped++; continue; }
     if (JUNK.test(nm)) { count.junk++; continue; } // provider's own placeholder rows ("Do NOT Use - ...")
     const f = flagCols.reduce((a, c, i) => a | (yes(r[c]) ? 1 << i : 0), 0);

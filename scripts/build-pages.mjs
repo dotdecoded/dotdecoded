@@ -41,12 +41,13 @@ import { estimateInputs, makeEstimates, checkEstimates, mergeChecks, browserSpec
 import { liveBand, accuracyHtml } from './live-pages.mjs';
 import { suspectSize, BADGE_PILL } from '../assets/js/badge-rule.js';
 import { loadBadgeSet } from './badge-set.mjs';
+import { parseNoAddress } from './no-address.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = path.resolve(process.argv[2] || '.');
 const ORIGIN = (process.argv[3] || 'https://dotdecoded.com').replace(/\/+$/, '');
 const DATA = path.join(SITE, 'data');
-const read = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
+const read = (p) => parseNoAddress(fs.readFileSync(p, 'utf8')); // addresses typed into name boxes cut (no-address.mjs)
 
 const meta = read(path.join(DATA, 'meta.json'));
 const BUILT = meta.builtAt.slice(0, 10);

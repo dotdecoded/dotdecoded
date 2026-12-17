@@ -8,6 +8,7 @@ import path from 'node:path';
 import { statePagePath, cityPagePath, rankingPagePath, crashPagePath, revokedPagePath } from '../assets/js/paths.js';
 import { slugify } from '../assets/js/datalayout.js';
 import { STATE_NAMES } from '../assets/js/states.js';
+import { parseNoAddress } from './no-address.mjs';
 
 export const BLOG = '/blog/';
 export const FEED = '/feed.xml';
@@ -236,7 +237,7 @@ ${advice([`Crash counts are not a fault measure: a carrier is listed for every r
   const NEW = {};
   for (const st of states) {
     const f = path.join(SITE, 'data', 'states', `${st}-new.json`);
-    if (fs.existsSync(f)) { const n = JSON.parse(fs.readFileSync(f, 'utf8')); NEW[st] = { n, ix: Object.fromEntries(n.cols.map((c, i) => [c, i])) }; }
+    if (fs.existsSync(f)) { const n = parseNoAddress(fs.readFileSync(f, 'utf8')); NEW[st] = { n, ix: Object.fromEntries(n.cols.map((c, i) => [c, i])) }; }
   }
   const newSts = states.filter((st) => NEW[st]);
   if (national && newSts.length === states.length && new Set(newSts.map((st) => `${NEW[st].n.asOf} ${NEW[st].n.from.month}`)).size === 1) {

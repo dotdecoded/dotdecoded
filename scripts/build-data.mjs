@@ -58,6 +58,7 @@ import { encodeCarrier, carrierShardPath, mcShardPath, CARRIER_FIELDS, normKey, 
 import { dayCounter } from './inspection-days.mjs';
 import { newCategories, addCarrier, packCategories } from './categories.mjs';
 import { createSodaFetch } from './soda-fetch.mjs';
+import { cutAddress, cityNoAddress } from './no-address.mjs';
 import { AUTH_SOURCES, fetchSuspensions, fetchStateAuthority, buildAuthority, fetchAuthChanges, fetchGrants, revokedForPlace, sameDayForPlace } from './authority.mjs';
 import { CRASH_PLACE_COLS, crashPlaceWhere, aggregate as aggregateCrashPlace } from './crash-place.mjs';
 import { INS_SOURCES, fetchInsurance, insuranceIndex, buildInsurance, monthsBefore } from './insurance.mjs';
@@ -230,7 +231,7 @@ const isVinLike = (m) => (m.match(/\d/g) || []).length >= 4;
 // Labels left dangling once their number is cut: "(EIN", "SSN:", "TAX ID #", ...
 const ID_LABEL_TAIL = /[\s(]*\b(?:F?EIN|SSN|TAX ?ID|TIN|VIN|ID|NO|NUMBER)\b[\s:#.()-]*$/i;
 const HANDLE_ONLY = /^@[A-Z0-9_.]{2,}$/i;
-const scrubbed = { n: 0, handles: 0, digits: 0, short: 0, samples: [] };
+const scrubbed = { n: 0, handles: 0, digits: 0, short: 0, addrName: 0, addrDba: 0, addrCity: 0, samples: [] };
 const mask = (x) => x.replace(/\d/g, '#');
 function noContact(s) {
   const t = clean(s);
@@ -252,6 +253,23 @@ function noContact(s) {
   const kept = letters >= 3 ? out : '';
   if (scrubbed.samples.length < 400) scrubbed.samples.push([mask(t), mask(kept)]);
   return kept;
+}
+// Street addresses and PO boxes typed into the name, DBA or city box (scripts/no-address.mjs): cut from a
+// name or DBA (a legal name left empty falls back to "USDOT n", a DBA is dropped); a city that is an address
+// becomes no city (noCity, like a blank one), a ZIP after a city is cut. Counted per field for the build log.
+function noAddress(s, field) {
+  const out = cutAddress(s);
+  if (out !== s) {
+    scrubbed[field]++;
+    if (scrubbed.samples.length < 400) scrubbed.samples.push([mask(s), mask(out)]);
+  }
+  return out;
+}
+function cityOf(raw) {
+  const t = clean(raw);
+  const out = cityNoAddress(t);
+  if (out !== t) scrubbed.addrCity++;
+  return out.toUpperCase();
 }
 const slugify = layoutSlug; // one rule, shared with the pages
 const pad = (n, len) => String(n).padStart(len, '0');
@@ -1031,11 +1049,11 @@ async function buildState(st, national, sharedOos, ctx) {
     const cargo = CARGO.filter((k) => (k.hazmat ? c.hm_ind === 'Y' : k.fields.some((f) => c[f] === 'X'))).map((k) => k.slug);
     const i = insp.get(dot) || null;
     const k = crash.get(dot) || null;
-    const city = clean(c.phy_city).toUpperCase();
+    const city = cityOf(c.phy_city);
     const rec = {
       dot,
-      name: noContact(c.legal_name) || `USDOT ${dot}`,
-      dba: noContact(c.dba_name) || null,
+      name: noAddress(noContact(c.legal_name), 'addrName') || `USDOT ${dot}`,
+      dba: noAddress(noContact(c.dba_name), 'addrDba') || null,
       city,
       citySlug: slugify(city),
       st,
@@ -1321,7 +1339,7 @@ async function finalize(layoutMeta, patches, insHead) {
 // build of the same responses write the same files.
 
 const partDir = (id) => path.join(PARTS_DIR, id);
-const ZERO_SCRUB = () => ({ n: 0, handles: 0, digits: 0, short: 0, samples: [] });
+const ZERO_SCRUB = () => ({ n: 0, handles: 0, digits: 0, short: 0, addrName: 0, addrDba: 0, addrCity: 0, samples: [] });
 const newLayoutMeta = () => {
   const cargo = CARGO.map(({ slug, label, fields, hazmat }) => ({ slug, label, fields, hazmat: !!hazmat }));
   return LAYOUT === 2 ? { layout: 2, carrierShards: CARRIER_SHARDS, cargo } : { cargo };
@@ -1555,7 +1573,7 @@ async function main() {
     await mergePart(dir, !PHASE);
     states.push(part.result);
     sized += part.sized;
-    for (const k of ['n', 'handles', 'digits', 'short']) scrubbed[k] += part.scrubbed[k];
+    for (const k of ['n', 'handles', 'digits', 'short', 'addrName', 'addrDba', 'addrCity']) scrubbed[k] += part.scrubbed[k] || 0;
     for (const x of part.scrubbed.samples) if (scrubbed.samples.length < 400) scrubbed.samples.push(x);
     for (const r of part.searchTop) writers.search.top.push(r);
     fetchTimes[`data-${st}`] = part.fetch;
@@ -1584,7 +1602,7 @@ async function main() {
   const fin = await finalize(layoutMeta, patches, g.ins);
   log(`Finalized: ${fin.shards.toLocaleString()} carrier shards (largest ${Math.round(fin.biggestShard / 1024)} KB raw${fin.gzMax ? `, ${(fin.gzMax / 1024).toFixed(1)} KB gz; median ${(fin.gzMedian / 1024).toFixed(1)} KB gz` : ''}), ${fin.mc.files} MC files, ${fin.insurance.files} insurance files (${fin.insurance.carriers.toLocaleString()} carriers, largest ${(fin.insurance.gzMax / 1024).toFixed(1)} KB gz), ${fin.search.files} search files${fin.search.biggest ? ` (largest ${Math.round(fin.search.biggest / 1024)} KB)` : ''}, ${patches.size} carriers with national ranks`);
   const fileCap = LAYOUT === 2 ? await checkFileCap() : null;
-  log(`Privacy scrub: cut a phone number, email or ID-like number from ${scrubbed.n.toLocaleString()} names/DBAs; dropped ${scrubbed.digits.toLocaleString()} with no letters, ${scrubbed.short.toLocaleString()} left with under 3 letters after a cut, and ${scrubbed.handles.toLocaleString()} that were only a social handle`);
+  log(`Privacy scrub: cut a phone number, email or ID-like number from ${scrubbed.n.toLocaleString()} names/DBAs; dropped ${scrubbed.digits.toLocaleString()} with no letters, ${scrubbed.short.toLocaleString()} left with under 3 letters after a cut, and ${scrubbed.handles.toLocaleString()} that were only a social handle; cut a street address or PO box from ${scrubbed.addrName.toLocaleString()} names and ${scrubbed.addrDba.toLocaleString()} DBAs, and from ${scrubbed.addrCity.toLocaleString()} cities (a ZIP cut, or no city when the box held an address)`);
   if (process.env.SCRUB_SAMPLES) await writeFile(process.env.SCRUB_SAMPLES, `${scrubbed.samples.map(([a, b]) => `${a}  ->  ${b || '(dropped)'}`).join('\n')}\n`);
 
   const statesMeta = states.map(({ authCoverage, seconds, ...rest }) => rest);

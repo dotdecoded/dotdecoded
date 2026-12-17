@@ -19,6 +19,7 @@ import { decodeCarrier } from '../assets/js/datalayout.js';
 import { rankingPagePath } from '../assets/js/paths.js';
 import { sourceText } from '../assets/js/source.js';
 import { matchTrainers, trainerKey, TRAINER_RULES } from './trainers.mjs';
+import { parseNoAddress } from './no-address.mjs';
 
 export const TRAIN_SLUG = 'company-cdl-training';
 export const trainingPagePath = (st) => rankingPagePath(st, TRAIN_SLUG);
@@ -38,13 +39,13 @@ export function createDriverLists(h) {
   let flags = [];
   if (on) {
     const t0 = Date.now();
-    const providers = JSON.parse(fs.readFileSync(provFile, 'utf8'));
+    const providers = parseNoAddress(fs.readFileSync(provFile, 'utf8'));
     flags = providers.flags;
     const keys = new Set(providers.rows.map((r) => r[providers.cols.indexOf('key')]));
     const carriers = function* () {
       for (const f of fs.readdirSync(path.join(DATA, 'carriers'))) {
         if (!f.endsWith('.json')) continue;
-        const j = JSON.parse(fs.readFileSync(path.join(DATA, 'carriers', f), 'utf8'));
+        const j = parseNoAddress(fs.readFileSync(path.join(DATA, 'carriers', f), 'utf8'));
         // Decode only carriers whose legal name or DBA (the first two fields) has a provider's key.
         for (const [dot, rec] of Object.entries(j)) if (Array.isArray(rec) ? keys.has(trainerKey(rec[0])) || (rec[1] && keys.has(trainerKey(rec[1]))) : true) yield decodeCarrier(rec, meta, dot);
       }

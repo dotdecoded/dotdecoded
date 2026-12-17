@@ -10,7 +10,9 @@
  * state has its three state files (and, when the release has them, all 56 -revoked.json files and the national
  * US-revoked-week.json), each folder the build owns is non-empty, no empty or unparsable JSON file,
  * national rankings exist, the violations view (viol/meta.json, viol/US.json, one file per place, carrier
- * shards) exists, total size under the 1 GB Pages limit.
+ * shards) exists, total size under the 1 GB Pages limit, and no street address, PO box or state and ZIP left in
+ * any name, DBA or city (scripts/no-address.mjs: every short string in every file; a carrier's city also may not
+ * be a unit, a road or end in a ZIP).
  * Against the previous release (--prev): data date newer, US carriers within -MAX_US_DROP / +MAX_US_RISE,
  * each place within -MAX_STATE_DROP (places with at least MIN_STATE_FOR_PCT carriers), national inspections
  * within -MAX_INSP_DROP. Thresholds are env-overridable (fractions, e.g. MAX_US_DROP=0.05).
@@ -18,6 +20,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { STATE_NAMES } from '../assets/js/states.js';
+import { hasAddress, cityHasAddress } from './no-address.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : ''; };
@@ -88,6 +91,25 @@ const V = path.join(DIR, 'viol');
 for (const f of ['meta.json', 'US.json', ...CODES.map((st) => `${st}.json`)]) if (!fs.existsSync(path.join(V, f))) bad(`viol/${f} missing`);
 if (!fs.existsSync(path.join(V, 'carriers')) || !fs.readdirSync(path.join(V, 'carriers')).length) bad('viol/carriers/ is missing or empty');
 
+// Addresses typed into the name, DBA or city box (privacy): the data build cuts them, this proves it did.
+const addr = { n: 0, samples: [] };
+const addrHit = (rel, what, v) => { addr.n++; if (addr.samples.length < 20) addr.samples.push(`${rel}: ${what} "${v}"`); };
+function scanAddresses(rel, j) {
+  if (rel.startsWith(`carriers${path.sep}`)) {
+    for (const [dot, r] of Object.entries(j)) {
+      if (!Array.isArray(r)) continue;
+      if (typeof r[0] === 'string' && hasAddress(r[0])) addrHit(rel, `USDOT ${dot} name`, r[0]);
+      if (typeof r[1] === 'string' && hasAddress(r[1])) addrHit(rel, `USDOT ${dot} dba`, r[1]);
+      if (typeof r[2] === 'string' && cityHasAddress(r[2])) addrHit(rel, `USDOT ${dot} city`, r[2]);
+    }
+    return;
+  }
+  (function walkJ(x) {
+    if (typeof x === 'string') { if (x.length < 300 && /\d/.test(x) && /[A-Za-z]/.test(x) && hasAddress(x)) addrHit(rel, 'text', x); }
+    else if (x && typeof x === 'object') for (const k in x) walkJ(x[k]);
+  })(j);
+}
+
 let files = 0, bytes = 0;
 if (fs.existsSync(DIR)) {
   for (const p of walk(DIR)) {
@@ -95,13 +117,20 @@ if (fs.existsSync(DIR)) {
     files++; bytes += size;
     const rel = path.relative(DIR, p);
     if (!size) { bad(`${rel} is empty`); continue; }
-    if (p.endsWith('.json')) { try { JSON.parse(fs.readFileSync(p, 'utf8')); } catch { bad(`${rel} is not valid JSON`); } }
+    if (p.endsWith('.json')) {
+      let j;
+      try { j = JSON.parse(fs.readFileSync(p, 'utf8')); } catch { bad(`${rel} is not valid JSON`); continue; }
+      scanAddresses(rel, j);
+    }
   }
+}
+if (addr.n) {
+  bad(`${addr.n} street addresses, PO boxes or ZIPs left in names, DBAs or cities (fix scripts/no-address.mjs or its use in the build), first: ${addr.samples.join('; ')}`);
 }
 if (bytes >= T.MAX_BYTES) bad(`data is ${bytes} bytes, over the ${T.MAX_BYTES} byte Pages limit`);
 
 const usNow = meta ? (meta.states || []).reduce((a, s) => a + (s.carriers || 0), 0) : 0;
-const summary = { dataDate: meta?.builtAt?.slice(0, 10), window: meta?.window && `${meta.window.start}-${meta.window.end}`, usCarriers: usNow, totalInsp: meta?.national?.totalInsp, files, bytes };
+const summary = { dataDate: meta?.builtAt?.slice(0, 10), window: meta?.window && `${meta.window.start}-${meta.window.end}`, usCarriers: usNow, totalInsp: meta?.national?.totalInsp, files, bytes, addresses: addr.n };
 
 if (PREV && meta) {
   const prev = readJSON(PREV);

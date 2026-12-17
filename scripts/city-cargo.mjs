@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { cityWithCargo } from '../assets/js/datalayout.js';
 import { cityCargoPagePath } from '../assets/js/paths.js';
+import { parseNoAddress } from './no-address.mjs';
 
 // Headline noun per cargo family: "<noun> in Atlanta, GA". Kept close to what people search.
 export const CITY_CARGO_TITLE = {
@@ -56,7 +57,7 @@ export function createCityCargo(h) {
   const { R, MIN_ROWS, DUP_OVERLAP, RANK_ROWS, DATA, meta, NAT, YEAR, BUILT, cut, fine, nice, esc, int, pct, plural, list3, noDash, rate, combined,
     rowSum, ordinal, longDate, placeName, table, columns, page, section, prose, article, itemList, advice, band, LINK, OOS_NOTE, asOf,
     cityPagePath, rankingPagePath, statePagePath, STATES_HUB } = h;
-  const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+  const read = (f) => parseNoAddress(fs.readFileSync(f, 'utf8'));
   const CARGO = Object.fromEntries(meta.cargo.map((k) => [k.slug, k]));
   const path_ = cityCargoPagePath;
   const bundles = new Map();

@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CARRIER_FIELDS, carrierShardPath, slugify } from '../assets/js/datalayout.js';
 import { towMatch } from './towing-match.mjs';
+import { parseNoAddress } from './no-address.mjs';
 
 export const TOW_SLUG = 'towing-companies';
 export const TOW_STATE_MIN = { companies: 25, vi: 20 }; // plus MIN_ROWS listed fleets
@@ -38,7 +39,7 @@ export function loadTowing(DATA, meta) {
   for (let i = 0; i < meta.carrierShards; i++) {
     const f = path.join(DATA, carrierShardPath(i, meta).replace(/^data\//, ''));
     if (!fs.existsSync(f)) return null; // a partial release would undercount: no posts rather than wrong ones
-    const shard = JSON.parse(fs.readFileSync(f, 'utf8'));
+    const shard = parseNoAddress(fs.readFileSync(f, 'utf8'));
     for (const [dot, r] of Object.entries(shard)) {
       if (!Array.isArray(r)) continue;
       const m = towMatch(r[F.name], r[F.dba] || '');
