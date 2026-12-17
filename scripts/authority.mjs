@@ -150,9 +150,10 @@ export function cleanReason(s) {
  * Global phase: every authority status change dated in (from, asOf] (YYYYMMDD, the "new this week" window),
  * reduced to the authorities whose latest change in the window made them Inactive. One authority =
  * USDOT + docket + authority type. When the latest day holds both an Inactive and another status, the order
- * within the day is unknown, so the authority is left out (counted in stats.sameDay).
- * Returns { from, asOf, reasons: [clean reason text, sorted], rows: [[usdot, docket, type, date, reasonIndex]]
- * sorted by USDOT, docket, type }, where type is an index into MOTUS_TYPES or the text of a new type.
+ * within the day is unknown, so the authority is left out (counted in stats.sameDay, and its USDOT number
+ * kept in sameDayDots, one per authority, so each place counts only its own: sameDayForPlace).
+ * Returns { from, asOf, reasons: [clean reason text, sorted], sameDayDots, rows: [[usdot, docket, type, date,
+ * reasonIndex]] sorted by USDOT, docket, type }, where type is an index into MOTUS_TYPES or the text of a new type.
  */
 export async function fetchAuthChanges(soda, from, asOf) {
   const rows = await soda(AUTH_SOURCES.authHist.id, {
@@ -173,12 +174,12 @@ export function inactiveThisWeek(rows, from, asOf) {
     else if (date === cur.date) cur.list.push(r);
   }
   const stats = { changes: rows.length, authorities: byKey.size, inactive: 0, sameDay: 0 };
-  const picked = [];
+  const picked = [], sameDayDots = [];
   for (const key of [...byKey.keys()].sort()) {
     const x = byKey.get(key);
     const statuses = new Set(x.list.map((r) => r.op_auth_status));
     if (!statuses.has('Inactive')) continue;
-    if (statuses.size > 1) { stats.sameDay++; continue; }
+    if (statuses.size > 1) { stats.sameDay++; sameDayDots.push(x.dot); continue; }
     // Several Inactive rows on one day: the first reason in text order, so the pick never depends on row order.
     const reason = x.list.map((r) => cleanReason(r.reason)).sort()[0];
     picked.push([x.dot, x.docket, x.type, x.date, reason]);
@@ -187,7 +188,7 @@ export function inactiveThisWeek(rows, from, asOf) {
   const ri = new Map(reasons.map((t, i) => [t, i]));
   stats.inactive = picked.length;
   return {
-    from, asOf, reasons, stats,
+    from, asOf, reasons, stats, sameDayDots: sameDayDots.sort((a, b) => a - b),
     rows: picked.map(([dot, docket, type, date, reason]) => { const t = MOTUS_TYPES.indexOf(type); return [dot, docket, t >= 0 ? t : type, date, ri.get(reason)]; }),
   };
 }
@@ -211,4 +212,15 @@ export function revokedForPlace(rev, byDot) {
   });
   rows.sort((a, b) => (a[3] < b[3] ? 1 : a[3] > b[3] ? -1 : 0) || (b[4] ?? -1) - (a[4] ?? -1) || a[0] - b[0]);
   return rows;
+}
+
+/**
+ * State phase: how many of the week's same-day authorities (inactive and active again the same day, left
+ * out) belong to carriers in this place's census. Owner decision 2026-12-16: companies in no active census
+ * are not counted anywhere, so the national figure is the sum of the places'. null for a global part
+ * written before sameDayDots existed (the posts then leave the sentence out).
+ */
+export function sameDayForPlace(rev, byDot) {
+  if (!Array.isArray(rev.sameDayDots)) return null;
+  return rev.sameDayDots.filter((dot) => byDot.has(dot)).length;
 }

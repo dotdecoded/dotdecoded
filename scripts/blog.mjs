@@ -5,7 +5,7 @@
 // Dates: datePublished from scripts/published.json (x.firstPublished), dateModified the data date. Never "today".
 import fs from 'node:fs';
 import path from 'node:path';
-import { statePagePath, cityPagePath, rankingPagePath } from '../assets/js/paths.js';
+import { statePagePath, cityPagePath, rankingPagePath, crashPagePath, revokedPagePath } from '../assets/js/paths.js';
 import { slugify } from '../assets/js/datalayout.js';
 import { STATE_NAMES } from '../assets/js/states.js';
 
@@ -15,10 +15,13 @@ const PER_PAGE = 100;      // posts per index page (/blog/, /blog/page/2/, ...)
 const FEED_ITEMS = 50;     // newest posts in /feed.xml
 const RELATED = 4;         // links in "Related posts"
 const EXCERPT = 170;       // characters of the answer line shown in lists
+const FAULT = 'Crash reports do not show who was at fault.'; // kept on a cut crash excerpt (fault note under every crash number)
 const TOPICS = {
   safety: ['Safety', 'Trucking safety posts: out-of-service rates, crashes and the safest fleets'],
+  crashes: ['Crashes', 'Truck crash posts: where trucks and buses crash, by state and county'],
   fleets: ['Fleets', 'Trucking fleet posts: biggest fleets, miles and kinds of freight'],
   'new-companies': ['New companies', 'New trucking company posts: registrations by state and city'],
+  authority: ['Authority', 'Operating authority posts: trucking authority revoked or inactive each week'],
   'cdl-schools': ['CDL schools', 'CDL school posts: where to train for a commercial license'],
   states: ['States', 'Trucking posts by state'],
   cities: ['Cities', 'Trucking posts by city'],
@@ -30,9 +33,11 @@ const topicOf = (kind, slug) => ({
   state: 'states', hub: 'states', city: 'cities', cityList: 'safety', newWeek: 'new-companies', newUs: 'new-companies',
   schools: 'cdl-schools', schoolsCity: 'cdl-schools', schoolsHub: 'cdl-schools', cityCargo: 'fleets', towingUs: 'fleets', towing: 'fleets', towingCity: 'fleets',
   training: 'cdl-schools', trainingUs: 'cdl-schools',
+  crash: 'crashes', crashCounty: 'crashes', crashUs: 'crashes', revokedWeek: 'authority', revokedUs: 'authority',
 }[kind] || ((kind === 'ranking' || kind === 'national') ? (/safest|improved/.test(slug) ? 'safety' : 'fleets') : null));
 // Same-day order in lists: questions, national posts, weekly posts, state posts, then cities.
-const PRIORITY = { question: 0, national: 1, newUs: 1, hub: 1, schoolsHub: 1, newWeek: 2, state: 3, ranking: 4, schools: 4, city: 5, cityList: 6, schoolsCity: 6, cityCargo: 6, towingUs: 1, towing: 4, towingCity: 6, trainingUs: 1, training: 4 };
+const PRIORITY = { question: 0, national: 1, newUs: 1, hub: 1, schoolsHub: 1, newWeek: 2, state: 3, ranking: 4, schools: 4, city: 5, cityList: 6, schoolsCity: 6, cityCargo: 6, towingUs: 1, towing: 4, towingCity: 6, trainingUs: 1, training: 4,
+  crashUs: 1, crash: 4, crashCounty: 6, revokedUs: 1, revokedWeek: 2 };
 
 export function buildBlog(x) {
   const { ORIGIN, SITE, BUILT, YEAR, meta, NAT, states, heads, statePagesBuilt, statePages, NEIGHBORS, out, page, emit,
@@ -330,7 +335,7 @@ ${advice([`A city's count includes every company with its main address there, fr
       p, kind, st, slug, topic, lastmod,
       city: seg[0] === 'city' ? seg[2] : null,
       title: plain(html.match(/<h1>([\s\S]*?)<\/h1>/)?.[1] || ''),
-      excerpt: (() => { const t = plain(html.match(/<p class="answer">([\s\S]*?)<\/p>/)?.[1] || ''); return t.length > EXCERPT ? `${t.slice(0, EXCERPT).replace(/[\s,;:.]+\S*$/, '')}…` : t; })(),
+      excerpt: (() => { const t = plain(html.match(/<p class="answer">([\s\S]*?)<\/p>/)?.[1] || ''); return t.length > EXCERPT ? `${t.slice(0, EXCERPT).replace(/[\s,;:.]+\S*$/, '')}…${t.includes(FAULT) ? ` ${FAULT}` : ''}` : t; })(),
       pub: html.match(/"datePublished":"(\d{4}-\d{2}-\d{2})"/)?.[1] || BUILT,
     });
   }
@@ -370,15 +375,16 @@ ${list}
   // ---------------------------------------------------------------- topic hubs /blog/<topic>/
   const LABEL = { safest: 'Safest', 'safest-10-49': '10 to 49 trucks', 'safest-50-199': '50 to 199 trucks', 'safest-200-plus': '200+ trucks', 'most-improved': 'Most improved',
     'hazmat-safest': 'Hazmat', 'intrastate-safest': 'In-state', 'bus-safest': 'Bus', biggest: 'Biggest', 'miles-per-truck': 'Miles per truck', intrastate: 'In-state',
-    'new-this-week': 'New this week', 'cdl-schools': 'CDL schools', 'towing-companies': 'Towing', 'company-cdl-training': 'Company CDL training' };
+    'new-this-week': 'New this week', 'cdl-schools': 'CDL schools', 'towing-companies': 'Towing', 'company-cdl-training': 'Company CDL training',
+    'truck-crashes': 'Crashes', 'revoked-this-week': 'Authority this week' };
   const cityName = (e) => e.title.replace(/^.* in /, '').replace(/ \(\d{4}\)$/, '');
   const cap1 = (t) => t[0].toUpperCase() + t.slice(1);
-  const shortLabel = (e) => (e.kind === 'city' ? cityName(e) : e.kind === 'cityList' ? `Safest in ${cityName(e)}` : e.kind === 'cityCargo' || e.kind === 'towingCity' ? e.title.replace(/ \(\d{4}\)$/, '').replace(/, [A-Z]{2}$/, '') : e.kind === 'state' ? 'State post'
+  const shortLabel = (e) => (e.kind === 'crashCounty' ? e.title.replace(/ \(\d{4}\).*$/, '').replace(/^Truck crashes in /, '').replace(/, [^,]+$/, '') : e.kind === 'city' ? cityName(e) : e.kind === 'cityList' ? `Safest in ${cityName(e)}` : e.kind === 'cityCargo' || e.kind === 'towingCity' ? e.title.replace(/ \(\d{4}\)$/, '').replace(/, [A-Z]{2}$/, '') : e.kind === 'state' ? 'State post'
     : LABEL[e.slug] || (e.slug.startsWith('cargo-') ? cap1(e.title.replace(/^Biggest (.*?) (fleets|companies|carriers).*$/i, '$1').replace(/ in .*$/, '')) : e.title));
   // Order inside a state's cell: the state post, safety lists, work lists, cargo lists A to Z, then cities biggest first.
-  const ORDER = ['safest', 'safest-10-49', 'safest-50-199', 'safest-200-plus', 'most-improved', 'hazmat-safest', 'intrastate-safest', 'bus-safest', 'biggest', 'miles-per-truck', 'intrastate', 'new-this-week', 'cdl-schools', 'towing-companies', 'company-cdl-training'];
+  const ORDER = ['safest', 'safest-10-49', 'safest-50-199', 'safest-200-plus', 'most-improved', 'hazmat-safest', 'intrastate-safest', 'bus-safest', 'biggest', 'miles-per-truck', 'intrastate', 'new-this-week', 'revoked-this-week', 'cdl-schools', 'towing-companies', 'company-cdl-training', 'truck-crashes'];
   const cityIx = (e) => { const i = (statePages[e.st]?.cities || []).findIndex((cc) => cc.slug === e.city); return i < 0 ? 1e6 : i; };
-  const rank = (e) => (e.kind === 'state' ? -1 : e.kind === 'city' || e.kind === 'cityList' || e.kind === 'schoolsCity' ? 1000 + cityIx(e) : e.kind === 'cityCargo' || e.kind === 'towingCity' ? 1e7 + cityIx(e) : ORDER.includes(e.slug) ? ORDER.indexOf(e.slug) : 100);
+  const rank = (e) => (e.kind === 'state' ? -1 : e.kind === 'city' || e.kind === 'cityList' || e.kind === 'schoolsCity' ? 1000 + cityIx(e) : e.kind === 'cityCargo' || e.kind === 'towingCity' ? 1e7 + cityIx(e) : e.kind === 'crashCounty' ? 2e7 : ORDER.includes(e.slug) ? ORDER.indexOf(e.slug) : 100);
   for (const t of topics) {
     const p = topicPath(t), [label, h1] = TOPICS[t];
     const mine = posts.filter((e) => e.topic === t);
@@ -396,7 +402,8 @@ ${list}
     });
     const stN = order.length;
     const answer = `${int(mine.length)} posts${stN ? ` across ${stN} states and territories` : ''}, from FMCSA data as of ${DATE}.`;
-    const body = `${qs.length ? section('Questions answered', `<ol class="posts">${qs.map(postLi).join('\n')}</ol>`, 'questions') : ''}
+    const note = t === 'crashes' ? `<p class="muted">${FAULT}</p>\n` : '';
+    const body = `${note}${qs.length ? section('Questions answered', `<ol class="posts">${qs.map(postLi).join('\n')}</ol>`, 'questions') : ''}
 ${nat.length ? section('National posts', `<ol class="posts">${nat.map(postLi).join('\n')}</ol>`, 'national') : ''}
 ${rows.length ? section('Posts by state', `<p class="muted">${t === 'cities' ? 'The biggest cities of each state first; every city post is listed on its state post.' : 'Every post in this topic, state by state.'} Carriers: active carriers based in the state.</p>` + tbl(`${label} posts by state`, '<th class="l">State</th><th>Posts</th><th>Carriers</th><th class="l">Post links</th>', rows), 'states') : ''}
 ${section('Other topics', `<ul class="linklist">${topics.filter((o) => o !== t).map((o) => `<li><a href="${topicPath(o)}">${TOPICS[o][0]} <span>${int(topicCount(o))}</span></a></li>`).join('')}<li><a href="${BLOG}">All posts <span>${int(posts.length)}</span></a></li></ul>`, 'topics')}`;
@@ -411,6 +418,8 @@ ${section('Other topics', `<ul class="linklist">${topics.filter((o) => o !== t).
   // ---------------------------------------------------------------- related posts (bottom of every post) and home
   const nbOf = (st) => (NEIGHBORS[st] || '').split(' ').filter(Boolean);
   const qOf = (t) => qPosts.filter((e) => e.topic === t).map((e) => e.p);
+  const CRASH_Q = `${BLOG}which-states-have-the-most-truck-crashes/`; // skipped like any link when not built
+  const ofKind = (k) => posts.filter((o) => o.kind === k).map((o) => o.p); // newest first, the topic's fallback
   const cityOrder = {};
   for (const st of states) cityOrder[st] = (statePages[st]?.cities || []).map((cc) => cc.slug);
   const nearCities = (st, slug, k = 2) => { const l = cityOrder[st] || [], i = l.indexOf(slug); return [l[i - 1], l[i + 1], l[i + 2], l[i - 2]].filter(Boolean).slice(0, k); };
@@ -432,6 +441,11 @@ ${section('Other topics', `<ul class="linklist">${topics.filter((o) => o !== t).
       case 'towing': return [...nbOf(st).map((n) => rankingPagePath(n, e.slug)), rankingPagePath('US', e.slug), hub, ...qOf('fleets')];
       case 'towingCity': return [...nearCities(st, e.city, 4).map((c) => `${cityPagePath(st, c)}${e.slug}/`), rankingPagePath(st, e.slug), cityPagePath(st, e.city), ...qOf('fleets')];
       case 'training': return [...nbOf(st).map((n) => rankingPagePath(n, 'company-cdl-training')), rankingPagePath(st, 'cdl-schools'), rankingPagePath('US', 'company-cdl-training'), hub];
+      case 'crashUs': return [CRASH_Q, ...ofKind('crash'), ...qOf('safety')];
+      case 'crash': return [...nbOf(st).map(crashPagePath), crashPagePath('US'), CRASH_Q, hub, ...ofKind('crash')];
+      case 'crashCounty': return [crashPagePath(st), ...nbOf(st).map(crashPagePath), crashPagePath('US'), CRASH_Q, ...ofKind('crash')];
+      case 'revokedUs': return [...ofKind('revokedWeek'), newUsPath, ...qOf('new-companies'), ...ofKind('newWeek')];
+      case 'revokedWeek': return [...nbOf(st).map(revokedPagePath), revokedPagePath('US'), nw(st), hub, newUsPath, ...ofKind('revokedWeek')];
       case 'schoolsCity': return [rankingPagePath(st, 'cdl-schools'), ...nearCities(st, e.city).map((c) => cityPagePath(st, c)), hub];
       default: return [...qOf(e.topic), ...qPosts.map((q) => q.p)];
     }

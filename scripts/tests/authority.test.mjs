@@ -1,7 +1,7 @@
 // Tests for scripts/authority.mjs and the Motus 'M' entry in assets/js/datalayout.js. No network.
 // Run: node scripts/tests/authority.test.mjs
 import assert from 'node:assert/strict';
-import { buildAuthority, normDocket, fetchSuspensions, cleanReason, inactiveThisWeek, fetchAuthChanges, revokedForPlace } from '../authority.mjs';
+import { buildAuthority, normDocket, fetchSuspensions, cleanReason, inactiveThisWeek, fetchAuthChanges, revokedForPlace, sameDayForPlace } from '../authority.mjs';
 import { encodeCarrier, decodeCarrier, MOTUS_TYPES, usRevokedWeekPath } from '../../assets/js/datalayout.js';
 import { reasonShort, reasonKind, typeShort, revokedRow, revokedHead } from '../../assets/js/revoked-week.js';
 
@@ -95,6 +95,7 @@ assert.ok(!/@/.test(cleanReason('x by y@z.com and w@v.io')));
   assert.deepEqual(a.reasons, ['Involuntary Suspension: x', 'Out of Service', 'Voluntary Suspension']);
   assert.deepEqual(a.rows, [[1, 'MC1', 3, '20261210', 0], [1, 'MC1', 0, '20261212', 2], [4, 'MC4', 'Some New Type', '20261216', 1]]);
   assert.equal(a.stats.sameDay, 1);
+  assert.deepEqual(a.sameDayDots, [3], 'one USDOT per same-day authority');
   let q = null;
   await fetchAuthChanges(async (id, params) => { q = { id, params }; return rows; }, '20261209', '20261216');
   assert.equal(q.id, 'p9yb-q9bt');
@@ -104,6 +105,10 @@ assert.ok(!/@/.test(cleanReason('x by y@z.com and w@v.io')));
     [4, 'FOUR', 'B', '20261216', null, [['MC4', 'Some New Type', '20261216', 1]]],
     [1, 'ONE', 'A', '20261212', 3, [['MC1', 3, '20261210', 0], ['MC1', 0, '20261212', 2]]],
   ]);
+  // Same-day authorities count only for companies in the place's census (owner 2026-12-16); old global parts: null.
+  assert.equal(sameDayForPlace(a, byDot), 0);
+  assert.equal(sameDayForPlace(a, new Map([[3, {}]])), 1);
+  assert.equal(sameDayForPlace({ ...a, sameDayDots: undefined }, byDot), null);
 }
 
 // Labels and the shared row markup (assets/js/revoked-week.js)
