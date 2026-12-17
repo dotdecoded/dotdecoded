@@ -136,7 +136,9 @@ export function compareRates(host, { rows, caption }) {
       s += `<rect class="track" x="${m.l}" y="${by}" width="${pw}" height="${bh}"/>`;
       s += `<line class="grid-line" x1="${m.l}" x2="${m.l}" y1="${by - 2}" y2="${by + bh + 2}"/>`;
       if (r.value == null) {
-        s += `<text class="axis-text" x="${x(r.ref) + 8}" y="${by + 14}">Not enough inspections</text>`;
+        // Right of the national mark when it fits, else left of it (the label ran past the box on phones).
+        const right = x(r.ref) < W / 2;
+        s += `<text class="axis-text" x="${x(r.ref) + (right ? 8 : -8)}" y="${by + 14}"${right ? '' : ' text-anchor="end"'}>Not enough inspections</text>`;
       } else {
         s += `<path class="s1" d="${barPath(m.l, by, Math.max(2, x(r.value) - m.l), bh)}"/>`;
         s += `<text class="value-text" x="${x(r.value) + 6}" y="${by + 15}">${(r.value * 100).toFixed(1)}%</text>`;

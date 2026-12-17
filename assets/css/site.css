@@ -146,13 +146,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1rem 0; }
 .hdr-near { grid-area: near; margin: 0 !important; }
 .site-header .wrap:has(.hdr-near) { grid-template-columns: auto auto minmax(0, 1fr) auto auto; grid-template-areas: "logo nav cmd near toggle"; }
 .hdr-near i { width: .5rem; height: .5rem; border: 2px solid; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
-.drv-dock { position: fixed; left: 1rem; bottom: 1rem; z-index: 40; display: flex; gap: .5rem; }
-.drv-axle i { width: .9rem; height: .45rem; border: 2px solid; margin-bottom: .2rem; box-shadow: -.2rem .4rem 0 -.13rem, .3rem .4rem 0 -.13rem; }
-.ft-in .drv-axle, .consent-open .drv-dock { display: none; }
-@media (min-width: 1240px) { .drv-tab { position: fixed; left: 0; top: 42%; writing-mode: vertical-rl; transform: rotate(180deg); } }
-@media (max-width: 1239px) { .ft-in .drv-dock { display: none; } }
 @media (max-width: 939px) { .site-header .wrap:has(.hdr-near) { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "logo cmd near toggle" "nav nav nav nav"; } }
-@media (max-width: 860px) { .drv-dock { left: 0; right: 0; bottom: 0; padding: .4rem 1rem; background: var(--surface); border-top: 1px solid var(--line-2); } .drv-dock .btn { flex: 1; min-height: 2.75rem; background: var(--surface-2); color: var(--accent); border-color: var(--line-2); } }
 @media (max-width: 640px) { .hdr-near { justify-content: center; min-width: 2.75rem; } .hdr-near span, .wrap:has(.hdr-near) .theme-toggle span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
 .site-header { background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 30; }
 .site-header .wrap { display: flex; align-items: center; gap: .5rem 1.25rem; min-height: 52px; flex-wrap: wrap; }
@@ -201,8 +195,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1rem 0; }
 }
 @media (max-width: 359px) { .ft-cols { grid-template-columns: minmax(0, 1fr); } }
 
-/* Quick DOT lookup in the header where the header search box is hidden (860 px and under); the floating
-   button only shows on wider screens, so nothing floats over the text on a phone. */
+/* Quick DOT lookup in the header where the header search box is hidden (860 px and under); the right-edge
+   "Lookup" tab (core.js setupEdges) opens the same lookup at every width. */
 .hdr-lookup { display: none; }
 @media (max-width: 860px) {
   .site-header .hdr-lookup { display: inline-flex; grid-area: cmd; justify-self: end; align-items: center; gap: .45rem; background: var(--accent-fill); color: var(--accent-ink); border: 1px solid var(--accent-fill); border-radius: var(--radius); padding: .42rem .6rem; font: 700 .7rem/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; cursor: pointer; white-space: nowrap; }
@@ -210,7 +204,6 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1rem 0; }
   .hdr-lookup:focus-visible { outline: 2px solid var(--focus-on-accent); outline-offset: 2px; }
   .hdr-lookup i { position: relative; width: .55rem; height: .55rem; border: 2px solid currentColor; border-radius: 50%; margin: -.15rem .1rem 0 0; }
   .hdr-lookup i::after { content: ""; position: absolute; right: -.3rem; bottom: -.3rem; width: 2px; height: .35rem; background: currentColor; transform: rotate(-45deg); }
-  button.lookup-fab { display: none; }
 }
 
 /* ---------- buttons / forms */
@@ -395,7 +388,6 @@ details.table-view summary:hover { color: var(--accent); }
 details.table-view .table-wrap { margin-top: .5rem; border: 1px solid var(--line); }
 
 /* ---------- DOT lookup pop-up */
-.lookup-fab { position: fixed; right: 1rem; bottom: 1rem; z-index: 40; box-shadow: var(--shadow); }
 dialog.lookup { border: 1px solid var(--line-2); border-top: 2px solid var(--accent-fill); border-radius: var(--radius); padding: 0; width: min(520px, calc(100vw - 2rem)); background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg); }
 dialog.lookup::backdrop { background: var(--backdrop); }
 dialog.lookup form { padding: 1rem; }
@@ -459,7 +451,7 @@ dialog.lookup .close:hover { color: var(--text); }
     --good-ink: #00703a; --warn-ink: #6a5200; --bad-ink: #c0102a; --good-bg: #fff; --warn-bg: #fff; --bad-bg: #fff; --ref: #444; --grid: #fff; --inset: #fff; }
   :root[data-color="terminal"]:is([data-theme], *) { --accent: #8a4b00; --link: #8a4b00; --series-1: #c26a00; --series-2: #2a6fd6; --good: #1f9d55; --warn: #cfa500; --bad: #d5372e;
     --good-ink: #0b6b2c; --warn-ink: #5f4b00; --bad-ink: #a3231b; }
-  .lookup-fab, .hdr-lookup, .drv-dock, .hdr-near, .ft-cols, .site-nav, .searchbar, .cmd, .ticker, .theme-toggle { display: none !important; }
+  .hdr-lookup, .edge-tab, .hdr-near, .ft-cols, .site-nav, .searchbar, .cmd, .ticker, .theme-toggle { display: none !important; }
   .site-header { position: static; }
   .hero { background: var(--bg); }
 }
@@ -528,7 +520,6 @@ thead td { background: var(--surface-2); border-bottom-color: var(--line-2); }
 .consent p a { display: inline-block; min-height: 24px; }
 .consent-actions { display: flex; gap: .6rem; }
 .consent-actions .btn { min-height: 44px; min-width: 6.5rem; }
-body.consent-open .lookup-fab { display: none; }
 body.consent-open main { padding-bottom: 7rem; }
 .linkish { background: none; border: 0; padding: .3rem 0; min-height: 24px; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 @media print { .consent { display: none; } }
@@ -608,3 +599,26 @@ ol.facts li::marker { font: .85em var(--mono); color: var(--text-2); }
 .post > h1:first-child { margin-top: 1.5rem; }
 .post .src { margin-bottom: 1rem; }
 .sec .t td.nw { white-space: nowrap; }
+
+/* ---- Page chrome (core.js setupEdges, owner 2026-12-16): pull-out tabs on the left (driver tools) and right (lookup)
+   edges; the ticker band pinned to the bottom of the screen as the slim bar of moving figures, with go to
+   top / bottom at its end. All fixed, so they never move the page; body keeps room for the bar. Wide screens
+   (1240 px+, a margin beside the text) get labelled tabs; narrower ones a 1 rem handle inside the page
+   gutter, so nothing covers text. */
+body { padding-bottom: 29px; }
+.ticker { position: fixed; inset: auto 0 0; z-index: 39; display: flex; border: 0; border-top: 1px solid var(--line); }
+.ticker .wrap { flex: 1; min-width: 0; }
+.ticker .tk-live small { font-size: inherit; color: var(--text); }
+body.consent-open .ticker { display: none; }
+.edge-tab { position: fixed; top: 42%; right: 0; z-index: 40; width: 1rem; min-height: 4.5rem; padding: .5rem 0; background: var(--accent-fill); color: var(--accent-ink); border: 0; border-radius: var(--radius); font: 700 .58rem/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; cursor: pointer; writing-mode: vertical-rl; box-shadow: var(--shadow); }
+.edge-tab:hover { background: var(--accent-hover); }
+.edge-l { left: 0; right: auto; rotate: 180deg; }
+.edge-tab b { display: none; font: inherit; white-space: pre; }
+@media (min-width: 1240px) { .edge-tab { width: 2rem; padding: .9rem 0; font-size: .68rem; } .edge-tab b { display: inline; } }
+.bb-go { width: 2.5rem; background: none; color: var(--text); border: 0; border-left: 1px solid var(--line); cursor: pointer; }
+.bb-go:hover { color: var(--accent); }
+.edge-tab:focus-visible, .bb-go:focus-visible { outline: 2px solid; outline-offset: -3px; }
+.bb-go i { display: inline-block; width: .5rem; height: .5rem; border: solid; border-width: 2px 2px 0 0; rotate: -45deg; }
+.bb-dn i { rotate: 135deg; }
+.bb-at-top .bb-up, .bb-at-end .bb-dn { visibility: hidden; }
+@media (max-width: 640px) { .ticker .tk-live { display: flex; flex-direction: column; justify-content: center; font-size: .6rem; line-height: 1.2; } .ticker .pulse { display: none; } }

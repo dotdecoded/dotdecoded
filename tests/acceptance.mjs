@@ -636,7 +636,7 @@ async function checkPage(browser, p, vp, scheme) {
       body: document.body.innerText,
       main: main ? main.innerText : '',
       // page content: everything but the shared header, footer, status strip and dialogs (home keeps its data in the hero)
-      content: [...document.body.children].filter((el) => !el.matches('header, footer, .ticker, dialog, script, .skip, .lookup-fab')).map((el) => el.innerText || '').join('\n'),
+      content: [...document.body.children].filter((el) => !el.matches('header, footer, .ticker, dialog, script, .skip, .edge-tab, .btm-bar')).map((el) => el.innerText || '').join('\n'),
       carrierLinks: [...document.querySelectorAll('main a[href*="/carrier/"]')].length,
     };
   }).catch((e) => { fails.push(['evaluate', e.message]); return null; });

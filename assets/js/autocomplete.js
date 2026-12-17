@@ -1,10 +1,10 @@
 // Company-name autocomplete (combobox + listbox) and the "recent lookups" store.
 // Self-contained: attach it to any text input. It adds its own styles (theme variables only).
-// Data comes through core.js searchNames (the one reader of the search range files, on either layout;
+// Data comes through searchNames below (the one reader of the search range files, on either layout;
 // its getJSON cache means repeated keystrokes don't refetch). On the new layout the dropdown answers
 // short queries from the search index's top file (the biggest fleets) before reading a range file.
-import { searchNames, getJSON, getMeta, esc, int, nice, parseQuery, track } from './core.js';
-import { searchIndexPath, searchTreePath } from './datapaths.js';
+import { getJSON, getMeta, orEmpty, esc, int, nice, parseQuery, track } from './core.js';
+import { searchIndexPath, searchTreePath, searchPlan, searchPlanTree, searchRow, searchGroupPath } from './datapaths.js';
 import { recentLookups, rememberLookup } from './recent.js';
 
 // ---------------------------------------------------------------- matching
@@ -19,7 +19,7 @@ export const MAX_REAL_TRUCKS = 150000;
 const believable = (pu) => Number.isFinite(pu) && pu >= 0 && pu <= MAX_REAL_TRUCKS;
 
 /**
- * Ranked company-name suggestions. Rows come from core searchNames ([dot, name, dba, city, pu, st]).
+ * Ranked company-name suggestions. Rows come from searchNames ([dot, name, dba, city, pu, st]).
  * Order: exact name, name starts with the text, a word starts with it, contains it;
  * inside each group bigger fleets first; unclear truck counts (null in the data) sort last.
  * Returns [{ dot, name, dba, city, st, trucks }]: st is '' on the one-state layout,
@@ -295,4 +295,52 @@ export function attachAutocomplete(input, opts = {}) {
       input.removeAttribute('aria-activedescendant');
     },
   };
+}
+
+// ---------------------------------------------------------------- name search
+// The one reader of the search range files on either data layout (was in core.js until 2026-12-16; here
+// so pages that never search don't download it). Which files to read comes from datapaths.js.
+
+/**
+ * Name search. Returns rows [dot, name, dba, city, powerUnits, st] (st is undefined on the old
+ * one-state layout). Which files to read comes from datapaths.js, so this works on both layouts.
+ */
+export async function searchNames(q, limit = 60) {
+  const nq = norm(q);
+  if (!nq) return [];
+  const meta = await getMeta();
+  const indexPath = searchIndexPath(meta), treePath = searchTreePath(meta);
+  const tokens = nq.split(' ');
+  if (!indexPath) {
+    // Old layout: one file per first letter, sorted by fleet size.
+    const rows = await orEmpty(getJSON(searchPlan(q, null).files[0]));
+    if (!Array.isArray(rows)) return [];
+    const scored = [];
+    for (const r of rows) {
+      const n = norm(r[1]), d = norm(r[2]);
+      const hay = `${n} ${d}`;
+      if (!tokens.every((t) => hay.includes(t))) continue;
+      scored.push([n === nq || d === nq ? 0 : n.startsWith(nq) || d.startsWith(nq) ? 1 : 2, r]);
+      if (scored.length > 5000) break;
+    }
+    scored.sort((a, b) => a[0] - b[0]); // stable: keeps fleet-size order within a score
+    return scored.slice(0, limit).map((x) => x[1]);
+  }
+  // New layout: names sorted alphabetically and cut into equal-size files; read one or two of them. The
+  // two-level index (newer builds) costs a query about 1 to 2 KB of index instead of the whole flat list.
+  const plan = treePath ? await searchPlanTree(q, await getJSON(treePath), (g) => getJSON(searchGroupPath(g))) : searchPlan(q, await getJSON(indexPath));
+  const files = await Promise.all(plan.files.map((f) => getJSON(f).catch((e) => { if (e.status === 404) return []; throw e; })));
+  const seen = new Set(), scored = [];
+  for (const raw of files.flat()) {
+    const r = searchRow(raw);
+    if (seen.has(r.dot)) continue;
+    const n = norm(r.name), d = norm(r.dba);
+    if (!plan.partial && plan.prefix && !n.startsWith(plan.prefix) && !d.startsWith(plan.prefix)) continue;
+    const words = `${n} ${d}`.split(' ');
+    if (!tokens.every((t) => words.some((w) => w.startsWith(t)))) continue;
+    seen.add(r.dot);
+    scored.push([n === nq || d === nq ? 0 : n.startsWith(nq) || d.startsWith(nq) ? 1 : 2, r.pu == null ? -1 : r.pu, [r.dot, r.name, r.dba, r.city, r.pu, r.st]]);
+  }
+  scored.sort((a, b) => a[0] - b[0] || b[1] - a[1]); // best match first, then bigger fleets; unclear sizes last
+  return scored.slice(0, limit).map((x) => x[2]);
 }

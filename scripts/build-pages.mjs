@@ -235,7 +235,8 @@ const TICKER = (() => {
   const hs = [H_WEEK, H_YEAR].filter(Boolean).map((h) => [h, histRow(h, 'US')]).filter(([, o]) => o);
   if (hs.length) items.splice(5, 0, ...[['US carriers', 'carriers'], ['US trucks', 'powerUnits']].map(([k, f]) => `<span>${k}<b>${int(us[f])}</b>${hs.map(([h, o]) => chgCount(us[f], o[f], h).replace('<span class="dn dn-flat">', '<i class="dn">').replace(/<\/span>$/, '</i>')).join('')}</span>`));
   // One copy only, to keep pages light; static-page.js (core.js layout) adds the looping copy.
-  return `<span class="tk-live"><i class="pulse"></i>${SOURCE}</span><div class="tk-win"><div class="tk-track">${items.join('')}</div></div>`;
+  // The label carries the data date ("FMCSA data, as of Dec 16, 2026"): the band is the bottom bar (edge.js).
+  return `<span class="tk-live"><i class="pulse"></i>${SOURCE}<small> as of ${esc(longDate(BUILT).replace(/^([A-Z][a-z]{2})[a-z]*/, '$1'))}</small></span><div class="tk-win"><div class="tk-track">${items.join('')}</div></div>`;
 })();
 const plain = (h) => String(h).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
 
@@ -312,7 +313,6 @@ ${faqHtml}
 ${noindex ? '' : src}
 </main>
 ${footer()}
-<button class="btn lookup lookup-fab" type="button" aria-haspopup="dialog">Quick DOT lookup</button>
 </body>
 </html>
 `;

@@ -1,7 +1,7 @@
 // DOTDecoded shared helpers: data loading, formatting, layout, lookup pop-up, tables.
 // carriercodec.js (carrier files and record decoding for both data layouts) is loaded on the first company
-// lookup, datapaths.js (search files) on the first name search, so pages that never fetch a company or
-// search don't download them, and a company lookup never downloads the search paths. A failed load is retried.
+// lookup, autocomplete.js (name search) and datapaths.js (search files) on the first name search, so pages
+// that never fetch a company or search don't download them, and a company lookup never downloads the search paths. A failed load is retried.
 // Where the browser fetches data files: the dotdecoded/dotdecoded-data Pages site, which mirrors data/
 // (data/meta.json is served at DATA_BASE + 'meta.json'). The data is not in this site's Pages artifact.
 // Fallback if the custom domain fails: 'https://dotdecoded.github.io/dotdecoded-data/'. The deploy workflow and
@@ -16,10 +16,8 @@ const SCRIPT_V = 'dev';
 /** An asset path -> its stamped URL from the page's import map (scripts/stamp.mjs). */
 export const asset = (p) => { try { return import.meta.resolve(p); } catch { return p; } };
 
-let dataLayout = null, dataPaths = null;
+let dataLayout = null;
 const loadDataLayout = () => (dataLayout ||= import('./carriercodec.js').catch((e) => { dataLayout = null; throw e; }));
-// Search needs only the paths half of the layout (datapaths.js; scripts read both through datalayout.js).
-const loadDataPaths = () => (dataPaths ||= import('./datapaths.js').catch((e) => { dataPaths = null; throw e; }));
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -37,7 +35,7 @@ export function getJSON(path) {
   }
   return cache.get(path);
 }
-const orEmpty = (p) => p.catch((e) => { if (e.status === 404) return {}; throw e; });
+export const orEmpty = (p) => p.catch((e) => { if (e.status === 404) return {}; throw e; });
 
 export const getMeta = () => getJSON('data/meta.json');
 export const getState = (st) => getJSON(`data/states/${st}.json`);
@@ -83,52 +81,6 @@ export async function resolveNumber(p) {
     return dot ? getCarrier(dot) : null;
   }
   return null;
-}
-
-const norm = (s) => (s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
-
-/**
- * Name search. Returns rows [dot, name, dba, city, powerUnits, st] (st is undefined on the old
- * one-state layout). Which files to read comes from datapaths.js, so this works on both layouts.
- */
-export async function searchNames(q, limit = 60) {
-  const nq = norm(q);
-  if (!nq) return [];
-  const [meta, { searchPlan, searchPlanTree, searchRow, searchIndexPath, searchTreePath, searchGroupPath }] = await Promise.all([getMeta(), loadDataPaths()]);
-  const indexPath = searchIndexPath(meta), treePath = searchTreePath(meta);
-  const tokens = nq.split(' ');
-  if (!indexPath) {
-    // Old layout: one file per first letter, sorted by fleet size.
-    const rows = await orEmpty(getJSON(searchPlan(q, null).files[0]));
-    if (!Array.isArray(rows)) return [];
-    const scored = [];
-    for (const r of rows) {
-      const n = norm(r[1]), d = norm(r[2]);
-      const hay = `${n} ${d}`;
-      if (!tokens.every((t) => hay.includes(t))) continue;
-      scored.push([n === nq || d === nq ? 0 : n.startsWith(nq) || d.startsWith(nq) ? 1 : 2, r]);
-      if (scored.length > 5000) break;
-    }
-    scored.sort((a, b) => a[0] - b[0]); // stable: keeps fleet-size order within a score
-    return scored.slice(0, limit).map((x) => x[1]);
-  }
-  // New layout: names sorted alphabetically and cut into equal-size files; read one or two of them. The
-  // two-level index (newer builds) costs a query about 1 to 2 KB of index instead of the whole flat list.
-  const plan = treePath ? await searchPlanTree(q, await getJSON(treePath), (g) => getJSON(searchGroupPath(g))) : searchPlan(q, await getJSON(indexPath));
-  const files = await Promise.all(plan.files.map((f) => getJSON(f).catch((e) => { if (e.status === 404) return []; throw e; })));
-  const seen = new Set(), scored = [];
-  for (const raw of files.flat()) {
-    const r = searchRow(raw);
-    if (seen.has(r.dot)) continue;
-    const n = norm(r.name), d = norm(r.dba);
-    if (!plan.partial && plan.prefix && !n.startsWith(plan.prefix) && !d.startsWith(plan.prefix)) continue;
-    const words = `${n} ${d}`.split(' ');
-    if (!tokens.every((t) => words.some((w) => w.startsWith(t)))) continue;
-    seen.add(r.dot);
-    scored.push([n === nq || d === nq ? 0 : n.startsWith(nq) || d.startsWith(nq) ? 1 : 2, r.pu == null ? -1 : r.pu, [r.dot, r.name, r.dba, r.city, r.pu, r.st]]);
-  }
-  scored.sort((a, b) => a[0] - b[0] || b[1] - a[1]); // best match first, then bigger fleets; unclear sizes last
-  return scored.slice(0, limit).map((x) => x[2]);
 }
 
 // ---------------------------------------------------------------- formatting
@@ -179,27 +131,24 @@ export const carrierName = (c) => nice(c.dba || c.name);
  *  analytics used when pages were files like learn-mc-number.html, so reports stay comparable). */
 const pageType = (p) => p.replace(/^\/|\/$|\.html$/g, '').replace(/^tools\/(?=.)/, 'tool-').replace(/^rankings$/, 'ranking').replace(/\//g, '-') || 'index';
 
-/** The ticker band: a live label, then the items twice (the copy is aria-hidden) so the CSS scroll loops
- *  without a gap. Same markup as the band scripts/build-pages.mjs writes into the article pages. */
-export function tickerHtml(items) {
-  return `<span class="tk-live"><i class="pulse"></i>${SOURCE}</span><div class="tk-win"><div class="tk-track">${items.join('')}<span class="tk-dup" aria-hidden="true">${items.join('')}</span></div></div>`;
+/** The ticker band (pinned to the bottom of the screen, setupEdges): a live label with the data date, then the
+ *  items twice (the copy is aria-hidden) so the CSS scroll loops without a gap. Same markup as the band
+ *  scripts/build-pages.mjs writes into the article pages. */
+export function tickerHtml(items, asOf) {
+  return `<span class="tk-live"><i class="pulse"></i>${SOURCE}${asOf ? `<small> as of ${esc(asOf)}</small>` : ''}</span><div class="tk-win"><div class="tk-track">${items.join('')}<span class="tk-dup" aria-hidden="true">${items.join('')}</span></div></div>`;
 }
 
 export function layout(active) {
   // Pre-rendered pages (scripts/build-pages.mjs) ship their own header and footer; only wire them up.
   const pre = !!document.querySelector('.site-header');
+  const nav = (href, label, ...on) => `<a href="${href}"${on.includes(active) ? ' aria-current="page"' : ''}>${label}</a>`;
   if (!pre) document.body.insertAdjacentHTML('afterbegin', `
     <a class="skip" href="${location.pathname}#main">Skip to content</a>
-    <div class="ticker" aria-label="FMCSA data at a glance"><div class="wrap" id="ticker" tabindex="-1"><span class="tk-live"><i class="pulse"></i>${SOURCE}</span><div class="tk-win"><div class="tk-track"><span>Loading</span></div></div></div></div>
+    <div class="ticker" aria-label="FMCSA data at a glance"><div class="wrap" id="ticker" tabindex="-1">${tickerHtml(['<span>Loading</span>'])}</div></div>
     <header class="site-header"><div class="wrap">
       <a class="logo" href="/" aria-label="DOTDecoded home">DOT<span>Decoded</span></a>
       <nav class="site-nav" aria-label="Main">
-        <a href="/search/" ${active === 'search' ? 'aria-current="page"' : ''}>Search</a>
-        <a href="/states/" ${active === 'state' ? 'aria-current="page"' : ''}>States</a>
-        <a href="/rankings/" ${active === 'ranking' ? 'aria-current="page"' : ''}>Rankings</a>
-        <a href="/compare/" ${active === 'compare' ? 'aria-current="page"' : ''}>Compare</a>
-        <a href="/tools/" ${active === 'tools' || active === 'check' ? 'aria-current="page"' : ''}>Tools</a>
-        <a href="/learn/" ${active === 'learn' || active === 'about' ? 'aria-current="page"' : ''}>Learn</a>
+        ${nav('/search/', 'Search', 'search')}${nav('/states/', 'States', 'state')}${nav('/rankings/', 'Rankings', 'ranking')}${nav('/compare/', 'Compare', 'compare')}${nav('/tools/', 'Tools', 'tools', 'check')}${nav('/learn/', 'Learn', 'learn', 'about')}
       </nav>
       ${document.getElementById('q') || document.getElementById('hero-q') ? '' : `<form class="cmd" role="search" action="/search/">
         <label class="sr-only" for="cmd-q">Search by company name, USDOT or MC number</label>
@@ -220,7 +169,6 @@ export function layout(active) {
     if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
     e.preventDefault(); cmd.focus();
   });
-  if (!pre) document.body.insertAdjacentHTML('beforeend', `<button class="btn lookup lookup-fab" type="button" aria-haspopup="dialog">Quick DOT lookup</button>`);
   if (!pre) getMeta().then((m) => {
     $('#ticker').innerHTML = tickerHtml([
       ['Built', date(m.builtAt.slice(0, 10))],
@@ -229,11 +177,11 @@ export function layout(active) {
       ['Natl driver OOS', pct(m.national.driverOosRate)],
       ['Inspections', int(m.national.totalInsp)],
       ...m.states.map((s) => [`${s.st} carriers`, int(s.carriers)]),
-    ].map(([k, v]) => `<span>${esc(k)}<b>${esc(v)}</b></span>`)); }).catch(() => {});
+    ].map(([k, v]) => `<span>${esc(k)}<b>${esc(v)}</b></span>`), date(m.builtAt.slice(0, 10))); }).catch(() => {});
   // The built site has the footer in every page (scripts/build-pages.mjs). Served without it (the repo
   // root in a local preview), add the same markup, with the data date once meta.json is in.
   if (!$('.site-footer')) import('./footer.js').then(({ footerHtml, dataLine }) => {
-    $('.lookup-fab').insertAdjacentHTML('beforebegin', footerHtml());
+    $('main').insertAdjacentHTML('afterend', footerHtml());
     addColorPick();
     getMeta().then((m) => { $('#built-at').textContent = dataLine(date(m.builtAt.slice(0, 10))); }).catch(() => {});
   }).catch(() => {});
@@ -310,17 +258,16 @@ function setupVersion() {
 function setupLookup() {
   let mod = null;
   const load = () => (mod ||= import('./lookup.js').catch((e) => { mod = null; throw e; }));
-  for (const btn of $$('.lookup-fab, .hdr-lookup')) {
+  for (const btn of $$('.hdr-lookup')) {
     for (const ev of ['pointerenter', 'pointerdown', 'focus']) btn.addEventListener(ev, () => { load().catch(() => {}); }, { once: true });
     btn.addEventListener('click', () => { load().then((m) => m.openLookup()).catch((e) => console.error(e)); });
   }
 }
 
-// Driver tools: "Near me" in the header, Driver and Axle fix in a dock that hides at the footer (driver.js).
+// Driver tools: "Near me" in the header; the Driver tools drawer opens from the left-edge tab (setupEdges).
 function setupDriver() {
-  const b = (f, c, t, i = '<i aria-hidden="true"></i>') => `<button class="${c}" type="button" data-drv="${f}" aria-haspopup="dialog" aria-expanded="false">${i}${t}</button>`;
-  $('.theme-toggle').insertAdjacentHTML('beforebegin', b('openNear', 'hdr-near', '<span>Near me</span>').replace('>', ' aria-label="Trucking companies near me">'));
-  document.body.insertAdjacentHTML('beforeend', `<div class="drv-dock">${b('openDrawer', 'btn drv-tab', 'Driver', '')}${b('openAxle', 'btn drv-axle', 'Axle fix')}</div>`);
+  $('.theme-toggle').insertAdjacentHTML('beforebegin', '<button class="hdr-near" aria-label="Trucking companies near me" type="button" data-drv="openNear" aria-haspopup="dialog" aria-expanded="false"><i aria-hidden="true"></i><span>Near me</span></button>');
+  setupEdges();
   document.addEventListener('click', (e) => {
     const t = e.target.closest?.('[data-drv]');
     if (t) import('./driver.js').then((m) => m[t.dataset.drv](t)).catch((x) => console.error(x));
@@ -336,8 +283,47 @@ function setupDriver() {
   });
   const sh = () => { if ($('.table-wrap thead')) { removeEventListener('scroll', sh); import('./sticky-head.js').catch(() => {}); } };
   addEventListener('scroll', sh, { passive: true });
-  const ft = $('.site-footer');
-  if (ft && window.IntersectionObserver) new IntersectionObserver(([e]) => document.body.classList.toggle('ft-in', e.isIntersecting)).observe(ft);
+}
+
+// ---------------------------------------------------------------- page chrome
+// Owner 2026-12-16: pull-out tabs on the left edge (driver tools, driver.js) and the right edge (lookup and
+// checks, edge-act.js), a swipe in from either edge on touch screens, and the go to top / go to bottom
+// buttons at the end of the ticker band, which CSS pins to the bottom of the screen as the bar of moving
+// figures. What a click does (drawers, jumps, their events) is in edge-act.js, loaded on first use.
+// CLAUDE.md "Page chrome".
+const edgeAct = (f, ...a) => import('./edge-act.js').then((m) => m[f](...a)).catch((e) => console.error(e));
+
+function setupEdges() {
+  // The label is the accessible name: "Driver" / "Lookup" on the narrow handle, the full label on wide screens.
+  const tab = (s, label, more) => `<button class="edge-tab edge-${s}" type="button" aria-haspopup="dialog" aria-expanded="false">${label}<b> ${more}</b></button>`;
+  const go = (d, l) => `<button class="bb-go bb-${d}" type="button" aria-label="Go to ${l}"><i></i></button>`;
+  document.body.insertAdjacentHTML('beforeend', tab('l', 'Driver', 'tools') + tab('r', 'Lookup', 'and checks'));
+  $('.ticker')?.insertAdjacentHTML('beforeend', go('up', 'top') + go('dn', 'bottom'));
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest?.('.edge-tab, .bb-go');
+    if (t) edgeAct(t.matches('.bb-go') ? 'jump' : 'openEdge', t.matches('.edge-l, .bb-up') ? 'l' : 'r', 'tab');
+  });
+  // Top/bottom buttons show once the page is scrolled; each hides at its own end.
+  const paint = () => {
+    const max = document.documentElement.scrollHeight - innerHeight, c = document.body.classList;
+    c.toggle('bb-at-top', scrollY < 300);
+    c.toggle('bb-at-end', scrollY > max - 300 || max < innerHeight / 2);
+  };
+  addEventListener('scroll', paint, { passive: true });
+  paint();
+  // Swipe in from an edge opens that side's drawer; a swipe back toward its edge closes an open one.
+  let sx, sy, from = '';
+  addEventListener('touchstart', (e) => {
+    const t = e.touches[0], d = $('dialog[open]');
+    sx = t.clientX; sy = t.clientY;
+    from = e.touches.length > 1 ? '' : d ? (d.matches('.drv-drawer') ? 'xl' : d.matches('.look-drawer') ? 'xr' : '') : sx < 24 ? 'l' : sx > innerWidth - 24 ? 'r' : '';
+  }, { passive: true });
+  addEventListener('touchmove', (e) => {
+    if (!from) return;
+    const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy, s = from.slice(-1), x = from[0] === 'x', inward = s === 'l' ? dx : -dx;
+    if (Math.abs(dy) > 30 && Math.abs(dy) > Math.abs(dx)) from = '';
+    else if (x ? inward < -60 : inward > 40) { from = ''; edgeAct(x ? 'swipeClose' : 'openEdge', s, 'swipe'); }
+  }, { passive: true });
 }
 
 export function fail(err) {

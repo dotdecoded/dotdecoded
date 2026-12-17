@@ -1,0 +1,122 @@
+// What the page chrome's buttons do (core.js setupEdges loads this on the first tab click, swipe or top/bottom
+// click): open the left drawer (driver.js) or the right one (below: look up a company by USDOT or MC number,
+// the result opening in the Quick DOT lookup pop-up of lookup.js, search by name, the checks and compare),
+// send their open and close events, and jump to the top or bottom of the page. The right drawer's stylesheet
+// (side.css) loads on its first open. It shows no figures of its own, so it needs no source line.
+import { $, esc, parseQuery, track, asset } from './core.js';
+
+const DRAWER = { l: ['dialog.drv-drawer', 'driver', 'left'], r: ['dialog.look-drawer', 'lookup', 'right'] };
+const wired = new WeakSet();
+let how = '', opened = 0;
+
+/** Open a side drawer ('l' or 'r'); via is 'tab' or 'swipe'. */
+export async function openEdge(side, via) {
+  const tab = $(`.edge-${side}`);
+  if (side === 'l') await (await import('./driver.js')).openDrawer(tab);
+  else await openLook(tab);
+  const [sel, drawer, s] = DRAWER[side], d = $(sel);
+  if (!d?.open) return;
+  opened = Date.now();
+  track('side_drawer_open', { side: s, drawer, via });
+  if (wired.has(d)) return;
+  wired.add(d);
+  d.addEventListener('cancel', () => { how = 'escape'; });
+  d.addEventListener('click', (e) => { how = e.target === d ? 'overlay' : e.target.closest('.close') ? 'button' : how; }, { capture: true });
+  d.addEventListener('close', () => {
+    track('side_drawer_close', { side: s, drawer, how: how || 'other', seconds: Math.round((Date.now() - opened) / 1000) });
+    how = '';
+  });
+}
+
+/** Plug figures into the bottom bar (live-counters and the like), before the FMCSA figures: key -> HTML of
+ *  `<span>label<b>figure</b></span>` items, each with its own honest label; '' removes them. Use it as
+ *  `import('./edge-act.js').then((m) => m.barAdd('live', html))` once the ticker has its figures (pre-rendered
+ *  pages: at once; core.js views refill the band when meta.json is in, which drops plugged items). */
+export function barAdd(key, html) {
+  for (const el of document.querySelectorAll(`.ticker [data-bar="${key}"]`)) el.remove();
+  if (!html) return;
+  const tr = $('.ticker .tk-track');
+  if (tr) for (const box of [tr, $('.tk-dup', tr)]) box?.insertAdjacentHTML('afterbegin', `<i class="bb-plug" data-bar="${key}" style="display:contents;font-style:normal">${html}</i>`);
+}
+
+/** A swipe back toward the drawer's own edge closes it. */
+export function swipeClose() {
+  how = 'swipe';
+  $('dialog[open]')?.close();
+}
+
+/** Go to top ('l', the up button) or bottom; keyboard focus lands there too (the logo or the footer). */
+export function jump(side) {
+  const top = side === 'l', el = document.documentElement;
+  track('page_jump', { dir: top ? 'top' : 'bottom', from_pct: Math.round(100 * scrollY / Math.max(1, el.scrollHeight - innerHeight)) });
+  const go = () => scrollTo({ top: top ? 0 : el.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  go();
+  // Cards that load as they come near (the company view's violations) can grow the page during the scroll:
+  // follow the end up to 3 more times.
+  let n = 3;
+  const again = () => { if (scrollY + innerHeight < el.scrollHeight - 2 && n--) { go(); addEventListener('scrollend', again, { once: true }); } };
+  if (!top) addEventListener('scrollend', again, { once: true });
+  const to = top ? $('.site-header .logo') : $('.site-footer');
+  if (!to) return;
+  if (!top) to.tabIndex = -1;
+  to.focus({ preventScroll: true });
+}
+
+// ---------------------------------------------------------------- the right drawer
+
+let dlg = null, cssP = null;
+const loadCss = () => (cssP ||= new Promise((res) => {
+  const l = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: asset('/assets/css/side.css') });
+  l.onload = l.onerror = res;
+  document.head.append(l);
+}));
+
+const LINKS = [
+  ['/search/', 'Search companies by name', 'Every active carrier, by name, city or state.'],
+  ['/check/', 'Check a job offer', 'Does the company that offered you a job match an active carrier?'],
+  ['/broker-check/', 'Check a broker', 'Authority, bond and the dates on file.'],
+  ['/compare/', 'Compare two companies', 'Inspections, out-of-service rates and crashes side by side.'],
+  ['/saved/', 'Saved companies', 'The companies you saved on this device.'],
+];
+
+function build() {
+  document.body.insertAdjacentHTML('beforeend', `<dialog class="side-dlg look-drawer" aria-labelledby="look-t"><header><h2 id="look-t">Lookup and checks</h2><button class="close" type="button" aria-label="Close">×</button></header>
+<div class="side-body"><form class="look-form" role="search" novalidate><label for="look-q">USDOT, MC number or company name</label>
+<div class="searchbar"><input id="look-q" name="q" autocomplete="off" placeholder="e.g. 21800, MC123456 or a name"><button class="btn">Check</button></div>
+<p class="side-fine">A number opens the quick lookup; a name goes to search.</p></form>
+<nav class="side-links" aria-label="Lookup and checks">${LINKS.map(([href, t, d]) => `<a href="${href}"><b>${esc(t)}</b><span>${esc(d)}</span></a>`).join('')}</nav></div></dialog>`);
+  dlg = $('dialog.look-drawer');
+  $('.close', dlg).addEventListener('click', () => dlg.close());
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener('close', () => {
+    const o = dlg.opener;
+    if (!o) return;
+    o.setAttribute('aria-expanded', 'false');
+    if (o.isConnected && o.getClientRects().length) o.focus();
+  });
+  $('form', dlg).addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = $('#look-q').value.trim();
+    if (!v) return;
+    const p = parseQuery(v);
+    if (p.type === 'name') { location.href = `/search/?q=${encodeURIComponent(p.q)}`; return; }
+    // The number goes through the same pop-up as the header Lookup button (one lookup, one result card).
+    import('./lookup.js').then((m) => {
+      m.openLookup();
+      const i = $('#lookup-q');
+      i.value = v;
+      i.form.requestSubmit();
+    }).catch((x) => console.error(x));
+  });
+}
+
+/** Open the drawer (building it the first time); focus goes to the field. */
+export async function openLook(opener) {
+  await loadCss();
+  if (!dlg) build();
+  dlg.opener = opener || null;
+  opener?.setAttribute('aria-expanded', 'true');
+  for (const o of document.querySelectorAll('dialog[open]')) if (o !== dlg) o.close();
+  if (!dlg.open) dlg.showModal();
+  $('#look-q').focus();
+}

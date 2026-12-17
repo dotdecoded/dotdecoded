@@ -5,6 +5,7 @@ The short checklist. Features, their data and the book's warnings are in docs/RO
 commit, and new work gets an item here before it starts. Updated 2026-12-16.
 
 ## Work in progress (helpers' branches; each is ticked here with its date when the coordinator merges it)
+- [x] (2026-12-16) `side-tabs` (owner: driver tools and axle fix pulled from the side, not a sticky bottom bar; moving numbers at the bottom; go to top and bottom): left-edge Driver tools tab and drawer, right-edge Lookup and checks tab and drawer (replaces the floating lookup button), swipe from either edge on touch, the ticker band pinned to the bottom as the bar of moving figures with its data date, go to top / bottom buttons, events `side_drawer_open`, `side_drawer_close`, `page_jump`, `barAdd` for live-counters (CLAUDE.md "Page chrome"). Name search moved from core.js to autocomplete.js so first visits did not grow
 - [x] (2026-12-16) `revoked-week` (merged in `release-7`): #21 trucking authority revoked or inactive this week, national and state posts (Motus AuthHist `p9yb-q9bt`)
 - [x] (2026-12-16) `page-weight` (merged in `release-7`): acceptance budget failures (check and company views over budget because of the carrier shard; built assets served without comment lines)
 - [x] (2026-12-16) `city-cargo`: #6 city x cargo posts, merged (1,551 posts, tighter bar chosen by the owner)

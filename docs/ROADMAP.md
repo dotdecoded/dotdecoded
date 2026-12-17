@@ -29,6 +29,7 @@ Where the book and a later owner decision disagree, the decision wins. Read "Dec
 | f | **Hosting: still GitHub Pages.** | The book says GitHub Pages terms do not allow running an online business there and recommends Cloudflare Pages once ads or money start. **Open owner decision: must be settled before adding ads, paid listings, featured spots or any income.** |
 | g | **Tables**: every data table sorts by clicking its column headers; on small screens tables never hide columns, they scroll sideways in their own box with the first column and the header row kept in view (2026-12-15, **done**, branch `sortable-tables`). | The book's phone tables that drop secondary columns. |
 | h | **Colour themes (2026-12-16)**: the default palette is "market", a finance-portal look (white, deep violet accent, market green and red), with a dark variant; the amber terminal palette stays as the alternative, picked in the footer. Colours only: no other site's name, logo or fonts. | Decision c: the look stays a data desk (ticker, mono figures, dense tables); amber is no longer the default. |
+| i | **Page chrome (2026-12-16, done)**: driver tools open from a tab on the left edge, lookup and checks from one on the right (tap or swipe from the edge), the ticker band is a bar of moving figures pinned to the bottom of the screen, with go to top and go to bottom buttons. No bottom tool dock, no floating lookup button (CLAUDE.md "Page chrome"). | Row e's bottom dock and the top ticker band position. |
 
 ## Open owner decisions
 

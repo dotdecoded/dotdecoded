@@ -114,7 +114,7 @@ ${GOAL}`);
     const b = e.target.closest('button[data-go], button[data-open]');
     if (!b) return;
     if (b.dataset.go) document.getElementById(b.dataset.go).scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    else if (b.dataset.open === 'axle') openAxle($('.drv-axle'));
+    else if (b.dataset.open === 'axle') openAxle($('.edge-l'));
     else openNear($('.hdr-near'));
   });
   const sel = $('#drv-st', drawer), card = $('.drv-card', drawer);
