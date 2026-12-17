@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DAY, RATE_DAYS, integrate, valueAt, newCoEstimate, monthlyEstimate, makeEstimates, checkEstimates, historyEstimates, mergeChecks, offBy, browserSpec, estimateInputs, MONTHLY } from '../estimates.mjs';
 import { CARRIER_FIELDS } from '../../assets/js/datalayout.js';
-import { periodText, offText, latestChecks, liveBand, accuracyHtml } from '../live-pages.mjs';
+import { periodText, offText, latestChecks, liveBand, accuracyHtml, inlinePaint, fnSource } from '../live-pages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const T = (s) => Date.parse(`${s}T00:00:00Z`);
@@ -35,6 +35,23 @@ assert.equal(valueAt(m, T('2027-06-01')), 620);                  // stopped at e
 for (let i = 0; i < 500; i++) {
   const now = T('2026-11-25') + Math.random() * 90 * DAY;
   assert.equal(browserValueAt(m, now), valueAt(m, now), `browser and build agree at ${new Date(now).toISOString()}`);
+}
+
+// The inline script after the home band (first paint shows the estimate): the same functions as live-count.js,
+// whitespace aside, and it writes the same numbers, tag and year as the module would.
+const inline = inlinePaint(src);
+assert.ok(inline.startsWith('<script>') && !/<\/script>[\s\S]/.test(inline.slice(0, -9)));
+for (const f of ['valueAt', 'paint']) assert.ok(inline.includes(fnSource(src, f).replace(/\n\s*/g, '')), `inline ${f} is the module's`);
+{
+  const body2 = inline.slice('<script>(()=>{'.length, inline.indexOf('const e=document'));
+  const [inlineValueAt, inlinePaintFn] = new Function(`${body2}; return [valueAt, paint];`)();
+  for (let i = 0; i < 200; i++) { const now = T('2026-11-25') + Math.random() * 400 * DAY; assert.equal(inlineValueAt(m, now), valueAt(m, now)); }
+  const cell = { textContent: '1,000', parentElement: { querySelector: () => yr } }, yr = { textContent: '2026' }, tag = { textContent: 'Actual' };
+  const el = { querySelector: (q) => (q === '[data-id="x"]' ? cell : null), querySelectorAll: () => [tag] };
+  inlinePaintFn(el, { m: [{ ...m, id: 'x' }] }, T('2026-12-11'));
+  assert.deepEqual([cell.textContent, tag.textContent, yr.textContent], ['1,100', 'Estimate now', '2026']);
+  inlinePaintFn(el, { m: [{ ...m, id: 'x' }] }, T('2027-01-03'));
+  assert.deepEqual([cell.textContent, yr.textContent], ['40', '2027']);
 }
 
 // Monthly metrics: 24 months, the same month a year earlier times the trend.
