@@ -189,10 +189,17 @@ export function layout(active) {
   }).catch(() => {});
   setupLookup();
   setupDriver();
-  // The road in the side gutters (road.js): only at 1600 px and wider, after load and idle (CLAUDE.md "Page chrome: the road").
-  const wq = matchMedia('(min-width: 1600px)'), gut = () => wq.matches && (self.requestIdleCallback || setTimeout)(() => import('./road.js').catch(() => {}));
+  // The road in the side gutters (road.js), after load and idle, only when each gutter beside the content column
+  // holds the one-lane road (EDGE + GAP + SLIM in road.js: 112 px), measured here first so nothing loads otherwise
+  // (CLAUDE.md "Page chrome: the road"). A window widened later loads it then.
+  const gut = () => {
+    const r = $('.site-header .wrap')?.getBoundingClientRect();
+    if (!r || Math.min(r.left, document.documentElement.clientWidth - r.right) < 112) return;
+    removeEventListener('resize', gut);
+    (self.requestIdleCallback || setTimeout)(() => import('./road.js').catch(() => {}));
+  };
   if (document.readyState === 'complete') gut(); else addEventListener('load', gut, { once: true });
-  wq.addEventListener?.('change', gut);
+  addEventListener('resize', gut, { passive: true });
   // Inspection calendar alert under the header (blitz.js; the bar is in the page HTML, written by build-pages).
   // (layout() has a local `track` for the ticker strip: pass the analytics sender by another name.)
   if (document.getElementById('blitz')) import('./blitz.js').then((m) => m.mountBlitz(sendEvent)).catch(() => {});

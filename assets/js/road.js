@@ -1,7 +1,8 @@
 // The road in the side gutters (owner 2026-12-17: "on wider screen the left and right side are empty, we can
 // have an animation of trucks ... on the road"). Decoration only: aria-hidden, no pointer events, no data
-// fetch. core.js imports this module after load and idle, and only once the screen is 1,600 px or wider, so
-// phones and laptops never download it. Two one-way roads, like the two sides of a divided highway with the
+// fetch. core.js imports this module after load and idle, and only when both gutters beside the content
+// column have room for at least the one-lane road (owner 2026-12-17: laptops too, whenever the sides are
+// empty), so phones and narrow windows never download it. Two one-way roads, like the two sides of a divided highway with the
 // page as the median: the left one runs down, the right one up. Each vehicle is a flat top-down SVG whose
 // lane track slides with a transform animation (compositor only, nothing else animates). The layer sits at
 // z-index -1 under every band of the page (header, alert, hero, footer, bottom bar), with body made
@@ -9,7 +10,10 @@
 // never cover text. Paused while the tab is hidden; parked (paused mid-road) for prefers-reduced-motion;
 // hidden in print, while the cookie banner is open, and when the gutter is narrower than the road.
 // Colours come only from theme tokens (CLAUDE.md "Page chrome: the road").
-const MIN_W = 1600, ROAD = 120, EDGE = 56, GAP = 24;
+// Road widths: two lanes (ROAD) where the gutter allows, else one lane (SLIM); EDGE keeps clear of the edge
+// tabs (2rem from 1,240 px, a 1rem handle below; wider ones are measured), GAP of the content column. core.js loads this module only
+// when SPACE fits on both sides; keep the two in step.
+const ROAD = 120, SLIM = 56, EDGE = 40, GAP = 16;
 const mix = (v, p) => `color-mix(in srgb,var(--${v}) ${p}%,var(--bg))`;
 const CSS = `html.rd-on body{background:transparent}
 .rd{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.9}
@@ -18,14 +22,18 @@ const CSS = `html.rd-on body{background:transparent}
 .rd-s{position:absolute;inset:0 12px;overflow:hidden;background:repeating-linear-gradient(${mix('text', 20)} 0 18px,transparent 0 46px) 50% 0/2px 100% no-repeat,${mix('text', 6)};border:2px solid ${mix('text', 16)};border-width:0 2px}
 .rd-dn .rd-s{border-right-color:${mix('warn', 50)}}
 .rd-up .rd-s{border-left-color:${mix('warn', 50)}}
-.rd-t{position:absolute;top:0;height:100%;width:22px;animation:rd-go var(--d) linear var(--l) infinite}
+.rd-t{position:absolute;left:var(--x);top:0;height:100%;width:22px;animation:rd-go var(--d) linear var(--l) infinite}
 .rd-up .rd-t{animation-direction:reverse}
 .rd-t svg{position:absolute;bottom:100%;left:0;width:22px;overflow:visible}
 .rd-up svg{rotate:180deg}
 @keyframes rd-go{to{transform:translateY(calc(100% + 110px))}}
 .rd-p .rd-t{animation-play-state:paused}
 @media (prefers-reduced-motion:reduce){.rd-t{animation-play-state:paused}}
-@media print,(max-width:${MIN_W - 1}px){.rd{display:none}}
+@media print{.rd{display:none}}
+.rd-n .rd-r{width:${SLIM}px}
+.rd-n .rd-s{inset:0 6px;background:${mix('text', 6)}}
+.rd-n .rd-t{left:9px}
+.rd-n .rd-f,.rd-n .rd-sg{display:none}
 .rd-sg{position:absolute;top:14px;left:2px;right:2px;z-index:1;padding:4px 3px;background:var(--good-bg);color:var(--good-ink);border:1px solid ${mix('good', 55)};text-align:center;font:600 .6rem/1.25 var(--mono);letter-spacing:.03em}
 .rd-sg b{display:block;font-size:.72rem}
 .rd-sg small{display:block;margin-top:2px;font:400 .55rem/1.2 var(--font);letter-spacing:0}
@@ -57,7 +65,7 @@ const LANES = {
   dn: [['box', 9, 38, 0], ['tank', 9, 38, -19], ['flat', 55, 25, -6], ['bus', 55, 25, -18.5]],
   up: [['hazmat', 55, 34, -4], ['truck', 55, 34, -21], ['box', 9, 23, -11], ['flat', 9, 23, -22.5]],
 };
-const road = (d, sign) => `<div class="rd-r rd-${d}"><div class="rd-s">${LANES[d].map(([k, x, s, l]) => `<div class="rd-t" style="left:${x}px;--d:${s}s;--l:${l}s">${svg(k)}</div>`).join('')}</div>${sign}</div>`;
+const road = (d, sign) => `<div class="rd-r rd-${d}"><div class="rd-s">${LANES[d].map(([k, x, s, l]) => `<div class="rd-t${x === (d === 'dn' ? 55 : 9) ? ' rd-f' : ''}" style="--x:${x}px;--d:${s}s;--l:${l}s">${svg(k)}</div>`).join('')}</div>${sign}</div>`;
 
 // A gantry sign over each road with a figure the page already shows in its ticker, with its date and source
 // (never fetched, never invented); no sign when the page lacks the figure or the date.
@@ -94,15 +102,24 @@ function place() {
   for (const x of [...document.querySelectorAll(`.drv-dock, .lookup-fab${pin ? ', .ticker' : ''}`)].map((e) => e.getBoundingClientRect())) {
     if (x.height && x.top > vh / 2) b = Math.max(b, vh - x.top);
   }
-  const fl = l - EDGE - GAP - ROAD, fr = vw - r - EDGE - GAP - ROAD;
-  const on = innerWidth >= MIN_W && fl >= 0 && fr >= 0;
+  // Two lanes when both gutters hold one, one lane (fast lane and signs hidden) when they hold the slim road.
+  // Edge tabs: clear the widest one on each side, at least EDGE.
+  let el0 = EDGE, er0 = EDGE;
+  for (const x of [...document.querySelectorAll('.edge-tab, .drv-tab')].map((e) => e.getBoundingClientRect())) {
+    if (!x.width) continue;
+    if (x.left < 4) el0 = Math.max(el0, x.right + 8);
+    if (x.right > vw - 4) er0 = Math.max(er0, vw - x.left + 8);
+  }
+  const al = l - el0 - GAP, ar = vw - r - er0 - GAP, m = Math.min(al, ar), W = m >= ROAD ? ROAD : m >= SLIM ? SLIM : 0;
+  const on = W > 0;
+  el.classList.toggle('rd-n', W === SLIM);
   el.hidden = !on;
   document.documentElement.classList.toggle('rd-on', on);
   if (!on) return;
   el.style.setProperty('--t', `${t + 8}px`);
   el.style.setProperty('--b', `${b + 12}px`);
-  rl.style.left = `${EDGE + fl / 2}px`;
-  rr.style.left = `${r + GAP + fr / 2}px`;
+  rl.style.left = `${el0 + (al - W) / 2}px`;
+  rr.style.left = `${r + GAP + (ar - W) / 2}px`;
 }
 let f = 0;
 addEventListener('resize', () => { cancelAnimationFrame(f); f = requestAnimationFrame(place); });
