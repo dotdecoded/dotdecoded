@@ -39,7 +39,7 @@ import { createDriverLists, trainingPagePath } from './driver-lists.mjs';
 import { createCalendar, CAL_PATH } from './inspection-calendar.mjs';
 import { estimateInputs, makeEstimates, checkEstimates, mergeChecks, browserSpec } from './estimates.mjs';
 import { liveBand, accuracyHtml } from './live-pages.mjs';
-import { suspectSize, BADGE_TITLE } from '../assets/js/badge-rule.js';
+import { suspectSize, BADGE_PILL } from '../assets/js/badge-rule.js';
 import { loadBadgeSet } from './badge-set.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -117,9 +117,10 @@ if (BADGE) {
   console.log(`safety badge: ${int(BADGE.total)} of ${int(BADGE.carriers)} companies qualify (${top}; GA ${int(BADGE.byState.GA || 0)}, TX ${int(BADGE.byState.TX || 0)}, VT ${int(BADGE.byState.VT || 0)}), read in ${((Date.now() - t0Badge) / 1000).toFixed(1)} s`);
 } else console.log('safety badge: no carrier shards in this release (data layout 2 needed), list tables carry no badge marks');
 const hasBadge = (dot) => !!BADGE?.dots.has(Number(dot));
-const SB_MARK = ' <span class="sb" role="img" aria-label="Safety badge">✓</span>'; // about 60 bytes a marked row
+// The pill (badge-rule.js BADGE_PILL, about 95 bytes a marked row); site.css tints the row through tr:has(.sb).
+const SB_MARK = ` ${BADGE_PILL}`;
 const badgeMark = (dot) => (hasBadge(dot) ? SB_MARK : '');
-const badgeLegend = (dots) => (dots.some(hasBadge) ? `<p class="muted tbl-foot"><span class="sb" aria-hidden="true">✓</span> ${BADGE_TITLE} (${SAFE.minPowerUnits}+ trucks, ${SAFE.minDriverInsp}+ driver and ${SAFE.minVehicleInsp}+ vehicle inspections, no out-of-service order, not rated Unsatisfactory). <a href="/about/#badge">The rule</a></p>` : '');
+const badgeLegend = (dots) => (dots.some(hasBadge) ? `<p class="muted tbl-foot sb-legend">${BADGE_PILL} Better than national out-of-service rates: ${SAFE.minPowerUnits}+ trucks, ${SAFE.minDriverInsp}+ driver and ${SAFE.minVehicleInsp}+ vehicle inspections, both rates at or below national, no out-of-service order, not rated Unsatisfactory. Not an FMCSA endorsement. <a href="/about/#badge">The rule</a></p>` : '');
 const carrierCell = (r, city) => `<a rel="nofollow" href="${carrierUrl(r[R.dot])}">${esc(nice(r[R.name]))}</a>${badgeMark(r[R.dot])}<br><small>USDOT ${r[R.dot]}${city ? `, ${esc(nice(r[R.city]))}` : ''}</small>`;
 const ratingCell = (r) => esc(RATING[r[R.rating]] || 'None');
 const fine = (r) => r[R.pu] > 0 && !suspectSize(r[R.pu], r[R.drv], r[R.vi] + r[R.di]);

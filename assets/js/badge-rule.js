@@ -9,6 +9,14 @@ export const BADGE_MIN = { minPowerUnits: 10, minDriverInsp: 20, minVehicleInsp:
 /** The visible name of the badge. Facts only: never an endorsement, never "safe". */
 export const BADGE_TITLE = 'Safety badge: better than national out-of-service rates';
 
+/** The badge itself, one markup everywhere (tables, legend, pop-up, company view, check): a green pill whose
+ *  shield icon is a CSS mask in site.css (no SVG in the HTML), the words as text, the rule summary as a title.
+ *  Short on purpose: it appears about 25,000 times across the generated posts. */
+export const BADGE_PILL = `<b class="sb" title="${BADGE_TITLE}">Safety badge</b>`;
+
+/** The sentence beside the pill (pop-up, company view): what it means and the rule's link. */
+export const BADGE_LINE = `${BADGE_PILL} Better than national out-of-service rates. <a href="/about/#badge">The rule</a> (not an FMCSA endorsement).`;
+
 /**
  * Self-reported fleet sizes contain typos (e.g. 100,001 trucks and 4 drivers).
  * Sizes that cannot be real are never ranked, summed or badged.
