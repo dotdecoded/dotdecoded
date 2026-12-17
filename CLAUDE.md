@@ -236,13 +236,13 @@ GitHub Pages serves `/assets/` with a 4 hour max-age and the file names carry no
    **Recorded dates and Near me coordinates (since 2026-12-16, automatic).** Before the page build the deploy runs
    `build-city-coords.mjs _site/data` (Gazetteer zips cached by `actions/cache`, key `gazetteer-2024`; not fatal: on a
    failed download it warns and keeps the committed `scripts/city-coords.json`), and it builds pages with `--record`,
-   so new post paths get the data date (`meta.builtAt`) in `scripts/published.json`. Both files go to an artifact
+   so new post paths get the data date (`meta.builtAt`) in `scripts/published.json`. The three files go to an artifact
    `recorded-<attempt>`. Then the job `record` (`needs: deploy`, so only after a successful deploy; `permissions:
    contents: write` on that job only, the rest of the workflow stays `contents: read`; concurrency `record-dates`)
    checks out the newest `main`, merges with `scripts/merge-published.mjs <incoming> scripts/published.json <dataDate>`
    (a path keeps its earliest date; it fails on any date after the data date, the feed rule `pubDate <= data date`;
-   canonical one-line output, same input same bytes), copies `city-coords.json` only if the deploy regenerated it,
-   stages only those two files (fails if anything else is staged) and pushes a `github-actions[bot]` commit
+   canonical one-line output, same input same bytes), copies `city-coords.json` and `school-coords.json` (CDL schools
+   near you) only if the deploy regenerated them, stages only those three files (fails if anything else is staged) and pushes a `github-actions[bot]` commit
    "Recorded: first-publish dates and Near me coordinates for <tag>" to `main`, only when something changed (up to 4
    tries, re-merging on a fresh `main` if the push was rejected). **No deploy loop**: a push made with `GITHUB_TOKEN`
    never starts a workflow, and none is needed: the deploy that just ran already showed those dates (an unrecorded
