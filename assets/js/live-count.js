@@ -5,7 +5,6 @@
 // Reduced motion: no ticking every second, the value updates once a minute. Nothing is sent to analytics.
 import { asset } from './core.js';
 
-const nf = new Intl.NumberFormat('en-US');
 let specP = null;
 const getSpec = () => (specP ||= fetch(asset('/assets/live/estimates.json')).then((r) => {
   if (!r.ok) throw new Error(`estimates ${r.status}`);
@@ -26,35 +25,46 @@ export function valueAt(m, now) {
 }
 
 /**
- * Starts the counters in el. Home band: el holds the tiles (values with data-id) and data-spec.
- * compact: el is emptied and gets one line, "<short label> <value>" per counter and a source line.
+ * Writes the current estimate into el: every [data-id] value, the year label, and the "Estimate now" tag.
+ * build-pages also inlines this function and valueAt (copied from this file as text) right after the home
+ * band, so the first paint already shows the estimate and a refresh never drops back to the actual.
+ */
+export function paint(el, spec, now) {
+  const nf = new Intl.NumberFormat('en-US'), y = new Date(now).getUTCFullYear();
+  for (const m of spec.m) {
+    const c = el.querySelector(`[data-id="${m.id}"]`);
+    if (!c) continue;
+    const v = nf.format(valueAt(m, now));
+    if (c.textContent !== v) c.textContent = v;
+    const yr = c.parentElement.querySelector('.lc-y');
+    if (yr && y > m.y && now > m.t) yr.textContent = String(y);
+  }
+  for (const b of el.querySelectorAll('.lc-s b')) b.textContent = 'Estimate now';
+}
+
+/**
+ * Starts the counters in el. Home band: el holds the tiles (values with data-id) and data-spec; the inline
+ * copy of paint() has already written the estimate, so this only keeps it moving.
+ * compact: el is emptied and gets one line, "<short label> <value>" per counter and a source line, already
+ * at the current estimate (never the actual) when it is first shown.
  * Returns a stop function.
  */
 export async function mountLiveCounters(el, { compact = false, spec = null } = {}) {
   spec ||= el.dataset.spec ? JSON.parse(el.dataset.spec) : await getSpec();
   if (compact) {
-    el.textContent = '';
+    const frag = document.createDocumentFragment();
     for (const m of spec.m) {
       const s = document.createElement('span'), y = document.createElement('span'), b = document.createElement('b');
       s.className = 'lc1'; y.className = 'lc-y'; y.textContent = m.y; b.dataset.id = m.id;
-      s.append(`${m.s} `, y, ' ', b); el.append(s);
+      s.append(`${m.s} `, y, ' ', b); frag.append(s);
     }
     const a = document.createElement('a');
     a.className = 'lc1 lc-src'; a.href = '/about/#estimates'; a.textContent = `Estimates, ticking at the recent rate. ${spec.src}`;
-    el.append(a);
-  } else {
-    for (const s of el.querySelectorAll('.lc-s b')) s.textContent = 'Estimate now';
+    frag.append(a);
+    paint(frag, spec, Date.now());
+    el.replaceChildren(frag);
   }
-  const cells = spec.m.map((m) => [m, el.querySelector(`[data-id="${m.id}"]`), el.querySelector(`[data-id="${m.id}"]`)?.parentElement.querySelector('.lc-y')]).filter((x) => x[1]);
-  const update = () => {
-    if (document.hidden) return;
-    const now = Date.now(), y = new Date(now).getUTCFullYear();
-    for (const [m, c, yr] of cells) {
-      const v = nf.format(valueAt(m, now));
-      if (c.textContent !== v) c.textContent = v;
-      if (yr && y > m.y && now > m.t) yr.textContent = String(y);
-    }
-  };
+  const update = () => { if (!document.hidden) paint(el, spec, Date.now()); };
   update();
   const slow = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const id = setInterval(update, slow ? 60000 : 1000);
