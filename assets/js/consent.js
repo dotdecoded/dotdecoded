@@ -1,10 +1,8 @@
-// Cookie banner for Google Analytics / Tag Manager (Consent Mode v2).
+// Cookie banner for Google Analytics (sent by the light sender ga.js).
 // Loaded only when no choice is saved, or when "Cookie settings" is clicked in the footer.
-// The choice is kept in localStorage ('dd-consent') and read by the snippet in each page's <head>.
+// The choice is kept in localStorage ('dd-consent') and read by ga.js on every page.
 import { track } from './core.js';
-
-const YES = { ad_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted', analytics_storage: 'granted' };
-const NO = { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied' };
+import { setConsent } from './ga.js';
 
 export function showConsentBanner() {
   if (document.getElementById('consent')) { document.querySelector('#consent button')?.focus(); return; }
@@ -26,7 +24,7 @@ export function showConsentBanner() {
     if (!b) return;
     const choice = b.dataset.choice;
     try { localStorage.setItem('dd-consent', choice); } catch { /* storage blocked: applies to this page only */ }
-    window.gtag?.('consent', 'update', choice === 'granted' ? YES : NO);
+    setConsent(choice);
     track('dd_consent', { consent_choice: choice });
     box.remove();
     document.body.classList.remove('consent-open');

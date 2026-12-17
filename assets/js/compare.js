@@ -86,8 +86,8 @@ function sync(push = true) {
 
 async function copyLink() {
   const msg = $('#copy-msg');
-  try { await navigator.clipboard.writeText(location.href); msg.textContent = 'Link copied.'; }
-  catch { msg.textContent = `Copy this link: ${location.href}`; }
+  try { await navigator.clipboard.writeText(location.href); msg.textContent = 'Link copied.'; track('share_copy', { page_type: 'compare', ok: true }); }
+  catch { msg.textContent = `Copy this link: ${location.href}`; track('share_copy', { page_type: 'compare', ok: false }); }
 }
 
 // ---------------------------------------------------------------- facts per company

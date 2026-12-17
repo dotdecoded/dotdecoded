@@ -11,6 +11,7 @@
 // - every page that uses assets (scripts/stamp.mjs): every /assets/ src and href carries ?v=<content hash>
 //   of a file that exists, and the page has the version meta and an import map whose stamped URLs match
 //   every importable file under assets/ (skipped when checking the repo folder itself, which is unstamped)
+// - no page (generated or fixed) loads Google's tag scripts: analytics is the light sender assets/js/ga.js
 // - sitemap.xml lists only pages that exist and are indexable
 // - blog layer (scripts/blog.mjs): the older index pages /blog/page/N/ are noindex, never in the sitemap, and their
 //   links resolve; /feed.xml is RSS 2.0 whose items link to indexable posts, with dates no later than the build
@@ -92,7 +93,11 @@ const loadsCore = (html) => [...html.matchAll(/<script type="module" src="([^"]+
 });
 let tableN = 0;
 // Cache busting (CLAUDE.md "Cache busting and version").
+// Analytics goes through assets/js/ga.js only (since 2026-12-16): no page may load Google's tag scripts
+// (gtm.js, gtag.js, analytics.js) or a dataLayer snippet in its head; they cost about 186 KB gz per first visit.
+const GOOGLE_TAG = /googletagmanager\.com|google-analytics\.com\/(analytics|ga)\.js|\bgtag\(|GTM-[A-Z0-9]+/;
 function checkAssets(p, html) {
+  const g = html.match(GOOGLE_TAG); if (g) fail(p, `loads the Google tag (${g[0]}); analytics goes through assets/js/ga.js`);
   if (IN_REPO || !/(?:src|href)="\/assets\//.test(html)) return;
   stampedN++;
   for (const [, u] of html.matchAll(/\b(?:src|href)="(\/assets\/[^"]*)"/g)) {
