@@ -35,6 +35,7 @@ import { revokedPosts, REVOKED_US_PATH } from './revoked-pages.mjs';
 import { loadCrashes, crashPages } from './crash-pages.mjs';
 import { crashPagePath } from '../assets/js/paths.js';
 import { createDriverLists, trainingPagePath } from './driver-lists.mjs';
+import { createCalendar, CAL_PATH } from './inspection-calendar.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = path.resolve(process.argv[2] || '.');
@@ -248,6 +249,8 @@ const plain = (h) => String(h).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').re
 // a post and which national lists exist, so every link resolves.
 const US_LIST_LABELS = { safest: 'Safest U.S. fleets', biggest: 'Biggest U.S. fleets', 'most-improved': 'Most improved U.S. fleets', 'hazmat-safest': 'Safest hazmat fleets' };
 let footerCache = null;
+// The inspection calendar alert (assets/js/blitz.js), set once the calendar is known (createCalendar below); '' when no event is near.
+let BLITZ = '';
 const footer = () => (footerCache ||= footerHtml({
   stateHref: (st) => (statePagesBuilt.has(st) ? statePagePath(st) : `/state/?st=${st}`),
   lists: [...Object.entries(US_LIST_LABELS).filter(([slug]) => natSlugs.has(slug)).map(([slug, label]) => [label, rankingPagePath('US', slug)]), ['New companies this week', NEW_US ? NEW_US_PATH : '/#new'], ...(CRASH.us && CRASH.posts.size ? [['Truck crashes by state', crashPagePath('US')]] : []), ['All posts (blog)', BLOG]],
@@ -302,7 +305,7 @@ ${ld}
 <button class="hdr-lookup" type="button" aria-haspopup="dialog" aria-label="Quick DOT lookup"><i aria-hidden="true"></i>Lookup</button>
 <button class="theme-toggle" type="button"><i aria-hidden="true"></i><span>dark</span></button>
 </div></header>
-<main id="main" class="wrap post">
+${BLITZ}<main id="main" class="wrap post">
 ${crumbs ? `<nav class="crumbs" aria-label="Breadcrumb">${crumbs.map(([n, href], i) => (i === crumbs.length - 1 ? esc(n) : `<a href="${href}">${esc(n)}</a>`)).join(' › ')}</nav>` : ''}
 <h1>${esc(h1)}</h1>
 ${answer ? `<p class="answer">${answer}</p>` : ''}
@@ -514,7 +517,7 @@ function newAdvice(where, week, inter, intra, solo, inspected, home = where) {
 // ---------------------------------------------------------------- output
 const out = [];      // [path, lastmod]
 let bytes = 0;
-const counts = { state: 0, ranking: 0, newWeek: 0, newUs: 0, revokedWeek: 0, revokedUs: 0, national: 0, city: 0, cityList: 0, hub: 0, home: 0, schools: 0, schoolsCity: 0, schoolsHub: 0, question: 0, blog: 0, blogTopic: 0, cityCargo: 0, towingUs: 0, towing: 0, towingCity: 0, crash: 0, crashCounty: 0, crashUs: 0, training: 0, trainingUs: 0 };
+const counts = { state: 0, ranking: 0, newWeek: 0, newUs: 0, revokedWeek: 0, revokedUs: 0, national: 0, city: 0, cityList: 0, hub: 0, home: 0, schools: 0, schoolsCity: 0, schoolsHub: 0, question: 0, blog: 0, blogTopic: 0, cityCargo: 0, towingUs: 0, towing: 0, towingCity: 0, crash: 0, crashCounty: 0, crashUs: 0, training: 0, trainingUs: 0, calendar: 0 };
 function emit(p, html, kind, lastmod = BUILT) {
   const file = path.join(SITE, p.endsWith('/') ? `${p}index.html` : p);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -957,7 +960,7 @@ function stateHub(st, s, cities, lists, extra, stateRank) {
   const linksHtml = GROUPS.map(([g, label]) => {
     const items = lists.filter((r) => r.group === g);
     return items.length ? `<h3>${label}</h3><ul class="linklist lists-one-col">${items.map((r) => `<li><a href="${rankingPagePath(st, r.slug)}">${esc(r.title)} <span>${int(r.count)}</span></a></li>`).join('')}</ul>` : '';
-  }).join('') + (CRASH.posts.has(st) ? `<h3>Crashes</h3><ul class="linklist lists-one-col"><li><a href="${crashPagePath(st)}">Truck crashes in ${W} <span>${int(CRASH.data[st].total.n)}</span></a></li></ul>` : '') + (schoolPages[st] || DL.has(st) ? `<h3>Driver training</h3><ul class="linklist lists-one-col">${schoolPages[st] ? `<li><a href="${schoolsPagePath(st)}">CDL schools in ${W} <span>${int(schoolData[st].rows.length)}</span></a></li>` : ''}${DL.has(st) ? `<li><a href="${trainingPagePath(st)}">Fleets with their own CDL training in ${W} <span>${int(DL.count(st))}</span></a></li>` : ''}</ul>` : '') + TW.hubLinks(st) + newLinks(st, extra) + REVK.hubLinks(st);
+  }).join('') + (CRASH.posts.has(st) ? `<h3>Crashes</h3><ul class="linklist lists-one-col"><li><a href="${crashPagePath(st)}">Truck crashes in ${W} <span>${int(CRASH.data[st].total.n)}</span></a></li></ul>` : '') + (schoolPages[st] || DL.has(st) ? `<h3>Driver training</h3><ul class="linklist lists-one-col">${schoolPages[st] ? `<li><a href="${schoolsPagePath(st)}">CDL schools in ${W} <span>${int(schoolData[st].rows.length)}</span></a></li>` : ''}${DL.has(st) ? `<li><a href="${trainingPagePath(st)}">Fleets with their own CDL training in ${W} <span>${int(DL.count(st))}</span></a></li>` : ''}</ul>` : '') + TW.hubLinks(st) + CAL.hubLinks(st) + newLinks(st, extra) + REVK.hubLinks(st);
   const method = `<p class="muted"><b>How we pick the best.</b> The lowest combined out-of-service rate over 24 months of roadside inspections, among fleets with at least ${SAFE.minPowerUnits} trucks, ${SAFE.minDriverInsp} driver and ${SAFE.minVehicleInsp} vehicle inspections, no Unsatisfactory rating and no active out-of-service order. Bus and charter companies are listed separately. A fact from public records, not a verdict. <a href="/about/">The full method</a>.</p>`;
   const body = `${tiles(sum, { chg: placeChanges(st, sum) })}${censusLine(st)}
 ${prose(ps)}
@@ -1210,6 +1213,12 @@ const REVK = revokedPosts({ DATA, states, meta, read, esc, nice, int, pct, plura
 // Truck crash posts (scripts/crash-pages.mjs): which exist is known before the first page, for the footer and hub links.
 const CRASH = loadCrashes(DATA, (st) => statePagesBuilt.has(st));
 Object.assign(cut, CRASH.cut);
+// Inspection calendar (scripts/inspection-calendar.mjs): the post /us/inspection-calendar/, its hub and list links, and the
+// site-wide alert bar (only when the post exists: the bar links to it).
+const CAL = createCalendar({ ROOT, DATA, meta, heads, states, BUILT, YEAR, ORIGIN, statePagesBuilt, statePagePath, placeName, page, section, prose, advice, article,
+  esc, int, pct, list3, noDash, longDate, sourceText, STATES_HUB, LINK });
+if (CAL.ok) BLITZ = CAL.bar ? `${CAL.bar}\n` : '';
+console.log(CAL.ok ? `inspection calendar: busiest ${CAL.busiest.m + 1}, quietest ${CAL.quietest.m + 1}; per-day files ${CAL.days ? 'yes' : 'no (older release)'}; alert ${CAL.event ? CAL.event.id : 'none'}` : 'inspection calendar: skipped (needs every place with monthly inspections)');
 
 for (const st of states) {
   if (!statePagesBuilt.has(st)) continue;
@@ -1306,6 +1315,8 @@ const schoolsLi = SCH && schoolRank.length ? `<li><a href="${schoolsPagePath('US
 // Towing posts, after the state loop (every state's city posts are decided); the national list entry goes next to the schools one.
 for (const [tp, html, kind] of TW.pages()) emit(tp, html, kind);
 const towLi = TW.ok ? TW.natLi() : '';
+for (const [cp, html, kind] of CAL.pages()) emit(cp, html, kind);
+const calLi = CAL.ok ? CAL.natLi() : '';
 
 // ---------------------------------------------------------------- states hub
 const builtStates = states.filter((st) => statePagesBuilt.has(st));
@@ -1370,7 +1381,7 @@ const lo = ranked[0], hi = ranked[ranked.length - 1];
   const body = `${prose([`Pick a state to see how its trucking companies do at roadside inspections, how it compares with its neighbors, its cities, and its safest and biggest fleets. Nationally, ${pct(NAT.vehicleOosRate)} of vehicle inspections and ${pct(NAT.driverOosRate)} of driver inspections ended out of service between ${WIN_FROM} and ${WIN_TO}.`])}
 ${section('How do the states compare?', OOS_NOTE_ARROWS + allStatesTable('Trucking companies by state'))}
 ${categorySection()}
-${natLists.length || schoolsLi || newUsLi || revokedUsLi || towLi || crashLi || trainingLi ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}${newUsLi}${revokedUsLi}${schoolsLi}${trainingLi}${towLi}${crashLi}</ul>`) : ''}`;
+${natLists.length || schoolsLi || newUsLi || revokedUsLi || towLi || crashLi || trainingLi || calLi ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}${newUsLi}${revokedUsLi}${calLi}${schoolsLi}${trainingLi}${towLi}${crashLi}</ul>`) : ''}`;
   const faq = [
     ['Which state has the lowest truck out-of-service rate?', lo ? `${esc(placeName(lo))}, at ${pct(vrOf(lo))} of vehicle inspections, among the ${ranked.length} states and territories with a page here.` : ''],
     ['What is the national truck out-of-service rate?', `${pct(NAT.vehicleOosRate)} of ${int(NAT.vehicleInsp)} vehicle inspections between ${WIN_FROM} and ${WIN_TO}.`],
@@ -1415,7 +1426,7 @@ ${prose([`Inspectors ran ${int(NAT.totalInsp)} roadside inspections between ${WI
 ${categorySection()}
 ${placeAdvice({ national: true, where: 'US', sum: usSum, nSafe: natLists.find((l) => l.slug === 'safest')?.count ?? -1, safeHref: natSlugs.has('safest') ? rankingPagePath('US', 'safest') : null, bigHref: null })}
 ${section('How do all the states compare?', OOS_NOTE_ARROWS + allStatesTable('All states and territories'), 'states')}
-${natLists.length || schoolsLi || newUsLi || revokedUsLi || towLi || crashLi || trainingLi ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}${newUsLi}${revokedUsLi}${schoolsLi}${trainingLi}${towLi}${crashLi}</ul>`) : ''}`;
+${natLists.length || schoolsLi || newUsLi || revokedUsLi || towLi || crashLi || trainingLi || calLi ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}${newUsLi}${revokedUsLi}${calLi}${schoolsLi}${trainingLi}${towLi}${crashLi}</ul>`) : ''}`;
   const desc = noDash(`${int(US_CARRIERS)} active US trucking companies from FMCSA data: the state with the most (${placeName(top)}), safest and riskiest states, new companies this week and the biggest trucking cities (${YEAR}).`);
   const faq = [
     ['How many trucking companies are there in the US?', `${int(US_CARRIERS)} active trucking and bus companies are registered with FMCSA across ${states.length} states and territories, as of ${esc(longDate(BUILT))}.`],
@@ -1450,7 +1461,9 @@ if (SITE !== ROOT) for (const [, , src] of FIXED) {
   const file = src && src !== 'index.html' && path.join(SITE, src);
   if (!file || !fs.existsSync(file)) continue;
   const html = fs.readFileSync(file, 'utf8');
-  const next = /<footer class="site-footer">[\s\S]*?<\/footer>/.test(html) ? html.replace(/<footer class="site-footer">[\s\S]*?<\/footer>/, footer()) : html.replace('</body>', `${footer()}\n</body>`);
+  let next = /<footer class="site-footer">[\s\S]*?<\/footer>/.test(html) ? html.replace(/<footer class="site-footer">[\s\S]*?<\/footer>/, footer()) : html.replace('</body>', `${footer()}\n</body>`);
+  // The inspection calendar alert: right after <body>, so core.js's header (inserted 'afterbegin') lands above it.
+  if (BLITZ && !next.includes('id="blitz"')) next = next.replace(/<body[^>]*>\n?/, (m) => `${m}${BLITZ}`);
   if (next !== html) { fs.writeFileSync(file, next); fixedFooters++; }
 }
 console.log(`footer: ${Buffer.byteLength(footer())} bytes on every page, written into ${fixedFooters} fixed pages`);

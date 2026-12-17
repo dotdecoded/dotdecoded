@@ -50,6 +50,7 @@ const NEED = {
   crash: ['Article', 'BreadcrumbList', 'FAQPage', 'Dataset', 'ItemList'],
   crashCounty: ['Article', 'BreadcrumbList', 'FAQPage', 'Dataset'],
   crashUs: ['Article', 'BreadcrumbList', 'FAQPage', 'Dataset', 'ItemList'],
+  calendar: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
   training: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
   trainingUs: ['Article', 'BreadcrumbList', 'FAQPage', 'ItemList'],
 };

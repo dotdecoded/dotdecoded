@@ -54,7 +54,8 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { encodeCarrier, carrierShardPath, mcShardPath, CARRIER_FIELDS, normKey, slugify as layoutSlug, cityHash, NEW_WEEK_PART_ROWS, usNewWeekPath, stateCategoriesPath, usRevokedWeekPath } from '../assets/js/datalayout.js';
+import { encodeCarrier, carrierShardPath, mcShardPath, CARRIER_FIELDS, normKey, slugify as layoutSlug, cityHash, NEW_WEEK_PART_ROWS, usNewWeekPath, stateCategoriesPath, stateDaysPath, usRevokedWeekPath } from '../assets/js/datalayout.js';
+import { dayCounter } from './inspection-days.mjs';
 import { newCategories, addCarrier, packCategories } from './categories.mjs';
 import { createSodaFetch } from './soda-fetch.mjs';
 import { AUTH_SOURCES, fetchSuspensions, fetchStateAuthority, buildAuthority, fetchAuthChanges, fetchGrants, revokedForPlace, sameDayForPlace } from './authority.mjs';
@@ -974,6 +975,7 @@ async function buildState(st, national, sharedOos, ctx) {
   // --- aggregate inspections
   const insp = new Map();
   const stateMonthly = Array.from({ length: 24 }, () => ({ n: 0, oos: 0, crashes: 0 }));
+  const stateDays = dayCounter(WINDOW.start, WINDOW.endExclusive); // inspections per day (states/<ST>-days.json)
   for (const r of inspRows) {
     const dot = num(r.dot_number);
     if (!dot || !r.insp_date) continue;
@@ -993,6 +995,7 @@ async function buildState(st, national, sharedOos, ctx) {
     if (dOut || vOut) a.m[mi][1]++;
     stateMonthly[mi].n++;
     if (dOut || vOut) stateMonthly[mi].oos++;
+    stateDays.add(r.insp_date, dOut || vOut);
     if (!a.last || r.insp_date > a.last) a.last = r.insp_date;
   }
 
@@ -1256,6 +1259,8 @@ async function buildState(st, national, sharedOos, ctx) {
   if (citiesFile) await writeJSON(`states/${st}-cities.json`, citiesFile);
   // Trucking by category (scripts/categories.mjs): build time only (home and /states/), so its own file, not the state head pages load.
   await writeJSON(stateCategoriesPath(st).slice('data/'.length), { st, ...placeCategories(carriers) });
+  // Inspections per day (scripts/inspection-days.mjs): build time only (the inspection calendar post), its own file.
+  await writeJSON(stateDaysPath(st).slice('data/'.length), { st, ...stateDays.out() });
   await writeJSON(`states/${st}-new.json`, newFile);
   const crashPlace = aggregateCrashPlace(st, placeCrashRows, { monthOf, counties: CRASH_COUNTIES[st] || {}, window: WINDOW, asOf: ymd(now) });
   await writeJSON(`crashes/${st}.json`, crashPlace);

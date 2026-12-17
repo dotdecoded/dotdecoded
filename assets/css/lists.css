@@ -49,6 +49,8 @@ a.lists-tile-link .note { color: var(--link); }
 .t th.l, .t td.l, .t td.name { text-align: left; }
 .t td.l, .t td.name { font-family: inherit; font-size: inherit; }
 .tbl-foot { margin: .75rem 0 0; }
+/* Inline bar under a figure (inspection calendar tables): width set in the markup, colour from the series token. */
+.hbar { display: block; height: 5px; min-width: 2px; max-width: 8rem; margin: .2rem 0 0 auto; background: var(--series-1); }
 .card h3 { margin-top: 1rem; }
 /* Blog lists (scripts/blog.mjs): post title, date, the answer line as excerpt; page numbers */
 ol.posts { list-style: none; padding: 0; margin: 0; }
@@ -58,3 +60,4 @@ ol.posts small { font: .74rem var(--mono); margin-left: .35rem; white-space: now
 .pager { display: flex; flex-wrap: wrap; gap: .25rem; margin: 1rem 0 0; font: .85rem var(--mono); }
 .pager a, .pager b { display: inline-block; min-width: 2.2rem; padding: .45rem .5rem; text-align: center; border: 1px solid var(--line); }
 .pager b { background: var(--accent-fill); color: var(--accent-ink); }
+.t tr[id] { scroll-margin-top: 4.5rem; }

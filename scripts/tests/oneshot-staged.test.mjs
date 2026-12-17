@@ -4,7 +4,7 @@
 // process per place (as scripts/stage-data.mjs runs them) and BUILD_PHASE=assemble; then compares every file.
 // Every data file must be byte-identical; meta.json and build.json may differ only in fetch times and build
 // seconds (`fetched`, `fetch`, `build`). Also checks that the per-place files of the newer features exist:
-// one crashes/<ST>.json, one states/<ST>-revoked.json per place, and insurance/ files.
+// one crashes/<ST>.json, one states/<ST>-revoked.json and one states/<ST>-days.json per place, and insurance/ files.
 // Needs the network or a warm cache, so it is not part of the quick tests:
 //   CACHE_DIR=<cache> [STATES=VT,DE] [BUILD_ANCHOR=2026-12-16T00:00:00.000Z] [TEST_FORCE_NATIONAL=1] node scripts/tests/oneshot-staged.test.mjs [workDir]
 // Without CACHE_DIR it skips: the cache is what makes both builds read the very same responses. A workDir
@@ -58,6 +58,12 @@ try {
   const crashes = a.filter((f) => f.startsWith('crashes/'));
   assert.equal(crashes.length, STATES.length, 'one crashes/<ST>.json per place');
   for (const st of STATES) assert.ok(a.includes(path.join('states', `${st}-revoked.json`)), `states/${st}-revoked.json written`);
+  for (const st of STATES) {
+    const f = path.join('states', `${st}-days.json`);
+    assert.ok(a.includes(f), `${f} written`);
+    const d = JSON.parse(readFileSync(path.join(one, f), 'utf8')), m = JSON.parse(readFileSync(path.join(one, 'states', `${st}.json`), 'utf8')).monthly;
+    assert.equal(d.n.reduce((x, y) => x + y, 0), m.reduce((x, y) => x + y.n, 0), `${f}: days add up to the monthly inspections`);
+  }
   assert.ok(a.some((f) => f.startsWith('insurance/')), 'insurance files written');
   const us = path.join(one, 'states', 'US-revoked-week.json');
   if (existsSync(us)) { // national files: only with every place or TEST_FORCE_NATIONAL=1

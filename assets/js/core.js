@@ -239,6 +239,9 @@ export function layout(active) {
   }).catch(() => {});
   setupLookup();
   setupDriver();
+  // Inspection calendar alert under the header (blitz.js; the bar is in the page HTML, written by build-pages).
+  // (layout() has a local `track` for the ticker strip: pass the analytics sender by another name.)
+  if (document.getElementById('blitz')) import('./blitz.js').then((m) => m.mountBlitz(sendEvent)).catch(() => {});
   setupTracking(active);
   // Suggestions as you type, on the header and home search boxes. The module is fetched only when a
   // search box is first focused or touched, so pages that never search don't pay for it.
@@ -350,6 +353,7 @@ export function fail(err) {
    lookup.js still reads. Page modules call it for their own actions; setupTracking() adds the page view with its
    context, every click, form submit, print and script error, and the list events (table_sort, list_link_click,
    related_click, near_me_link). Every event and its parameters: CLAUDE.md "Analytics events". */
+const sendEvent = (event, params) => track(event, params);
 export function track(event, params = {}) {
   try { (window.dataLayer = window.dataLayer || []).push({ event, ...params }); send(event, params); } catch { /* never break the page */ }
 }
