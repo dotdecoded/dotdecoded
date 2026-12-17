@@ -166,6 +166,10 @@ export function layout(active) {
   if (track && !$('.tk-dup', track)) track.insertAdjacentHTML('beforeend', `<span class="tk-dup" aria-hidden="true">${track.innerHTML}</span>`);
   setupThemeToggle();
   setupVersion();
+  // The nav scrolls sideways when it does not fit (site.css): centre the current page's link in it (offsetLeft
+  // counts from the nav, which is position: relative; a row that fits ignores scrollLeft).
+  const cur = $('.site-nav [aria-current]');
+  if (cur) cur.parentNode.scrollLeft = cur.offsetLeft - (cur.parentNode.clientWidth - cur.offsetWidth) / 2;
   const cmd = document.getElementById('cmd-q');
   if (cmd) document.addEventListener('keydown', (e) => {
     if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
