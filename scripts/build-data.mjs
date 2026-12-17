@@ -57,7 +57,7 @@ import { fileURLToPath } from 'node:url';
 import { encodeCarrier, carrierShardPath, mcShardPath, CARRIER_FIELDS, normKey, slugify as layoutSlug, cityHash, NEW_WEEK_PART_ROWS, usNewWeekPath, stateCategoriesPath, usRevokedWeekPath } from '../assets/js/datalayout.js';
 import { newCategories, addCarrier, packCategories } from './categories.mjs';
 import { createSodaFetch } from './soda-fetch.mjs';
-import { AUTH_SOURCES, fetchSuspensions, fetchStateAuthority, buildAuthority, fetchAuthChanges, revokedForPlace } from './authority.mjs';
+import { AUTH_SOURCES, fetchSuspensions, fetchStateAuthority, buildAuthority, fetchAuthChanges, revokedForPlace, sameDayForPlace } from './authority.mjs';
 import { CRASH_PLACE_COLS, crashPlaceWhere, aggregate as aggregateCrashPlace } from './crash-place.mjs';
 import { INS_SOURCES, fetchInsurance, insuranceIndex, buildInsurance, monthsBefore } from './insurance.mjs';
 import { insurancePath, insuranceFileText, packInsurance } from '../assets/js/datalayout-insurance.js';
@@ -1245,9 +1245,11 @@ async function buildState(st, national, sharedOos, ctx) {
   if (ctx.revoked) {
     const byDot = new Map(carriers.map((c) => [c.dot, { name: c.dba || c.name, city: c.city, pu: plausibleSize(c) ? c.pu : null }]));
     const rows = revokedForPlace(ctx.revoked, byDot);
+    const sameDay = sameDayForPlace(ctx.revoked, byDot);
     revokedWeek = rows.length;
     await writeJSON(`states/${st}-revoked.json`, {
       st, asOf: ctx.revoked.asOf, from: ctx.revoked.from, days: NEW_DAYS.week, reasons: ctx.revoked.reasons,
+      ...(sameDay != null ? { sameDay } : {}),
       cols: ['dot', 'name', 'city', 'date', 'powerUnits', 'auth'], authCols: ['docket', 'type', 'date', 'reason'], rows,
     });
     log(`${st}: ${rows.length.toLocaleString()} companies with an authority that went inactive this week`);
@@ -1450,32 +1452,34 @@ async function writeUsNewWeek() {
 /**
  * The national "authority inactive this week" files (usRevokedWeekPath in datalayout.js): every place's
  * rows from states/<ST>-revoked.json, newest first (then place order, then each place's own order), split
- * like the new-this-week files. The head also counts the week's companies that are in no place's active
- * census (their USDOT number is not active, or their census place is outside the 56): `unplaced`, and the
- * authorities left out because they were active again the same day (`sameDay`, see authority.mjs).
+ * like the new-this-week files. Every count covers only companies in a place's active census (owner
+ * decision 2026-12-16): companies in no active census are neither listed nor counted, so `total` and
+ * `sameDay` (authorities left out because they were active again the same day, see authority.mjs) are sums
+ * of the places' files. The log line still says how many were left out, for the follow-up in TODO.md.
  * Assembly only, so staged and one-shot builds match. Returns the counts for build.json.
  */
 async function writeUsRevokedWeek(rev) {
   const rows = [], placed = new Set();
-  let head = null;
+  let head = null, sameDay = 0, auths = 0;
   for (const st of STATES) {
     const f = path.join(OUT, 'states', `${st}-revoked.json`);
     if (!(await stat(f).then(() => true, () => false))) return null; // a part from before #21: no national files
     const n = JSON.parse(await readFile(f, 'utf8'));
     if (!head) head = { asOf: n.asOf, from: n.from, days: n.days, reasons: n.reasons, cols: ['st', ...n.cols], authCols: n.authCols };
-    for (const r of n.rows) { rows.push([st, ...r]); placed.add(r[0]); }
+    sameDay = sameDay == null || n.sameDay == null ? null : sameDay + n.sameDay;
+    const ai = n.cols.indexOf('auth');
+    for (const r of n.rows) { rows.push([st, ...r]); placed.add(r[0]); auths += r[ai].length; }
   }
   if (!head) return null;
-  const companies = new Set(rev.rows.map((r) => r[0])).size;
   const d = head.cols.indexOf('date');
   rows.sort((x, y) => (x[d] < y[d] ? 1 : x[d] > y[d] ? -1 : 0)); // stable: place order, then the place's own order
   const parts = Math.max(1, Math.ceil(rows.length / NEW_WEEK_PART_ROWS));
   const rel = (i) => usRevokedWeekPath(i).slice('data/'.length);
-  const unplaced = companies - placed.size;
-  await writeJSON(rel(1), { st: 'US', ...head, total: rows.length, unplaced, sameDay: rev.stats.sameDay, parts, rows: rows.slice(0, NEW_WEEK_PART_ROWS) });
+  const notInCensus = new Set(rev.rows.map((r) => r[0])).size - placed.size;
+  await writeJSON(rel(1), { st: 'US', ...head, total: rows.length, ...(sameDay != null ? { sameDay } : {}), parts, rows: rows.slice(0, NEW_WEEK_PART_ROWS) });
   for (let i = 2; i <= parts; i++) await writeJSON(rel(i), { part: i, rows: rows.slice((i - 1) * NEW_WEEK_PART_ROWS, i * NEW_WEEK_PART_ROWS) });
-  log(`Authority inactive this week (US): ${rows.length.toLocaleString()} companies in ${parts} file${parts === 1 ? '' : 's'}, ${unplaced.toLocaleString()} in no active census`);
-  return { authorities: rev.rows.length, companies, placed: placed.size, unplaced, sameDay: rev.stats.sameDay, changes: rev.stats.changes };
+  log(`Authority inactive this week (US): ${rows.length.toLocaleString()} companies in ${parts} file${parts === 1 ? '' : 's'} (${notInCensus.toLocaleString()} more in no active census, not counted)`);
+  return { authorities: auths, companies: placed.size, ...(sameDay != null ? { sameDay } : {}), changes: rev.stats.changes };
 }
 
 async function main() {

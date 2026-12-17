@@ -137,7 +137,9 @@ export const usNewWeekPath = (part = 1) => (part === 1 ? 'data/states/US-new-wee
  * Every company in the 56 places with an operating authority that went Inactive in the 7 days to the data
  * date (FMCSA Motus AuthHist), for the national post /us/revoked-this-week/ (build-data.mjs assembly, only
  * when every place is built). Same split as usNewWeekPath: part 1 is the head ({ asOf, from, days, reasons,
- * cols (with "st" first), authCols, total, unplaced, parts, rows }), parts 2..n carry { part, rows }.
+ * cols (with "st" first), authCols, total, sameDay, parts, rows }), parts 2..n carry { part, rows }.
+ * Counts cover only companies in FMCSA's census of active carriers (owner 2026-12-16); releases built
+ * before that decision also carry `unplaced`, which nothing reads any more.
  * Per place: states/<ST>-revoked.json (read by the page build only). Releases before 2026-12 have neither.
  */
 export const usRevokedWeekPath = (part = 1) => (part === 1 ? 'data/states/US-revoked-week.json' : `data/states/US-revoked-week-${part}.json`);

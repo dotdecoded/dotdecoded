@@ -111,7 +111,9 @@ export function revokedPosts(h) {
 
   // Visible source lines say only "FMCSA data" with the date (owner, 2026-12-16); the dataset names are on /about/#revoked.
   const srcFor = (reasonsNote = true) => `<p class="src">${esc(sourceText(longDate(meta.builtAt.slice(0, 10))))} Each status change, its date and FMCSA's reason come from FMCSA's authority history${reasonsNote ? ' (where a reason names the person who filed something, that name is left out; internal ticket numbers are dropped)' : ''}; names, cities and trucks from FMCSA's company census, which each company reports itself. FMCSA labels its authority history a validation copy, not an official production publication. Statuses change daily: confirm a company's live record on <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a> before you rely on it.</p>`;
-  const intro = (n) => `<p class="src">Status changes dated ${esc(longDate(addDays(n.from, 1)))} to ${esc(longDate(n.asOf))}. ${esc(sourceText(longDate(meta.builtAt.slice(0, 10))))} <a href="/about/#revoked">How we build this list</a>.</p>`;
+  // Owner decision 2026-12-16: only companies in FMCSA's census of active carriers are counted (and listed);
+  // the data build leaves the others out of every total, and the method line says so.
+  const intro = (n) => `<p class="src">Status changes dated ${esc(longDate(addDays(n.from, 1)))} to ${esc(longDate(n.asOf))}. Counts cover companies in FMCSA's census of active carriers. ${esc(sourceText(longDate(meta.builtAt.slice(0, 10))))} <a href="/about/#revoked">How we build this list</a>.</p>`;
   const dates = (n, latest) => {
     const lastmod = isoDay(latest && latest <= n.asOf ? latest : n.asOf);
     const start = isoDay(addDays(n.from, 1));
@@ -179,7 +181,6 @@ ${revAdvice(where, f, n.reasons)}
       `${topReason(f)} ${f.brokerOnly ? `${int(f.brokerOnly)} of the companies held only broker or freight forwarder authority.` : ''} ${int(f.solo)} ${reports(f.solo)} one truck or none and ${int(f.big)} ${reports(f.big)} ${BIG} or more.`,
       top3.length >= 3 ? `${list3(top3.map((st) => `${placeA(st)} (${int(count(st))})`))} had the most.${rateBy.length ? ` For its size, ${placeA(rateBy[0])} had the most: ${per1k(rateBy[0]).toFixed(2)} for every 1,000 active carriers based there, against ${usRate.toFixed(2)} nationally.` : ''}${f.cities.length ? ` The city with the most was ${cityName(f.cities[0], pages, true)} with ${int(f.cities[0].c)}.` : ''}` : '',
       n0.sameDay ? `${plural(n0.sameDay, 'more authority', 'more authorities')} had both an inactive and an active status change dated the same day (most often a suspension and a reinstatement). FMCSA's history does not give the order within a day, so they are not counted.` : '',
-      n0.unplaced ? `Another ${plural(n0.unplaced, 'company', 'companies')} had an authority go inactive this week but ${n0.unplaced === 1 ? 'is' : 'are'} not in FMCSA's census of active carriers in the ${states.length} places, so we cannot place ${n0.unplaced === 1 ? 'it' : 'them'} in a state. They are not listed here.` : '',
       `${int(posts.length)} places had ${MIN_ROWS} or more and have a post of their own.${thin.length ? ` ${int(thin.length)} had fewer: <a href="${p}#small">their companies are listed below</a>.` : ''}${none.length ? ` ${int(none.length)} had none.` : ''} Statuses change daily, and some of these companies may have been reinstated since.`,
     ];
     const rankHead = '<th>#</th><th class="l">Place</th><th>Companies</th><th>Share of U.S.</th><th>Per 1,000 carriers</th><th>FMCSA action</th><th>Voluntary</th>';
@@ -195,7 +196,7 @@ ${revAdvice(where, f, n.reasons)}
 <script type="module">const b=document.getElementById('revoked-all');b.addEventListener('click',()=>import('/assets/js/revoked-us.js').then((m)=>m.showAll(b)),{once:true})</script>` : '';
     const small = thin.length || none.length ? section(`Which places had fewer than ${MIN_ROWS}?`, `<p class="muted">Too few for a post of their own, so their companies are listed here, place by place.</p>${thin.map((st) => `<h3 id="${anchor(st)}">${esc(placeName(st))}: ${plural(count(st), 'company', 'companies')}</h3>${tableOf(`${title(placeName(st))}`, REV[st].rows.map((r) => [st, r]), false, reasons)}${statePagesBuilt.has(st) ? `<p class="tbl-foot"><a href="${statePagePath(st)}">${esc(hubNames[st] || placeName(st))}</a></p>` : ''}`).join('\n')}${none.length ? `<p>No authority went inactive this week: ${list3(none.map((st) => esc(placeName(st))))}.</p>` : ''}`, 'small') : '';
     const body = `${prose(ps)}
-${section('Where did the most trucking authorities go inactive this week?', `<p class="muted">Every state and territory by companies with an authority that went inactive in the 7 days to ${dateTo}. Per 1,000 carriers compares with the active carriers based there (places with ${int(RATE_MIN)} or more). FMCSA action: involuntary suspension, revocation or inactivation; voluntary: a voluntary suspension. A company with both counts in both.</p>${rankTbl}`, 'states')}
+${section('Where did the most trucking authorities go inactive this week?', `<p class="muted">Every state and territory by companies with an authority that went inactive in the 7 days to ${dateTo}. Only companies in FMCSA's census of active carriers are counted. Per 1,000 carriers compares with the active carriers based there (places with ${int(RATE_MIN)} or more). FMCSA action: involuntary suspension, revocation or inactivation; voluntary: a voluntary suspension. A company with both counts in both.</p>${rankTbl}`, 'states')}
 ${cityTbl ? section('Which cities had the most?', cityTbl, 'cities') : ''}
 ${section('What reasons did FMCSA give?', reasonTable(f, reasons, 'FMCSA\'s reasons this week'), 'reasons')}
 ${section('Which companies had an authority go inactive this week?', `<p class="muted">${more > 0 ? `The newest ${int(shown.length)} of ${int(total)}, newest first.` : `All ${int(total)}, newest first.`} Effective is the date of FMCSA's status change. Trucks are self-reported.</p>${tableOf(t, shown, true, reasons)}${loader}`, 'all')}
@@ -203,7 +204,7 @@ ${small}
 ${revAdvice('the U.S.', f, reasons)}
 <p><a href="/">National facts</a><br><a href="${STATES_HUB}">Trucking companies by state</a></p>`;
     const faq = [
-      ['How many trucking companies had their authority revoked or go inactive this week?', `${int(total)} in the ${states.length} states and territories, in the 7 days to ${dateTo}: ${kindLine(f)}.${n0.unplaced ? ` Another ${int(n0.unplaced)} are not in the census of active carriers and are not listed.` : ''}`],
+      ['How many trucking companies had their authority revoked or go inactive this week?', `${int(total)} in the ${states.length} states and territories, in the 7 days to ${dateTo}: ${kindLine(f)}. The count covers companies in FMCSA's census of active carriers.`],
       top3.length ? ['Which state had the most?', `${esc(placeName(top3[0]))}, with ${int(count(top3[0]))}${top3.length > 1 ? `, then ${list3(top3.slice(1).map((st) => `${esc(placeName(st))} (${int(count(st))})`))}` : ''}.`] : null,
       f.shortRows.length ? ['What was the most common reason?', `${esc(f.shortRows[0][0])}, for ${plural(f.shortRows[0][1], 'authority', 'authorities')} of ${int(f.auths)}, in FMCSA's own words: “${esc(reasons[f.reasonRows[0][0]])}”.`] : null,
       faqWhat('the U.S.', f), faqHaul, faqCheck(n0),
