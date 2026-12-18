@@ -1397,6 +1397,7 @@ async function fetchGlobal() {
   const insUpd = Object.fromEntries(insUpdated);
   const ins = {
     asOf: ymd(now), since: monthsBefore(ymd(now)), fetchedSince: insRows.since,
+    re: 1, // the grant dates carry reinstatements (fetchGrants, since 2026-12-18): written into every insurance file's head
     src: Object.fromEntries(Object.entries(INS_SOURCES).map(([k, d]) => [k, { id: d.id, name: d.name, url: `${PORTAL}/d/${d.id}`, updated: insUpd[k] || null }])),
     rows: { cur: insRows.cur.length, hist: insRows.hist.length, insurers: insRows.insurers.length, duplicatesDropped: insRows.dropped, grants: grants.length },
   };

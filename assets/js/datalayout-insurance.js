@@ -40,6 +40,10 @@ const unday = (n) => (n ? String(n) : '');
  * Since 2026-12-16 a docket may carry a fifth item, granted: [[authority type, date]] (type an index into
  * MOTUS_TYPES or the text of a new type), when AuthHist has the date each authority was first granted.
  * Readers that predate it ignore it, so the file version stays 1.
+ * Since 2026-12-18 a granted item may carry two more numbers, [type, first, again, reinstated]: the latest
+ * date the authority became active again after its first grant (a new grant or a reinstatement; reinstated 1)
+ * and the file head says `"re":1` (the build fetched reinstatements, so an item without them was not
+ * reinstated). Older readers ignore both.
  */
 export function encodeInsurance(rec, intern) {
   return rec.dockets.map((d) => {
@@ -49,7 +53,7 @@ export function encodeInsurance(rec, intern) {
       d.cur.length ? d.cur.map((p) => [insType(p), intern(p.insurer), p.amount, day(p.eff)]) : 0,
       d.ev.length ? d.ev.map((e) => [Math.max(0, INS_REASONS.indexOf(e.reason)), insType(e), intern(e.insurer), e.amount, day(e.eff), day(e.end)]) : 0,
       counts.length ? counts : 0,
-      d.granted?.length ? d.granted.map((g) => { const t = MOTUS_TYPES.indexOf(g.type); return [t >= 0 ? t : g.type, day(g.date)]; }) : 0,
+      d.granted?.length ? d.granted.map((g) => { const t = MOTUS_TYPES.indexOf(g.type); return [t >= 0 ? t : g.type, day(g.date), ...(g.again ? [day(g.again), g.reinstated ? 1 : 0] : [])]; }) : 0,
     ]);
   });
 }
@@ -67,9 +71,11 @@ export function insuranceFromFile(json, dot) {
     cur: (cur || []).map(([t, i, amount, eff]) => ({ ...type(t), insurer: name(i), amount, eff: unday(eff) })),
     ev: (ev || []).map(([r, t, i, amount, eff, end]) => ({ reason: INS_REASONS[r] || 'other', ...type(t), insurer: name(i), amount, eff: unday(eff), end: unday(end) })),
     counts: Object.fromEntries(INS_REASONS.map((r, k) => [r, (counts || [])[k] || 0])),
-    ...(Array.isArray(granted) && granted.length ? { granted: granted.map(([t, d]) => ({ type: typeof t === 'number' ? MOTUS_TYPES[t] || String(t) : t, date: unday(d) })) } : {}),
+    ...(Array.isArray(granted) && granted.length ? { granted: granted.map(([t, d, again, re]) => ({ type: typeof t === 'number' ? MOTUS_TYPES[t] || String(t) : t, date: unday(d), ...(again ? { again: unday(again), reinstated: !!re } : {}) })) } : {}),
   }));
-  return { asOf: json.asOf, since: json.since, src: json.src || {}, dockets };
+  // re: the file's grants carry reinstatements (since 2026-12-18), so a grant without `again` was active
+  // since its first date. Older files only know the first grant.
+  return { asOf: json.asOf, since: json.since, src: json.src || {}, dockets, ...(json.re ? { re: 1 } : {}) };
 }
 
 /** A record packed with the insurer names in place (the build's spool form; insuranceFileText swaps them for indexes). */
@@ -90,5 +96,5 @@ export function insuranceFileText(entries, head) {
   const swap = (d) => d.map((x, k) => (k === 1 && x ? x.map((p) => [p[0], at.get(p[1]), ...p.slice(2)])
     : k === 2 && x ? x.map((e) => [e[0], e[1], at.get(e[2]), ...e.slice(3)]) : x));
   const body = list.map(([dot, docks]) => `"${dot}":${JSON.stringify(docks.map(swap))}`).join(',');
-  return `{"v":1,"asOf":${JSON.stringify(head.asOf)},"since":${JSON.stringify(head.since)},"src":${JSON.stringify(head.src)},"ins":${JSON.stringify(ins)},"c":{${body}}}`;
+  return `{"v":1,"asOf":${JSON.stringify(head.asOf)},"since":${JSON.stringify(head.since)},"src":${JSON.stringify(head.src)},${head.re ? '"re":1,' : ''}"ins":${JSON.stringify(ins)},"c":{${body}}}`;
 }
