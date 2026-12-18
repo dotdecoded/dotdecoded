@@ -149,6 +149,10 @@ jobs:
     needs: plan
     if: needs.plan.outputs.action == 'oneshot'
     runs-on: ubuntu-latest
+    # Least privilege: this job only fetches public data and uploads a run artifact (no release, no gh call), so
+    # it does not inherit the workflow's contents/actions write (scripts/security-check.mjs, docs/SECURITY.md).
+    permissions:
+      contents: read
     # The two Socrata steps have their own limits (below), so a slow anonymous run fails there.
     timeout-minutes: 300
     steps:
