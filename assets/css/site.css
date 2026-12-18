@@ -646,8 +646,8 @@ body.consent-open .ticker { display: none; }
 .edge-tab:hover { background: var(--accent-hover); }
 /* At rest the tabs dim so the text behind reads through; full while the page scrolls and 1 s after (core.js
    paint), on hover, keyboard focus and while open (owner 2026-12-18). Still clickable when dim. */
-.edge-tab { transition: opacity .3s; }
-body:not(.tab-on) .edge-tab:not(:hover, :focus-visible, [aria-expanded="true"]) { opacity: .35; }
+.edge-tab { transition: opacity .3s, background-color .3s, color .3s; }
+body:not(.tab-on) .edge-tab:not(:hover, :focus-visible, [aria-expanded="true"]) { opacity: .35; background: #ff3d9a; color: #1b0010; }
 @media (prefers-reduced-motion: reduce) { .edge-tab { transition: none; } }
 .edge-l { left: 0; right: auto; rotate: 180deg; }
 .edge-tab b { display: none; font: inherit; white-space: pre; }
