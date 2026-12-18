@@ -5,7 +5,8 @@
 //        [--pages /,/state/ga/] [--sizes 375x667,390x844,768x1024] [--shots <dir>] [--chrome <executable>]
 //
 // On each page and size: every visible text field and select is 16 px or more (iOS Safari zooms the page on focus
-// below that), and nothing is wider than the screen. Then the left drawer (Driver tools), the right drawer (Lookup
+// below that), and nothing is wider than the screen; each edge tab is 44 px wide, labelled 14 px or more and on top
+// of the text it floats over. Then the left drawer (Driver tools), the right drawer (Lookup
 // and checks), the company pop-up (first company link) and, where the header shows it, the Quick DOT lookup
 // pop-up are opened one by one with the page scrolled down; for each: the panel fits the screen, focus is inside
 // it, its fields are 16 px or more, a wheel and a touch drag over the page behind (and a drag past the end of the
@@ -72,6 +73,11 @@ for (const [w, h] of SIZES) for (const p of PAGES) {
   checks++;
   for (const [f, s] of await smallFields(page, 'body')) fail(`page field ${f} is ${s}px (iOS zooms under 16)`);
   for (const m of await wide(page)) fail(`page: ${m}`);
+  // Edge tabs (owner 2026-12-18): they float over the text, so each is a full 44 px tap target with a 14 px+ label, on top.
+  for (const m of await page.evaluate(() => [...document.querySelectorAll('.edge-tab')].flatMap((t) => {
+    const r = t.getBoundingClientRect(), f = parseFloat(getComputedStyle(t).fontSize), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return [r.width < 44 && `${t.className} ${Math.round(r.width)}px wide (44 needed)`, f < 14 && `${t.className} label ${f}px`, !t.contains(hit) && `${t.className} covered by ${hit?.tagName}`].filter(Boolean);
+  }))) fail(`edge tab: ${m}`);
   const drag = (x, y0, y1) => cdp.send('Input.synthesizeScrollGesture', { x, y: y0, yDistance: y0 - y1, gestureSourceType: 'touch', speed: 1200 }).catch(() => {});
 
   let y0c = null;
