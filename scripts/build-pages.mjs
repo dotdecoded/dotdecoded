@@ -20,7 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STATE_NAMES } from '../assets/js/states.js';
 import { footerHtml } from '../assets/js/footer.js';
-import { SOURCE, sourceText } from '../assets/js/source.js';
+import { SOURCE, sourceText, LOGO, MEANING } from '../assets/js/source.js';
 import { stampSite } from './stamp.mjs';
 import { writeStubs } from './legacy-stubs.mjs';
 import { FIXED } from './routes.mjs';
@@ -356,7 +356,7 @@ ${ld}
 <a class="skip" href="${p}#main">Skip to content</a>
 <div class="ticker" aria-label="Trucking facts from FMCSA data"><div class="wrap" id="ticker" tabindex="-1">${barPage(p)}</div></div>
 <header class="site-header"><div class="wrap">
-<a class="logo" href="/" aria-label="DOTDecoded home">DOT<span>Decoded</span></a>
+${LOGO}
 <nav class="site-nav" aria-label="Main"><a href="/search/">Search</a><a href="${STATES_HUB}"${cur('state')}>States</a><a href="/rankings/"${cur('ranking')}>Rankings</a><a href="/compare/">Compare</a><a href="/tools/">Tools</a><a href="/learn/">Learn</a></nav>
 <form class="cmd" role="search" action="/search/"><label class="sr-only" for="cmd-q">Search by company name, USDOT or MC number</label><span class="prompt" aria-hidden="true">&gt;</span><input id="cmd-q" name="q" autocomplete="off" placeholder="Name, USDOT or MC"><kbd aria-hidden="true" title="Press / to search">/</kbd></form>
 <button class="hdr-lookup" type="button" aria-haspopup="dialog" aria-label="Quick DOT lookup"><i aria-hidden="true"></i>Lookup</button>
@@ -391,6 +391,10 @@ const ORG = {
   '@type': 'Organization', name: 'DOTDecoded', url: `${ORIGIN}/`,
   logo: { '@type': 'ImageObject', url: `${ORIGIN}/assets/logo.png`, width: 512, height: 512 },
 };
+// How the name is said and what it means (owner 2026-12-18): on home's WebSite (its publisher gets the
+// alternateName), so the other pages' Article/Dataset publisher stays small.
+const ALT = ['D.O.T. Decoded', 'DOT Decoded'];
+const NAME_LD = { alternateName: ALT, description: `${MEANING}: FMCSA records on US trucking companies. Not affiliated with FMCSA or USDOT.` };
 // The studio that builds and runs the site (owner 2026-12-16): creator and maintainer of the WebSite only; Article and Dataset publisher stay ORG.
 const BUILDER = { '@type': 'Organization', name: 'ArtivicoLab', url: 'https://artivicolab.com/' };
 const article = (headline, description, p, modified = BUILT, publishedOn = null) => ({
@@ -1478,6 +1482,8 @@ const LIVE = (() => {
 // ---------------------------------------------------------------- home page: the whole country at a glance
 // Pre-rendered at build time like the state pages. Skipped when building into the repo itself (".") so the
 // tracked index.html source (the no-data fallback) is never overwritten.
+// The name, said and spelled out, under the home hero (owner 2026-12-18); the same sentence is on /about/#who.
+const NAME_P = `<p class="src">DOTDecoded, said “D.O.T. Decoded”, means ${MEANING}. FMCSA, our source, is part of USDOT; we are independent and not affiliated with either.</p>`;
 const TAGLINE = 'Who’s hauling America, and how safely.'; // owner pick 2026-12-16 (replaced the 2026-12-15 'safety data ... in plain English' line)
 const HOME_STATE_MIN = 1000; // carriers, for "per carrier" comparisons (tiny territories would swing them)
 {
@@ -1522,9 +1528,9 @@ ${natLists.length || schoolsLi || newUsLi || revokedUsLi || towLi || crashLi || 
     allCities.length ? ['What city has the most trucking companies?', `${esc(nice(allCities[0].c.name))}, ${allCities[0].st}, with ${int(allCities[0].c.summary.carriers)} active carriers among the cities with a page here.`] : null,
     ['Where does the data come from?', `${SOURCE}: the company census, roadside inspections, crashes and out-of-service orders. Crash reports do not show fault.`],
   ].filter(Boolean);
-  const website = { '@context': 'https://schema.org', '@type': 'WebSite', name: 'DOTDecoded', url: `${ORIGIN}/`, publisher: ORG, creator: BUILDER, maintainer: BUILDER,
+  const website = { '@context': 'https://schema.org', '@type': 'WebSite', name: 'DOTDecoded', ...NAME_LD, url: `${ORIGIN}/`, publisher: { ...ORG, alternateName: ALT }, creator: BUILDER, maintainer: BUILDER,
     potentialAction: { '@type': 'SearchAction', target: { '@type': 'EntryPoint', urlTemplate: `${ORIGIN}/search/?q={search_term_string}` }, 'query-input': 'required name=search_term_string' } };
-  const html = page({ path: p, title: `US trucking companies by state and city (${YEAR}) | DOTDecoded`, description: desc, h1: TAGLINE, answer, hero, intro: asOf, body, nav: '', faq,
+  const html = page({ path: p, title: `US trucking companies by state and city (${YEAR}) | DOTDecoded`, description: desc, h1: TAGLINE, answer, hero, intro: asOf + NAME_P, body, nav: '', faq,
     jsonld: [website, article(`${t} (${YEAR})`, desc, p), dataset('US trucking company safety figures by state', `Active trucking and bus companies in ${states.length} US states and territories, with roadside inspections, out-of-service rates and reportable crashes from ${longDate(meta.window.start)} to ${longDate(meta.window.end)}, built from FMCSA data.`, 'United States', p)] });
   if (SITE === ROOT) console.log('home: not written (building into the repo would overwrite the index.html source; build into a site folder)');
   else emit(p, html, 'home');

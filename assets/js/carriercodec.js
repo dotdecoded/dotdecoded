@@ -26,6 +26,15 @@ export function carrierShardPath(dot, meta) {
   return `data/carriers/${pad(dot % 1000, 3)}.json`;
 }
 
+/** The live SAFER snapshot for an MC/MX/FF number. */
+export const saferMcUrl = (mc) => `https://safer.fmcsa.dot.gov/query.asp?searchtype=ANY&query_type=queryCarrierSnapshot&query_param=MC_MX&query_string=${mc}`;
+/**
+ * The one wording for an MC number that is not in our data (owner batch 1, 2026-12-18), in every lookup box
+ * (quick lookup, search, company view, job-offer check, broker check, compare). asOf: the formatted data date.
+ * Here because every one of them has just loaded this module to look the number up.
+ */
+export const mcMissingHtml = (mc, asOf) => `No active authority found for MC ${mc} in our data (as of ${asOf}). <a href="${saferMcUrl(mc)}">Check live on FMCSA</a>.`;
+
 /** Path of the MC -> USDOT file holding an MC number ({ "mc": dot, ... }). v2 sizes the count to the cap (meta.mcShards). */
 export function mcShardPath(mc, meta) {
   mc = Number(mc);

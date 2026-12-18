@@ -180,7 +180,17 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1rem 0; }
 @media print { .ver-wm { display: none; } }
 .logo { color: var(--text); text-decoration: none; font: 700 1.05rem/1 var(--mono); letter-spacing: .04em; text-transform: uppercase; display: inline-flex; align-items: center; padding: .35rem 0; }
 .logo:hover { color: var(--text); }
-.logo span { background: var(--accent-fill); color: var(--accent-ink); padding: .28rem .4rem; margin-left: .3rem; }
+.logo span { background: var(--accent-fill); color: var(--accent-ink); padding: .28rem .4rem; margin-left: .3rem; justify-self: start; }
+/* What the name means, under the header logo (owner 2026-12-18; source.js LOGO). */
+/* What the name means, under the header logo (owner 2026-12-18; source.js LOGO): in full where the row has room,
+   "D.O.T. data, decoded" (no wider than the logo) on phones and from 940 to 1199 px, where the nav shares the row. */
+.site-header .logo { display: inline-grid; grid-template-columns: auto 1fr; align-items: center; row-gap: .22rem; padding: 0; }
+.logo small { grid-column: 1/-1; font: 500 .7rem/1.15 var(--font); letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.logo i { font-style: normal; }
+.logo i + i { display: none; }
+@media (max-width: 640px), (min-width: 940px) and (max-width: 1199px) { .logo i + i { display: inline; } .logo i:first-child { display: none; } }
+/* Under 360 px the "Lookup" label covered the logo: icon only (its aria-label names it). */
+@media (max-width: 359px) { .site-header .wrap .hdr-lookup { font-size: 0; gap: 0; min-width: 2.75rem; justify-content: center; } }
 /* Main nav (owner 2026-12-17, "increase font size on nav and we can make use of x scroll"): one row at every width
    that scrolls sideways when it does not fit, bar hidden, a fade at the edge that has more links (scroll-driven, so
    no script, the fade switches on after a few px; browsers without it just scroll); core.js layout() centres the current page's link on load. */
@@ -650,6 +660,11 @@ body { padding-bottom: 40px; }
 body.consent-open .ticker { display: none; }
 .edge-tab { position: fixed; top: 42%; right: 0; z-index: 40; width: 2.75rem; min-height: 7rem; padding: .5rem 0; background: var(--accent-fill); color: var(--accent-ink); border: 0; border-radius: var(--radius); font: 700 14px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; cursor: pointer; writing-mode: vertical-rl; box-shadow: var(--shadow); }
 .edge-tab:hover { background: var(--accent-hover); }
+/* At rest the tabs dim so the text behind reads through; full while the page scrolls and 1 s after (core.js
+   paint), on hover, keyboard focus and while open (owner 2026-12-18). Still clickable when dim. */
+.edge-tab { transition: opacity .3s, background-color .3s, color .3s; }
+body:not(.tab-on) .edge-tab:not(:hover, :focus-visible, [aria-expanded="true"]) { opacity: .35; background: #ff3d9a; color: #1b0010; }
+@media (prefers-reduced-motion: reduce) { .edge-tab { transition: none; } }
 .edge-l { left: 0; right: auto; rotate: 180deg; }
 .edge-tab b { display: none; font: inherit; white-space: pre; }
 @media (min-width: 1240px) { .edge-tab { padding: 1rem 0; } .edge-tab b { display: inline; } }

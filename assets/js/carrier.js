@@ -27,17 +27,18 @@ async function main() {
     p = Number.isInteger(n) && n > 0 ? { type: 'dot', n, explicit: true } : { type: 'name' };
   } else p = parseQuery(q);
   const [meta, c] = await Promise.all([getMeta(), p.type === 'name' ? null : resolveNumber(p)]);
-  if (!c) { track('company_not_found', p.type === 'dot' ? { dot: p.n } : {}); return notFound(q, meta); }
+  if (!c) { track('company_not_found', p.type === 'dot' ? { dot: p.n } : {}); return notFound(q, meta, p); }
   document.title = `${carrierName(c)} (USDOT ${c.dot}) safety record | DOTDecoded`;
   render(c, meta);
 }
 
-async function notFound(q, meta) {
+async function notFound(q, meta, p = {}) {
   document.title = 'Company not found | DOTDecoded';
   const codes = meta.states.map((s) => s.st);
   const where = await import('./coverage.js').then((m) => m.coveragePhrase(codes), () => codes.map(placeName).join(', '));
   $('#main').innerHTML = `
     <h1>Company not found</h1>
+    ${p.type === 'mc' ? `<p>${(await import('./carriercodec.js')).mcMissingHtml(p.n, date(meta.builtAt.slice(0, 10)))}</p>` : ''}
     <p>We couldn't find an active company with number <b>${esc(q || '(none)')}</b>. We currently cover companies based in ${esc(where)}, and only those with an active USDOT number.</p>
     <p>Try a <a href="/search/">name search</a>, or check the official <a href="https://safer.fmcsa.dot.gov/CompanySnapshot.aspx">FMCSA SAFER snapshot</a>.</p>`;
 }

@@ -114,7 +114,9 @@ export function insuranceIndex(ins) {
   // Authority grant dates (authority.mjs fetchGrants, stored beside the insurance rows since 2026-12-16;
   // an older global part has none): docket -> [[usdot, type, date]].
   const grants = new Map();
-  for (const [docket, dot, type, date] of ins.grants || []) { if (!grants.has(docket)) grants.set(docket, []); grants.get(docket).push([dot, type, date]); }
+  // Since 2026-12-18 a grant may also carry the latest date it became active again and whether that was a
+  // reinstatement ([docket, dot, type, first, again, reinstated]).
+  for (const [docket, dot, type, date, again, re] of ins.grants || []) { if (!grants.has(docket)) grants.set(docket, []); grants.get(docket).push([dot, type, date, again, re]); }
   return { insurers: ins.insurers, byDot, byDocket, grants };
 }
 
@@ -149,7 +151,7 @@ export function buildInsurance(index, dot, dockets, asOf, since) {
     // When each authority on this docket was first granted, where AuthHist has it (only on dockets that
     // already have a filing here, so no carrier gets a record for its grant dates alone).
     const g = (index.grants?.get(d.docket) || []).filter(([gd]) => !gd || gd === dot)
-      .map(([, t, date]) => ({ type: typeof t === 'number' ? MOTUS_TYPES[t] || String(t) : t, date }))
+      .map(([, t, date, again, re]) => ({ type: typeof t === 'number' ? MOTUS_TYPES[t] || String(t) : t, date, ...(again ? { again, reinstated: !!re } : {}) }))
       .sort((a, b) => typeRank(a.type) - typeRank(b.type) || cmp([a.type, a.date], [b.type, b.date]));
     if (g.length) d.granted = g;
   }

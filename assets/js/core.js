@@ -7,7 +7,7 @@
 // Fallback if the custom domain fails: 'https://dotdecoded.github.io/dotdecoded-data/'. The deploy workflow and
 // tests/acceptance.mjs read this line: keep it one line with a single-quoted URL ending in '/'.
 // the ticker label, same wording as every source line
-import { SOURCE } from './source.js';
+import { SOURCE, LOGO } from './source.js';
 // the light GA4 sender (no Google tag script)
 import { send } from './ga.js';
 export const DATA_BASE = 'https://data.dotdecoded.com/';
@@ -148,7 +148,7 @@ export function layout(active) {
     <a class="skip" href="${location.pathname}#main">Skip to content</a>
     <div class="ticker" aria-label="FMCSA data at a glance"><div class="wrap" id="ticker" tabindex="-1">${tickerHtml(['<span>Loading</span>'])}</div></div>
     <header class="site-header"><div class="wrap">
-      <a class="logo" href="/" aria-label="DOTDecoded home">DOT<span>Decoded</span></a>
+      ${LOGO}
       <nav class="site-nav" aria-label="Main">
         ${nav('/search/', 'Search', 'search')}${nav('/states/', 'States', 'state')}${nav('/rankings/', 'Rankings', 'ranking')}${nav('/compare/', 'Compare', 'compare')}${nav('/tools/', 'Tools', 'tools', 'check')}${nav('/learn/', 'Learn', 'learn', 'about')}
       </nav>
@@ -324,13 +324,17 @@ function setupEdges() {
     const t = e.target.closest?.('.edge-tab, .bb-go');
     if (t) edgeAct(t.matches('.bb-go') ? 'jump' : 'openEdge', t.matches('.edge-l, .bb-up') ? 'l' : 'r', 'tab');
   });
-  // Top/bottom buttons show once the page is scrolled; each hides at its own end.
+  // Top/bottom buttons show once the page is scrolled; each hides at its own end. The edge tabs show in full while
+  // the page moves (or a finger is down) and for 1 s after, then dim at rest (site.css .tab-on).
+  let tm;
   const paint = () => {
     const max = document.documentElement.scrollHeight - innerHeight, c = document.body.classList;
+    c.add('tab-on'); clearTimeout(tm); tm = setTimeout(() => c.remove('tab-on'), 1000);
     c.toggle('bb-at-top', scrollY < 300);
     c.toggle('bb-at-end', scrollY > max - 300 || max < innerHeight / 2);
   };
   addEventListener('scroll', paint, { passive: true });
+  addEventListener('touchstart', paint, { passive: true });
   paint();
   // The crawl, the live estimates, the inspection calendar item and edge swipes start on the visitor's first scroll,
   // touch, key or pointer move (edge-act.js barExtras), so a first visit that only loads the page pays nothing.
