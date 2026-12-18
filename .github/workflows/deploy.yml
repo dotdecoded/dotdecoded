@@ -120,6 +120,11 @@ jobs:
           bytes=$(find _site -type f -print0 | xargs -0 stat -c %s | awk '{s+=$1} END {print s}')
           echo "bytes: $bytes"; [ "$bytes" -lt 1000000000 ] || { echo "Site is over 1 GB"; exit 1; }
 
+      # docs/SECURITY.md: inline handlers, non-http(s) links, external scripts, workflow rules. Report only for now.
+      - name: Security check (report)
+        continue-on-error: true
+        run: node scripts/security-check.mjs _site
+
       - name: Keep the recorded dates and coordinates for the record job
         run: |
           mkdir -p "$RUNNER_TEMP/record"

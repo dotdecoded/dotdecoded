@@ -1085,7 +1085,8 @@ if (SCH) {
     const j = read(path.join(SCHOOL_DIR, `${st}.json`));
     j.flags.forEach((k, i) => { F[k] = 1 << i; });
     const ci = Object.fromEntries(j.cols.map((c, i) => [c, i])), ti = Object.fromEntries(j.travelCols.map((c, i) => [c, i]));
-    const web = (r, ix) => (ix.web == null ? '' : r[ix.web] || ''); // older releases have no web column
+    // older releases have no web column; only an http(s) address is ever a link (a tampered release could hold javascript:)
+    const web = (r, ix) => { const u = ix.web == null ? '' : r[ix.web] || ''; return /^https?:\/\//i.test(u) ? u : ''; };
     const rows = j.rows.map((r) => ({ name: tidy(r[ci.name]), provider: r[ci.provider] ? tidy(r[ci.provider]) : '', city: r[ci.city], slug: slugify(r[ci.city]), f: r[ci.f], web: web(r, ci) })).filter((r) => r.slug);
     const by = new Map();
     for (const r of rows) { if (!by.has(r.slug)) by.set(r.slug, []); by.get(r.slug).push(r); }
@@ -1107,7 +1108,7 @@ const SCH_DATE = SCH ? SCH.asOf.replace(/-/g, '') : null;
 const schoolRank = Object.keys(schoolPages).sort((a, b) => schoolData[b].rows.length - schoolData[a].rows.length);
 const schoolsLink = (st) => (schoolPages[st] ? `<a href="${schoolsPagePath(st)}">${esc(placeName(st))}</a>` : esc(placeName(st)));
 const schoolAsOf = () => `<p class="src">${esc(sourceText(longDate(SCH_DATE)))} <a href="/about/#schools">How we build these lists</a>.</p>`;
-const schoolSrc = () => `<p class="src">${esc(sourceText(longDate(SCH_DATE)))} Only active locations open to the public are listed. Providers register and self-certify that they meet the federal training rules; a listing is not a rating of quality. A school's name links to its website only when the provider listed one in the registry, exactly as listed there; we do not check those sites. Phone numbers, emails and street addresses are left out: get them from the <a href="${esc(SCH.source.url)}">registry's search</a> or the school itself.</p>`;
+const schoolSrc = () => `<p class="src">${esc(sourceText(longDate(SCH_DATE)))} Only active locations open to the public are listed. Providers register and self-certify that they meet the federal training rules; a listing is not a rating of quality. A school's name links to its website only when the provider listed one in the registry, exactly as listed there; we do not check those sites. Phone numbers, emails and street addresses are left out: get them from the <a href="${esc(/^https:\/\//i.test(SCH.source?.url || '') ? SCH.source.url : 'https://tpr.fmcsa.dot.gov/Search')}">registry's search</a> or the school itself.</p>`;
 const SCHOOL_LEGEND = '<p class="muted">Theory: classroom or online lessons. Range: behind the wheel on a practice range. Road: behind the wheel on public roads. All: all three. Hazmat training is theory only.</p>';
 // The name links to the school's own website only when the registry lists one (build-schools.mjs webUrl());
 // never a guessed or searched site. Provider-supplied, unchecked links: rel nofollow ugc, same tab like the
