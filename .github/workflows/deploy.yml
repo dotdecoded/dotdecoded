@@ -83,6 +83,11 @@ jobs:
           node-version: 22
 
       # Census Gazetteer files for build-city-coords.mjs (2024 vintage, fixed; about 3 MB).
+      # Tier 1 of docs/TESTING.md: every scripts/tests/*.test.mjs (no network, a few seconds; datalayout on this
+      # release's data). A failure stops the deploy. No secrets needed.
+      - name: Unit tests (Tier 1)
+        run: node scripts/test.mjs unit --data _site/data
+
       - uses: actions/cache@v4
         with:
           path: ~/.cache/dd-gazetteer
@@ -106,7 +111,8 @@ jobs:
           # --record: new post paths get this data date in scripts/published.json (committed by the record job).
           node scripts/build-pages.mjs _site https://dotdecoded.com --record
           node scripts/build-sitemaps.mjs _site https://dotdecoded.com
-          node scripts/check-pages.mjs _site https://dotdecoded.com
+          # Tier 2 of docs/TESTING.md: check-pages, the place-rate figures on the built pages, the 1 GB size.
+          node scripts/test.mjs build _site --only check-pages,place-rate-site,site-size --verbose
           # The data is served by the data site, not this one: drop it from the artifact once the pages are built.
           rm -rf _site/data
           echo "files: $(find _site -type f | wc -l)  size: $(du -sh _site | cut -f1)"
@@ -163,6 +169,45 @@ jobs:
 
   # Commits scripts/published.json and scripts/city-coords.json to main when this deploy changed them.
   # Only after a successful deploy, so a recorded date is a day the page really went live with that data.
+  # Tier 3 of docs/TESTING.md on the site just deployed (the Pages artifact, served by scripts/test.mjs, with data
+  # from the live data site): acceptance budgets on home and a state, phones, tables, the bottom bar, the 404 page.
+  # Non-blocking for now (continue-on-error): the deploy has already happened; a failure shows as a warning here
+  # and in the uploaded report. No secrets: only the run's own artifact and the public data site.
+  browser:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pages
+      - name: Unpack the deployed site
+        run: mkdir -p "$RUNNER_TEMP/site" && tar -xf "$RUNNER_TEMP/pages/artifact.tar" -C "$RUNNER_TEMP/site"
+      - name: Playwright (library only; the runner's own Google Chrome is used)
+        run: npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" playwright-core@1
+      - name: Browser tests (Tier 3)
+        env:
+          PLAYWRIGHT_PATH: ${{ runner.temp }}/pw/node_modules/playwright-core
+        run: node scripts/test.mjs browser --site "$RUNNER_TEMP/site" --json "$RUNNER_TEMP/browser-tests.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-tests-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/browser-tests.json
+          retention-days: 14
+          if-no-files-found: ignore
+
   record:
     needs: deploy
     runs-on: ubuntu-latest
