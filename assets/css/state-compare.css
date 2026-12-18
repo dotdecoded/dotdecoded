@@ -1,0 +1,40 @@
+/* State vs state compare on /states/ (#compare), loaded by assets/js/state-compare.js. Colours from tokens only. */
+.sc-pick { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-areas: "la . lb" "sa sw sb"; gap: .3rem .5rem; align-items: center; margin: .75rem 0 1rem; max-width: 44rem; }
+.sc-pick label[for="sc-a"] { grid-area: la; }
+.sc-pick label[for="sc-b"] { grid-area: lb; }
+.sc-pick label, .sc-t th, .sc-t td, .sc-t .cell-note { text-transform: none; letter-spacing: 0; }
+.sc-pick label { font: 600 .9rem var(--font); color: var(--text); }
+#sc-a { grid-area: sa; } #sc-b { grid-area: sb; } #sc-swap { grid-area: sw; min-height: 2.75rem; min-width: 2.75rem; padding: 0 .6rem; }
+.sc-pick select { width: 100%; min-width: 0; min-height: 2.75rem; font: 1rem var(--font); }
+.side-tag { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5em; height: 1.5em; padding: 0 .3em; margin-right: .3rem; background: var(--accent-fill); color: var(--accent-ink); font: 700 .72rem/1 var(--mono); border-radius: var(--radius); vertical-align: .05em; }
+.cell-note { display: block; font: .72rem/1.4 var(--mono); color: var(--text-2); margin-top: .15rem; }
+.sc-wrap { max-width: 56rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+table.sc-t { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.sc-t th, .sc-t td { padding: .55rem .6rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); white-space: normal; overflow-wrap: anywhere; }
+.sc-t tbody tr:last-child > * { border-bottom: 0; }
+.sc-t thead th { width: 35%; font: 600 .95rem/1.3 var(--font); color: var(--text); background: var(--surface-2); }
+.sc-t thead th:first-child { width: 30%; }
+.sc-t thead th a { color: var(--text); font-weight: 650; }
+.sc-t tbody th { font: 600 .88rem/1.35 var(--font); color: var(--text); background: none; }
+.sc-t tbody th .cell-note a { color: var(--link); }
+.sc-t td { font-size: .93rem; color: var(--text); }
+.sc-t td .num { font: 600 1rem var(--mono); font-variant-numeric: tabular-nums; }
+.sc-v { display: block; margin-top: .3rem; font: 600 .78rem/1.35 var(--font); color: var(--text); }
+.sc-t td.sc-hi { background: var(--surface-2); box-shadow: inset 2px 0 0 var(--accent); }
+.sc-list { margin: 0; padding-left: 1.1rem; }
+.sc-list li { margin: 0 0 .2rem; }
+.sc-list .cell-note { display: inline; margin: 0; }
+/* Phones: each measure is a full-width line, the two states two columns under it. */
+@media (max-width: 640px) {
+  table.sc-t, .sc-t thead, .sc-t tbody { display: block; }
+  .sc-t tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .sc-t thead th:first-child { display: none; }
+  .sc-t thead th, .sc-t thead th:first-child { width: auto; }
+  .sc-t tbody th { grid-column: 1 / -1; border-bottom: 0; padding: .6rem .5rem 0; font-size: .86rem; }
+  .sc-t td { padding: .35rem .5rem .55rem; font-size: .88rem; }
+  .sc-t td + td { border-left: 1px solid var(--line); }
+  .sc-t thead th + th { border-left: 1px solid var(--line); }
+  .sc-t tbody tr:last-child > td { border-bottom: 0; }
+  .sc-t .dn { white-space: normal; }
+}
+@media print { .sc-pick { display: none; } }

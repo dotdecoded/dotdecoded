@@ -228,5 +228,8 @@ ${revAdvice('the U.S.', f, reasons)}
     return items.length ? `<h3>Operating authority</h3><ul class="linklist lists-one-col">${items.map((x) => `<li>${x}</li>`).join('')}</ul>` : '';
   }
 
-  return { US, has, statePost, usPost, hubLinks };
+  // For the state compare box on /states/: the place's count (null without its file) and its week.
+  const countOf = (st) => (REV[st] ? count(st) : null);
+  const weekOf = (st) => (REV[st] ? { from: REV[st].n.from, asOf: REV[st].n.asOf } : null);
+  return { US, has, statePost, usPost, hubLinks, countOf, weekOf };
 }
