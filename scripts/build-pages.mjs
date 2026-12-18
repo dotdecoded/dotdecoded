@@ -1043,7 +1043,7 @@ ${cityRows.length ? section(`Which ${W} cities have the most trucking companies?
 ${linksHtml ? section(`More ${W} lists`, linksHtml, 'rankings') : ''}
 ${cities.length ? section(`Trucking companies by city in ${W}`, `<p class="muted">Cities with at least ${CITY_PAGE_MIN.carriers} carriers, ${CITY_PAGE_MIN.inspected} of them inspected and ${CITY_PAGE_MIN.insp} inspections in 24 months. <a href="/state/?st=${st}&amp;live=1">Charts and every city</a>.</p><ul class="linklist">${cities.map((c) => `<li><a href="${cityPagePath(st, c.slug)}">${esc(nice(c.name))} <span>${int(c.summary.carriers)}</span></a></li>`).join('')}</ul>`, 'cities') : `<p><a href="/state/?st=${st}&amp;live=1">Charts and every city in ${W}</a></p>`}
 ${section(`How many trucks do ${W} carriers run?`, `<p class="muted">Carriers by number of trucks. Most are one-truck owner-operators.</p><div class="tbl"><div class="table-wrap"><table class="t"><caption class="sr-only">${W} carriers by fleet size</caption><thead><tr><th class="l" data-type="num" data-sort-first="asc">Trucks</th><th>Carriers</th></tr></thead><tbody>${s.sizes.map((x) => `<tr><td class="l">${esc(noDash(x.label))}</td><td>${int(x.carriers)}</td></tr>`).join('')}</tbody></table></div></div>`)}
-<p><a href="/violations/?st=${st}">What inspectors write up in ${W}</a></p>`;
+<p><a href="/violations/?st=${st}">What inspectors write up in ${W}</a><br><a href="${STATES_HUB}?a=${st}#compare">Compare ${W} with another state</a></p>`;
   const ratedN = (s.ratings.S || 0) + (s.ratings.C || 0) + (s.ratings.U || 0);
   const faq = [
     [`How many trucking companies are in ${where}?`, `${int(sum.carriers)} active trucking and bus companies are registered with FMCSA in ${W}, as of ${esc(longDate(BUILT))}.`],
@@ -1450,13 +1450,28 @@ const allStatesTable = (caption) => `<div class="tbl"><div class="table-wrap"><t
 }).join('\n')}\n</tbody></table></div></div>${PLACE_NOTE}`;
 const PLACE_NOTE = `<p class="muted tbl-foot">A place needs ${PLACE_MIN} vehicle inspections for a vehicle rate and ${PLACE_MIN} driver inspections for a driver rate; below that it says "not enough data". Territories are listed, not ranked as states.</p>`;
 const lo = ranked[0], hi = ranked[ranked.length - 1];
+// State vs state compare (ideas PDF section 26, owner-approved 2026-12-18): a box on /states/ (#compare). The two
+// pickers are in the HTML; the figures are assets/live/state-compare.json (stateCompareData below) and the view is
+// assets/js/state-compare.js, both loaded only when the box comes near the screen or the address carries ?a= / ?b=.
+// /states/?a=GA&b=FL is the same page: its canonical stays /states/, so no pair is ever indexed.
+const SC_OPTS = (() => {
+  const by = (a, b) => placeName(a).localeCompare(placeName(b));
+  const opt = (st) => `<option value="${st}">${esc(placeName(st))}</option>`;
+  const live = states.filter((st) => heads[st]?.summary);
+  return `<option value="">Pick a state</option><optgroup label="States and DC">${live.filter((st) => !isTerritory(st)).sort(by).map(opt).join('')}</optgroup><optgroup label="Territories">${live.filter(isTerritory).sort(by).map(opt).join('')}</optgroup>`;
+})();
+const compareBox = () => section('How do two states compare?', `<p>Pick any two states to see them side by side: companies, trucks and drivers, inspections, out-of-service rates, crashes, new companies and more. The address keeps your pick, so you can share it.</p>
+<form class="sc-pick" id="sc-form"><label for="sc-a"><span class="side-tag">A</span> First state</label><select id="sc-a" name="a">${SC_OPTS}</select><button class="btn secondary" type="button" id="sc-swap" aria-label="Swap A and B" title="Swap A and B">⇄</button><label for="sc-b"><span class="side-tag">B</span> Second state</label><select id="sc-b" name="b">${SC_OPTS}</select></form>
+<div id="sc-out" aria-live="polite"><noscript><p class="muted">The side by side view needs JavaScript; the table above has every state.</p></noscript></div>
+<script type="module">const s=document.getElementById('compare'),go=()=>import('/assets/js/state-compare.js');if(/[?&][ab]=/.test(location.search))go();else new IntersectionObserver((e,o)=>{if(e.some((x)=>x.isIntersecting)){o.disconnect();go()}},{rootMargin:'600px'}).observe(s);for(const x of s.querySelectorAll('select,button'))x.addEventListener('focus',go,{once:true})</script>`, 'compare');
 {
   const p = STATES_HUB;
   const t = 'Best trucking companies by state';
   const desc = `Trucking companies in ${statePagesBuilt.size} US states and territories: safest and biggest fleets, out-of-service rates and city lists, from ${SOURCE} (${YEAR}).`;
   const answer = `${statePagesBuilt.size} states and territories have a page here. ${lo && hi ? `Of the ${statesWord(ranked)} ranked, ${stateLink(lo)} has the lowest truck out-of-service rate (${pct(vrOf(lo))}) and ${stateLink(hi)} the highest (${pct(vrOf(hi))}).` : ''}`;
   const body = `${prose([`Pick a state to see how its trucking companies do at roadside inspections, how it compares with its neighbors, its cities, and its safest and biggest fleets. Nationally, ${pct(NAT.vehicleOosRate)} of vehicle inspections and ${pct(NAT.driverOosRate)} of driver inspections ended out of service between ${WIN_FROM} and ${WIN_TO}.`])}
-${section('How do the states compare?', OOS_NOTE_ARROWS + allStatesTable('Trucking companies by state'))}
+${section('How do the states compare?', OOS_NOTE_ARROWS + allStatesTable('Trucking companies by state') + '<p class="tbl-foot"><a href="/states/#compare">Compare two states side by side</a></p>')}
+${compareBox()}
 ${categorySection()}
 ${natLists.length || schoolsLi || newUsLi || revokedUsLi || towLi || crashLi || trainingLi || calLi ? section('National lists', `<ul class="linklist lists-one-col">${natLists.map((e) => `<li><a href="${rankingPagePath('US', e.slug)}">${esc(e.title)} <span>${int(e.count)}</span></a></li>`).join('')}${newUsLi}${revokedUsLi}${calLi}${schoolsLi}${trainingLi}${towLi}${crashLi}</ul>`) : ''}`;
   const faq = [
@@ -1660,6 +1675,51 @@ function barMore() {
 }
 const BAR_MORE = barMore();
 console.log(`bar facts: ${BAR_MORE.filter(([st]) => !st).length} national, ${BAR_MORE.filter(([st]) => st).length} states, ${Buffer.byteLength(JSON.stringify(BAR_MORE))} bytes`);
+
+// State vs state compare (the box on /states/, compareBox above): one small file with every place's figures,
+// assets/live/state-compare.json, read by assets/js/state-compare.js when the box is used. Every figure is one the
+// site already publishes: the state summary (counts, inspections, crashes by the company's home state), the
+// self-reported trucks and drivers of states/<ST>-categories.json (impossible filings left out, `countable`), the
+// week's new and revoked counts, cargo, violations, safety badge, towing and CDL school counts. Rates follow
+// PLACE_MIN (null = "Not enough data"), crashes per 1,000 companies need NEW_RATE_MIN (1,000) companies. A missing
+// source drops its figure (null) and, when no place has it, its row (the head's flags).
+function stateCompareData() {
+  const vNames = (() => { const f = path.join(DATA, 'viol', 'meta.json'); return fs.existsSync(f) ? Object.fromEntries((read(f).categories || []).map((c) => [c.key, c.label])) : {}; })();
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  const out = {}, ymd = (d) => isoDay(d), after = (d) => new Date(Date.parse(isoDay(d)) + 864e5).toISOString().slice(0, 10); // weeks run from the day after `from`
+  let newWk = null, revWk = null;
+  for (const st of states) {
+    const h = heads[st], s = h?.summary;
+    if (!s) continue;
+    const cf = path.join(DATA, 'states', `${st}-categories.json`), cat = fs.existsSync(cf) ? read(cf) : null;
+    const all = cat?.rows?.all ? catRow(cat.rows.all) : null;
+    const vf = path.join(DATA, 'viol', `${st}.json`), v = fs.existsSync(vf) ? read(vf) : null;
+    const viol = v?.violations ? (v.categories || []).filter((c) => vNames[c.key] && c.n).sort((a, b) => b.n - a.n).slice(0, 3).map((c) => [vNames[c.key], c.n, Math.round(c.n / v.violations * 1000) / 1000]) : null;
+    const cargo = (h.cargo || []).filter((x) => CARGO_NOUN[x.slug] && x.carriers).sort((a, b) => b.carriers - a.carriers).slice(0, 3).map((x) => [cap(CARGO_NOUN[x.slug]), x.carriers]);
+    if (NEWS[st] && !newWk) newWk = [after(NEWS[st].n.from.week), ymd(NEWS[st].n.asOf)];
+    const rw = REVK.weekOf(st);
+    if (rw && !revWk) revWk = [after(rw.from), ymd(rw.asOf)];
+    const vr = prate(s.vo, s.vi), dr = prate(s.do, s.di);
+    out[st] = {
+      n: placeName(st), t: isTerritory(st) ? 1 : 0, h: statePagesBuilt.has(st) ? statePagePath(st) : null,
+      c: s.carriers, tr: all ? all.trucks : null, dv: all ? all.drivers : null, i: s.insp,
+      vi: s.vi, vr: vr == null ? null : Math.round(vr * 1e6) / 1e6, di: s.di, dr: dr == null ? null : Math.round(dr * 1e6) / 1e6,
+      cr: s.crashes ?? null, cpk: s.carriers >= NEW_RATE_MIN && s.crashes != null ? Math.round(s.crashes / s.carriers * 1e4) / 10 : null,
+      nw: NEWS[st] ? NEWS[st].week.length : null, rv: REVK.countOf(st), cg: cargo, vl: viol,
+      bd: BADGE ? BADGE.byState[st] || 0 : null, tw: TW.ok ? TW.countOf(st) : null, sc: SCH ? schoolData[st]?.rows.length || 0 : null,
+    };
+  }
+  const has = (k) => Object.values(out).some((x) => x[k] != null);
+  return { asOf: ymd(BUILT), win: [WIN_FROM, WIN_TO], nat: { v: NAT.vehicleOosRate, d: NAT.driverOosRate },
+    min: PLACE_MIN, perMin: NEW_RATE_MIN, newWk, revWk, sch: SCH ? ymd(SCH.asOf) : null,
+    rows: ['tr', 'dv', 'nw', 'rv', 'vl', 'bd', 'tw', 'sc'].filter(has), p: out };
+}
+if (SITE !== ROOT) {
+  const scd = stateCompareData(), f = path.join(SITE, 'assets', 'live', 'state-compare.json');
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, noDash(JSON.stringify(scd)));
+  console.log(`state compare: ${Object.keys(scd.p).length} places, rows ${scd.rows.join(' ')}, ${Buffer.byteLength(fs.readFileSync(f))} bytes`);
+}
 
 // Live estimates for any page (assets/js/live-count.js mountLiveCounters(el, { compact: true })), and the
 // accuracy table in the built /about/ (#est-acc keeps its no-data text when nothing was checked yet).

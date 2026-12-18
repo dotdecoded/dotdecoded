@@ -13,6 +13,7 @@ import { authoritySummary, isActive, entryStatus } from './authority.js';
 import { motusKind } from './carriercodec.js';
 import { carrierBadge, BADGE_LINE } from './badge-rule.js';
 import { sourceText } from './source.js';
+import { isSaved, isFull, toggleSaved, storageWorks, snapOf, MAX } from './saved-store.js';
 import './edge-act.js'; // its modal lock: the page behind the pop-up stays still
 
 // ---------------------------------------------------------------- the summary (also the quick lookup's result)
@@ -220,10 +221,39 @@ export function companyCard(c, meta, { h = 'h3', id = '' } = {}) {
       <dt>Safety rating</dt><dd>${rating ? `${rating.word} (${date(c.ratingDate)})` : 'Not rated (most companies are not)'}</dd>
     </dl>
     ${c.auth?.length && meta.insShards ? '<div class="mini-ins" hidden></div>' : ''}
-    <p class="mini-links"><a class="btn" rel="nofollow" data-full href="/carrier/?dot=${c.dot}">Full report</a> <a href="${saferUrl(c.dot)}">Live SAFER record</a></p>
+    <p class="mini-links">${watchBtn(c, meta)}<a class="btn" rel="nofollow" data-full href="/carrier/?dot=${c.dot}">Full report</a> <a href="${saferUrl(c.dot)}">Live SAFER record</a></p>
+    <p class="co-watch-msg" role="status"></p>
     <p class="src">${esc(sourceText(built))} Crash reports do not show fault. Rates need 5+ inspections.</p>
   </div>`;
 }
+
+// ---------------------------------------------------------------- Watch (the watchlist on /saved/, saved-store.js)
+// The button stores the company and a snapshot of its key facts in this browser; /saved/ lists what changed later.
+const seenCards = new Map(); // dot -> { c, meta, grant } of the cards shown, for the snapshot
+const watchLabel = (on) => `<span aria-hidden="true">${on ? '★' : '☆'}</span> ${on ? 'Watching' : 'Watch'}`;
+function watchBtn(c, meta) {
+  if (!storageWorks()) return '';
+  seenCards.set(c.dot, { c, meta, grant: undefined });
+  const on = isSaved(c.dot);
+  return `<button type="button" class="btn secondary co-watch" data-dot="${c.dot}" aria-pressed="${on}">${watchLabel(on)}</button> `;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('.co-watch');
+  if (!b) return;
+  const dot = Number(b.dataset.dot), card = seenCards.get(dot);
+  const msg = b.closest('.mini')?.querySelector('.co-watch-msg');
+  const via = b.closest('.co-modal') ? 'modal' : 'lookup';
+  if (!isSaved(dot) && isFull()) {
+    if (msg) msg.innerHTML = `Your list is full (${MAX} companies). <a href="/saved/">Remove some on the saved page</a> to add others.`;
+    track('watch_add', { dot, ok: false, via });
+    return;
+  }
+  const on = toggleSaved(dot, card ? snapOf(card.c, card.meta, card.grant) : undefined);
+  b.setAttribute('aria-pressed', String(on));
+  b.innerHTML = watchLabel(on);
+  if (msg) msg.innerHTML = on ? 'Saved on this device. <a href="/saved/">My saved companies</a> shows what changes in the weekly data.' : 'Removed from your saved companies.';
+  track(on ? 'watch_add' : 'watch_remove', { dot, ok: true, via });
+});
 
 /**
  * Insurance short form (#18) and the authority age line, whose grant dates ride in the same file: module and
@@ -233,7 +263,11 @@ export function mountInsurance(root, c, meta, via) {
   const ins = root.querySelector('.mini-ins');
   if (!ins) { fillAge(root, c, meta, null); return; }
   import('./insurance.js').then((m) => m.insuranceBrief(ins, c, meta, via))
-    .then((rec) => fillAge(root, c, meta, rec), () => { ins.remove(); fillAge(root, c, meta, null); });
+    .then((rec) => {
+      fillAge(root, c, meta, rec);
+      const card = seenCards.get(c.dot);
+      if (card && rec) card.grant = activeSince(c, rec) || undefined; // the grant date for a Watch snapshot
+    }, () => { ins.remove(); fillAge(root, c, meta, null); });
 }
 
 // ---------------------------------------------------------------- the pop-up

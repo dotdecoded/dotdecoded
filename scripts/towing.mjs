@@ -345,5 +345,5 @@ ${section(`More on ${C}`, `<ul class="linklist lists-one-col">${more}</ul>`, 'mo
     console.log(`towing: ${int(all.length)} companies by name (${Object.entries(rules).map(([k, v]) => `${k} ${int(v)}`).join(', ')}), ${posts.size} state posts, ${nCity} city posts; cut ${JSON.stringify(cut)}; shards read in ${loadMs} ms`);
     return outp;
   }
-  return { ok: true, hubLinks, cityLink, pickCities, pages, natLi, usPath, statePath, cityPath, count: US.n };
+  return { ok: true, hubLinks, cityLink, pickCities, pages, natLi, usPath, statePath, cityPath, count: US.n, countOf: (st) => byState.get(st)?.length || 0 };
 }
