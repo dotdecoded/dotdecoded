@@ -50,7 +50,12 @@ function setupPicker(side) {
     msg.textContent = 'Looking it up…';
     const c = await resolveNumber(p);
     if (c) { msg.textContent = ''; state[side] = { dot: c.dot, c }; rememberLookup(c); track('compare_pick', { slot: side, dot: c.dot }); }
-    else { msg.textContent = ''; state[side] = { dot: p.n, missing: true, kind: p.type }; }
+    else {
+      msg.textContent = '';
+      // An MC number gets the shared wording (carriercodec.js is already loaded by the lookup).
+      const mcNote = p.type === 'mc' ? (await import('./carriercodec.js')).mcMissingHtml(p.n, date(meta.builtAt.slice(0, 10))) : '';
+      state[side] = { dot: p.n, missing: true, kind: p.type, mcNote };
+    }
     fillInput(side);
     sync();
   });
@@ -259,6 +264,7 @@ function head(side) {
 function missingNote(side) {
   const st = state[side];
   if (!st?.missing) return '';
+  if (st.mcNote) return `<div class="alert info"><strong>${side.toUpperCase()}: MC ${st.dot} is not in our data</strong>${st.mcNote}</div>`;
   return `<div class="alert info"><strong>${side.toUpperCase()}: ${st.kind === 'mc' ? 'MC' : 'USDOT'} ${st.dot} is not in our data</strong>
     We only cover companies based in ${esc(coveragePhrase(meta.states.map((s) => s.st)))} with an active USDOT number. Look it up on the official
     <a href="https://safer.fmcsa.dot.gov/CompanySnapshot.aspx">FMCSA SAFER snapshot</a>.</div>`;

@@ -96,6 +96,20 @@ assert.equal(insurancePath(123456, { layout: 2, insShards: 1500 }), `data/insura
   assert.deepEqual(norm(insuranceFromFile(t2, 200)), norm(g200));
   assert.equal(JSON.stringify(t2.c['100'][0][4]), '[[0,20190101],[3,20150302]]');
   assert.deepEqual(buildInsurance(index, 100, ['MC100', 'MC300'], asOf, since), r100, 'no grants without the rows');
+  // Since 2026-12-18: the latest date active again (grant or reinstatement) rides along, and the head says so.
+  const withAgain = { ...got, grants: [['MC100', 100, 0, '20190101', '20261031', 1], ['MC100', 100, 3, '20150302', '20200105', 0]] };
+  const g3 = buildInsurance(insuranceIndex(withAgain), 100, ['MC100', 'MC300'], asOf, since);
+  assert.deepEqual(g3.dockets[0].granted, [
+    { type: 'Motor Carrier of Property (Except Household Goods)', date: '20190101', again: '20261031', reinstated: true },
+    { type: 'Broker of Property (Except Household Goods)', date: '20150302', again: '20200105', reinstated: false },
+  ]);
+  const t3 = JSON.parse(insuranceFileText([[100, packInsurance(g3)]], { ...head, re: 1 }));
+  assert.equal(t3.re, 1);
+  assert.equal(JSON.stringify(t3.c['100'][0][4]), '[[0,20190101,20261031,1],[3,20150302,20200105,0]]');
+  const back3 = insuranceFromFile(t3, 100);
+  assert.equal(back3.re, 1);
+  assert.deepEqual(norm(back3), norm(g3), 'reinstatements survive the round trip');
+  assert.equal(insuranceFromFile(t2, 100).re, undefined, 'a file without the head flag');
 }
 
 console.log('insurance tests ok');

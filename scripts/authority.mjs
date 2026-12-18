@@ -225,33 +225,53 @@ export function sameDayForPlace(rev, byDot) {
   return rev.sameDayDots.filter((dot) => byDot.has(dot)).length;
 }
 
-// ---------------------------------------------------------------- when each authority was granted (broker check)
+// ---------------------------------------------------------------- when each authority was granted (broker check, company pop-up)
 
-const GRANT_SELECT = ['docket_number', 'usdot_number', 'op_auth_type', 'status_change_date'];
+const GRANT_SELECT = ['docket_number', 'usdot_number', 'op_auth_type', 'reason', 'status_change_date'];
+// Rows that make an authority active: a grant, or a reinstatement after a suspension or revocation. The
+// "Reinstated - legacy common/contract authority consolidation corrected (MOTUS Issue #220)" rows are
+// FMCSA's own migration fix, not a change for the company, so they do not count.
+const GRANT_WHERE = "op_auth_status='Active' AND (upper(reason)='GRANTED' OR (upper(reason) like 'REINSTATED%' AND upper(reason) not like '%CONSOLIDATION%'))";
+const grantKind = (reason) => (/^granted$/i.test(reason) ? 'G' : /^reinstated/i.test(reason) && !/consolidation/i.test(reason) ? 'R' : '');
 
 /**
- * Global phase: the first "Granted" date of every authority (USDOT + docket + authority type) in AuthHist
- * `p9yb-q9bt` (rows with status Active and reason GRANTED or Granted: about 330,000, seven pages, one pull
- * a week). Not every authority has one: migrated legacy histories are incomplete, so a missing date means
- * "not in the record", never "never granted". Returns [[docket, usdot, type, date]] sorted, type an index
- * into MOTUS_TYPES or the text of a new type.
+ * Global phase: per authority (USDOT + docket + authority type) in AuthHist `p9yb-q9bt`, the first "Granted"
+ * date and, since 2026-12-18, the latest date it became active again (rows with status Active and reason
+ * GRANTED/Granted or REINSTATED/Reinstated...: about 440,000, eight pages, one pull a week). Not every
+ * authority has a Granted row: migrated legacy histories are incomplete, so a missing date means "not in the
+ * record", never "never granted" (an authority with only reinstatements is left out). Returns
+ * [[docket, usdot, type, first, again?, reinstated?]] sorted, type an index into MOTUS_TYPES or the text of a
+ * new type; `again` (the latest grant or reinstatement after the first grant) and `reinstated` (1 when that
+ * row was a reinstatement) only when there is one.
  */
 export async function fetchGrants(soda, asOf) {
   const rows = await soda(AUTH_SOURCES.authHist.id, {
     $select: GRANT_SELECT.join(','),
-    $where: "upper(reason)='GRANTED' AND op_auth_status='Active'",
-  }, 'Motus authority history (grants)', (r) => [normDocket(r.docket_number), num(r.usdot_number), r.op_auth_type || '', ymd8(r.status_change_date)]);
+    $where: GRANT_WHERE,
+  }, 'Motus authority history (grants)', (r) => [normDocket(r.docket_number), num(r.usdot_number), r.op_auth_type || '', ymd8(r.status_change_date), grantKind(r.reason || '')]);
   return firstGrants(rows, asOf);
 }
 
-/** Rows [docket, usdot, type text, date] -> the earliest plausible date (1935 to asOf) per authority, sorted. */
+/**
+ * Rows [docket, usdot, type text, date, kind ('G' grant, 'R' reinstatement; missing = 'G')] -> per authority
+ * the earliest plausible grant (1935 to asOf) and the latest grant or reinstatement after it, sorted.
+ */
 export function firstGrants(rows, asOf) {
-  const first = new Map();
-  for (const [docket, dot, type, date] of rows) {
-    if (!docket || !type || !/^\d{8}$/.test(date) || date < '19350101' || date > asOf) continue;
+  const first = new Map(), last = new Map();
+  for (const [docket, dot, type, date, kind = 'G'] of rows) {
+    if (!docket || !type || !/^\d{8}$/.test(date) || date < '19350101' || date > asOf || (kind !== 'G' && kind !== 'R')) continue;
     const key = `${docket}|${String(dot).padStart(10, '0')}|${type}`;
-    const cur = first.get(key);
-    if (!cur || date < cur[3]) first.set(key, [docket, dot, type, date]);
+    if (kind === 'G') { const cur = first.get(key); if (!cur || date < cur[3]) first.set(key, [docket, dot, type, date]); }
+    const l = last.get(key);
+    // Latest wins; on the same day a reinstatement outranks a grant (a stable, order-free tie break).
+    if (!l || date > l[0] || (date === l[0] && kind === 'R')) last.set(key, [date, kind]);
   }
-  return [...first.keys()].sort().map((k) => { const [docket, dot, type, date] = first.get(k); const t = MOTUS_TYPES.indexOf(type); return [docket, dot, t >= 0 ? t : type, date]; });
+  return [...first.keys()].sort().map((k) => {
+    const [docket, dot, type, date] = first.get(k);
+    const t = MOTUS_TYPES.indexOf(type);
+    const out = [docket, dot, t >= 0 ? t : type, date];
+    const [again, kind] = last.get(k);
+    if (again > date) out.push(again, kind === 'R' ? 1 : 0);
+    return out;
+  });
 }

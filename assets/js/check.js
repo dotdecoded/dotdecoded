@@ -59,7 +59,7 @@ async function run(v) {
   if (p.type !== 'name') {
     const c = await resolveNumber(p);
     if (c) { setUrl({ dot: c.dot }); return result(c, p); }
-    return notFoundNumber(p);
+    return notFoundNumber(p, p.type === 'mc' ? await import('./carriercodec.js') : null);
   }
   if (v.trim().length < 2) { out.innerHTML = '<p>Type at least two letters of the company name, or its USDOT or MC number.</p>'; return; }
   const { suggest, placeText } = await import('./autocomplete.js');
@@ -86,12 +86,13 @@ async function showDot(dot, via = 'dot') {
 
 function coverage() { return coveragePhrase(meta.states.map((s) => s.st)); }
 
-function notFoundNumber(p) {
+function notFoundNumber(p, codec = null) {
   track('check_result', { ...(p.type === 'mc' ? {} : { dot: p.n }), outcome: 'not_found', via: p.type === 'mc' ? 'mc' : 'dot' });
   const label = p.type === 'mc' ? `MC ${p.n}` : `USDOT ${p.n}`;
   document.title = `${label}: not in our data | DOTDecoded`;
   out.innerHTML = `<section class="card check-result">
     <h2>${esc(label)} is not in our data</h2>
+    ${codec ? `<p>${codec.mcMissingHtml(p.n, date(meta.builtAt.slice(0, 10)))}</p>` : ''}
     <p>We only cover carriers based in ${esc(coverage())} that have an active USDOT number. This number could belong to a company in another state, an inactive registration, or no company at all. We can’t tell which from our data.</p>
     <p><a class="btn" href="${p.type === 'mc' ? saferMc(p.n) : saferDot(p.n)}">Look up ${esc(label)} on FMCSA SAFER</a></p>
     <p class="src">SAFER is the official FMCSA record and covers every state.</p>
