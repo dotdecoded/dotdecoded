@@ -1,6 +1,7 @@
 // Quick DOT lookup dialog. Loaded by core.js only when a "Quick DOT lookup" button (header on phones, floating on wide screens) is first
 // used, so pages where nobody opens it don't download it. Markup and behaviour are unchanged from core.js.
-import { $, esc, parseQuery, resolveNumber, getMeta, track } from './core.js';
+import { $, esc, date, parseQuery, resolveNumber, getMeta, track } from './core.js';
+import { mcMissingHtml } from './carriercodec.js';
 import { companyCard, mountInsurance, cardCss } from './company-modal.js';
 import { coveragePhrase } from './coverage.js';
 
@@ -32,7 +33,7 @@ function build() {
     try {
       const [c, meta] = await Promise.all([resolveNumber(p), getMeta(), cardCss]);
       track('lookup_result', { kind: p.type, found: !!c, dot: c?.dot });
-      out.innerHTML = c ? companyCard(c, meta) : `<p>No active carrier with ${p.type === 'mc' ? 'MC' : 'USDOT'} ${p.n} in our data. We only list active carriers based in ${meta.states?.length ? esc(coveragePhrase(meta.states.map((s) => s.st))) : 'the places we cover'}. Check <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a>.</p>`;
+      out.innerHTML = c ? companyCard(c, meta) : p.type === 'mc' ? `<p>${mcMissingHtml(p.n, date(meta.builtAt.slice(0, 10)))}</p>` : `<p>No active carrier with USDOT ${p.n} in our data. We only list active carriers based in ${meta.states?.length ? esc(coveragePhrase(meta.states.map((s) => s.st))) : 'the places we cover'}. Check <a href="https://safer.fmcsa.dot.gov/">FMCSA SAFER</a>.</p>`;
       // Insurance filings (#18): module and data file load only now, after a company was found.
       if (c) mountInsurance(out, c, meta, 'lookup');
     } catch (err) {

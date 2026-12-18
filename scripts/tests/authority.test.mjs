@@ -144,21 +144,30 @@ assert.equal(reasonKind('Administrative Correction'), 'other');
 // --- first grant date per authority (broker check)
 {
   const B = 'Broker of Property (Except Household Goods)', P = 'Motor Carrier of Property (Except Household Goods)';
+  const G = 'GRANTED', R = 'REINSTATED';
   const rows = [
-    { docket_number: 'MC-0100', usdot_number: '7', op_auth_type: B, status_change_date: '20200105' },
-    { docket_number: 'MC100', usdot_number: '7', op_auth_type: B, status_change_date: '20150302' }, // earlier: wins
-    { docket_number: 'MC100', usdot_number: '7', op_auth_type: P, status_change_date: '20190101' },
-    { docket_number: 'MC100', usdot_number: '7', op_auth_type: 'Some New Type', status_change_date: '20210101' },
-    { docket_number: 'MC200', usdot_number: '8', op_auth_type: B, status_change_date: '18000302' }, // implausible: dropped
-    { docket_number: 'MC200', usdot_number: '8', op_auth_type: B, status_change_date: '25170922' }, // after the data date: dropped
-    { docket_number: '', usdot_number: '9', op_auth_type: B, status_change_date: '20200101' }, // no docket: dropped
+    { docket_number: 'MC-0100', usdot_number: '7', op_auth_type: B, reason: 'Granted', status_change_date: '20200105' }, // a second grant: active again
+    { docket_number: 'MC100', usdot_number: '7', op_auth_type: B, reason: G, status_change_date: '20150302' }, // earlier: the first grant
+    { docket_number: 'MC100', usdot_number: '7', op_auth_type: P, reason: G, status_change_date: '20190101' },
+    { docket_number: 'MC100', usdot_number: '7', op_auth_type: P, reason: R, status_change_date: '20261031' }, // reinstated: latest wins
+    { docket_number: 'MC100', usdot_number: '7', op_auth_type: P, reason: 'Reinstated - insurance coverage restored', status_change_date: '20250101' },
+    { docket_number: 'MC100', usdot_number: '7', op_auth_type: 'Some New Type', reason: G, status_change_date: '20210101' },
+    { docket_number: 'MC100', usdot_number: '7', op_auth_type: 'Some New Type', reason: 'Reinstated - legacy common/contract authority consolidation corrected (MOTUS Issue #220); active BIPD on file', status_change_date: '20260601' }, // FMCSA's migration fix: not counted
+    { docket_number: 'MC300', usdot_number: '5', op_auth_type: P, reason: R, status_change_date: '20260601' }, // reinstated, no grant row: left out
+    { docket_number: 'MC400', usdot_number: '6', op_auth_type: P, reason: R, status_change_date: '20100101' }, // a reinstatement before the grant: no "again"
+    { docket_number: 'MC400', usdot_number: '6', op_auth_type: P, reason: G, status_change_date: '20120101' },
+    { docket_number: 'MC200', usdot_number: '8', op_auth_type: B, reason: G, status_change_date: '18000302' }, // implausible: dropped
+    { docket_number: 'MC200', usdot_number: '8', op_auth_type: B, reason: G, status_change_date: '25170922' }, // after the data date: dropped
+    { docket_number: '', usdot_number: '9', op_auth_type: B, reason: G, status_change_date: '20200101' }, // no docket: dropped
   ];
-  const fake = (list) => async (id, params, label, map) => { assert.equal(id, 'p9yb-q9bt'); assert.match(params.$where, /GRANTED/); return list.map(map); };
+  const fake = (list) => async (id, params, label, map) => { assert.equal(id, 'p9yb-q9bt'); assert.match(params.$where, /GRANTED/); assert.match(params.$where, /REINSTATED/); assert.match(params.$select, /reason/); return list.map(map); };
   const a = await fetchGrants(fake(rows), '20261216');
   const b = await fetchGrants(fake([...rows].reverse()), '20261216');
   assert.deepEqual(a, b, 'grants do not depend on row order');
-  assert.deepEqual(a, [['MC100', 7, 3, '20150302'], ['MC100', 7, 0, '20190101'], ['MC100', 7, 'Some New Type', '20210101']]);
+  assert.deepEqual(a, [['MC100', 7, 3, '20150302', '20200105', 0], ['MC100', 7, 0, '20190101', '20261031', 1], ['MC100', 7, 'Some New Type', '20210101'], ['MC400', 6, 0, '20120101']]);
   assert.deepEqual(firstGrants([], '20261216'), []);
+  assert.deepEqual(firstGrants([['MC1', 1, P, '20200101']], '20261216'), [['MC1', 1, 0, '20200101']], 'rows without a kind are grants');
+  assert.deepEqual(firstGrants([['MC1', 1, P, '20200101', 'G'], ['MC1', 1, P, '20240101', 'G'], ['MC1', 1, P, '20240101', 'R']], '20261216'), [['MC1', 1, 0, '20200101', '20240101', 1]], 'same day: the reinstatement wins');
 }
 
 console.log('authority tests ok');

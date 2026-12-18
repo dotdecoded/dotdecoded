@@ -72,7 +72,8 @@ async function run(q) {
     track('search', { search_term: lastTerm, ...queryInfo(lastTerm), results: c ? 1 : 0, state_filter: 'all' });
     if (!c) track('search_no_results', { search_term: lastTerm, ...queryInfo(lastTerm) });
     if (c) { rememberLookup(c); location.replace(`/carrier/?dot=${c.dot}`); return; }
-    out.innerHTML = `<p>No active carrier with ${p.type === 'mc' ? 'MC' : 'USDOT or MC'} number <b>${p.n}</b> among companies based in ${esc(coveragePhrase(meta.states.map((s) => s.st)))}. Try the official <a href="https://safer.fmcsa.dot.gov/CompanySnapshot.aspx">FMCSA SAFER snapshot</a>.</p>`;
+    if (p.type === 'mc') { const { mcMissingHtml } = await import('./carriercodec.js'); out.innerHTML = `<p>${mcMissingHtml(p.n, date(meta.builtAt.slice(0, 10)))}</p>`; return; }
+    out.innerHTML = `<p>No active carrier with USDOT or MC number <b>${p.n}</b> among companies based in ${esc(coveragePhrase(meta.states.map((s) => s.st)))}. Try the official <a href="https://safer.fmcsa.dot.gov/CompanySnapshot.aspx">FMCSA SAFER snapshot</a>.</p>`;
     return;
   }
   if (q.trim().length < 2) { out.innerHTML = '<p>Type at least two letters.</p>'; return; }

@@ -12,3 +12,20 @@ dialog.co-modal header { margin: 0; position: sticky; top: 0; z-index: 1; }
 .co-body { padding: 1rem; }
 .co-body .mini h2 { margin: 0 0 .2rem; font: 700 1.2rem var(--font); letter-spacing: 0; text-transform: none; color: var(--text); }
 .co-body .mini .muted { font: .74rem var(--mono); }
+/* Top of the card (owner batch 1, 2026-12-18): USDOT and MC with copy buttons, the authority age line and the
+   last roadside inspection. Age hints are a light left rule only (under 90 days, 90 days to 6 months, older);
+   the text stays --text on --surface-2 in every theme. */
+.co-ids { display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: center; margin: .55rem 0 .2rem; font: .85rem var(--mono); color: var(--text-2); }
+.co-id { display: inline-flex; align-items: center; gap: .35rem; }
+.co-id b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; user-select: all; }
+.co-copy { font: 600 .74rem var(--mono); min-height: 2rem; min-width: 3.9rem; padding: .2rem .5rem; border: 1px solid var(--field-line); border-radius: var(--radius); background: var(--surface); color: var(--link); cursor: pointer; }
+.co-copy:hover { color: var(--link-hover); border-color: var(--link); }
+.co-more { margin: 0 0 .3rem; font-size: .8rem; color: var(--text-2); }
+.co-age, .co-seen { margin: .45rem 0 0; font-size: .9rem; line-height: 1.45; }
+.co-age { padding: .45rem .65rem; background: var(--surface-2); border-left: 3px solid var(--line-2); }
+.co-age small, .co-seen small { color: var(--text-2); font-size: .8rem; }
+.co-age.age-new { border-left-color: var(--series-2); }
+.co-age.age-mid { border-left-color: var(--series-1); }
+.co-age.age-old { border-left-color: var(--ref); }
+.co-seen { margin-bottom: .6rem; }
+@media (max-width: 560px) { .co-copy { min-height: 2.25rem; } }
