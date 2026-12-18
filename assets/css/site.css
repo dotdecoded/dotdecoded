@@ -563,10 +563,14 @@ body.consent-open main { padding-bottom: 7rem; }
 .ticker .wrap { display: flex; overflow: hidden; }
 .ticker .tk-live { flex: none; padding-right: .9rem; border-right: 1px solid var(--line); color: var(--accent); }
 .ticker .tk-win { flex: 1; min-width: 0; overflow: hidden; }
-.ticker .tk-track { display: inline-flex; white-space: nowrap; will-change: transform; } /* crawl: edge-act.js */
+/* It moves from the first paint (owner 2026-12-17): this keyframe over the two copies, until edge-act.js crawl()
+   takes over on the first interaction from the same spot (px-measured, copies to cover the window). */
+.ticker .tk-track { display: inline-flex; white-space: nowrap; will-change: transform; animation: tk 260s linear infinite; }
+@keyframes tk { to { transform: translateX(-50%); } }
 .ticker .tk-dup { display: inline-flex; }
 .ticker .tk-track span:first-child { padding-left: .9rem; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
+  .ticker .tk-track { animation: none; }
   .ticker .tk-dup { display: none; }
   .ticker .tk-win { overflow-x: auto; scrollbar-width: none; }
 }
