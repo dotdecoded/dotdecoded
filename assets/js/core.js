@@ -422,7 +422,7 @@ function setupTracking(active) {
   const q = new URLSearchParams(location.search);
   const ctx = { page_type: document.body.dataset.page || pageType(location.pathname), nav_section: active || 'other', theme: document.documentElement.dataset.theme || 'auto', color_theme: document.documentElement.dataset.color || 'market' };
   for (const k of ['st', 'city', 'cargo', 'r', 'dot', 'a', 'b', 'q']) if (q.get(k)) ctx[`page_${k}`] = clean(q.get(k));
-  Object.assign(ctx, ctx.page_type === '404' ? { page_kind: '404', missing_path: clip(location.pathname + location.search, 100) } : postCtx(location.pathname, ctx));
+  Object.assign(ctx, ctx.page_type === '404' ? { page_kind: '404', missing_path: clean(location.pathname + location.search, 100) } : postCtx(location.pathname, ctx));
   send('page_view', ctx);
   if (q.get('q')) send('view_search_results', { search_term: clean(q.get('q')) });
   track('dd_page', ctx);

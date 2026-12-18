@@ -1540,16 +1540,43 @@ ${natLists.length || schoolsLi || newUsLi || revokedUsLi || towLi || crashLi || 
   else emit(p, html, 'home');
 }
 
-// 404 (GitHub Pages serves it for any missing path)
-emit('/404.html', page({ path: '/404.html', title: 'Page not found | DOTDecoded', description: 'This page does not exist on DOTDecoded.', h1: 'Page not found', noindex: true, nav: '',
-  body: `<div class="prose"><p>There is no page at this address. It may have moved when we gave every page a clean address.</p>
-<p>Try <a href="${STATES_HUB}">trucking companies by state</a>, a <a href="/search/">company search</a> by name, USDOT or MC number, or the <a href="/">home page</a>.</p></div>` }));
-
 // The blog layer (scripts/blog.mjs): national question posts, /blog/, topic hubs, related posts, /feed.xml.
 // Last, so it can list and link every post written above.
 buildBlog({ ORIGIN, SITE, BUILT, YEAR, meta, NAT, states, heads, statePagesBuilt, statePages, NEIGHBORS, out, page, emit, article, itemList,
   esc, int, pct, plural, longDate, placeName, section, prose, advice, asOf, delta, rate, nice, list3, ordinal, noDash, plain, firstPublished,
   LINK, ORG, STATE_MIN, natSlugs, newUsPath: newUs ? NEW_US_PATH : null, US_CARRIERS, HOME_STATE_MIN, WIN_FROM, WIN_TO });
+
+// 404 (GitHub Pages serves it with status 404 for any missing path; never a redirect). After the blog, so it can
+// list every national post. notfound.js guesses from the address ("Did you mean": state, closest city, a USDOT or MC
+// number, posts by topic, near fixed addresses); the rest works without JS. #nf-data: national posts and fixed pages
+// with their titles, for the guesses (about 1 KB gz); city names come from the guessed state's pages.json.
+{
+  const titleOf = (file, re) => { try { const m = re.exec(fs.readFileSync(file, 'utf8')); return m && plain(m[1]).replace(/ \| DOTDecoded$/, ''); } catch { return null; } };
+  const us = [[STATES_HUB, 'Trucking companies by state'], [BLOG, 'All posts (blog)'],
+    ...out.filter(([p]) => /^\/(us|blog)\/[^/]+\/$/.test(p)).map(([p]) => [p, titleOf(path.join(SITE, p, 'index.html'), /<h1>([^<]+)<\/h1>/)]).filter(([, t]) => t)];
+  const fixed = FIXED.filter(([url, , src, indexable]) => src && url !== '/' && (indexable || ['/search/', '/compare/', '/rankings/', '/saved/'].includes(url))).map(([url, , src]) => [url, titleOf(path.join(SITE, src), /<title>([^<]+)<\/title>/)]).filter(([, t]) => t);
+  const nfData = JSON.stringify({ us, fixed }).replace(/</g, '\\u003c');
+  const hubOf = (st) => (statePagesBuilt.has(st) ? statePagePath(st) : `/state/?st=${st}`);
+  const byName = Object.keys(STATE_NAMES).sort((a, b) => STATE_NAMES[a].localeCompare(STATE_NAMES[b]));
+  const popular = [['/', 'Home'], [STATES_HUB, 'All states'], [BLOG, 'Blog'], ['/rankings/', 'Rankings'],
+    ...us.filter(([p]) => /^\/us\//.test(p)).slice(0, 12), ['/learn/', 'Learn the terms'], ['/tools/', 'Driver tools']];
+  const css = `<style>.nf-path{font-family:var(--mono);overflow-wrap:anywhere}.nf-did{margin-bottom:1.5rem}.nf-did ol{list-style:none;margin:.6rem 0 0;padding:0;display:grid;gap:.45rem}
+.nf-did a{display:block;min-height:44px;padding:.6rem .85rem;border:1px solid var(--line-2);border-left:3px solid var(--accent);border-radius:var(--radius);background:var(--surface);text-decoration:none;font-weight:600}
+.nf-did a:hover{border-color:var(--accent)}.nf-did .why{display:block;font-weight:400;font-size:.85rem;color:var(--text-2)}
+.nf-search{max-width:620px}.nf-states,.nf-more{list-style:none;padding:0;margin:.5rem 0;columns:8.5rem;column-gap:1rem}
+.nf-states li,.nf-more li{break-inside:avoid}.nf-states a,.nf-more a{display:inline-block;padding:.25rem 0;min-height:24px}</style>`;
+  const body = `<p class="answer">There is no page at <span class="nf-path" id="nf-path">this address</span>. It may have moved when we gave every page a clean address, the link may have a typo, or we have no post for that place yet.</p>
+<section class="nf-did" id="nf-did" hidden aria-live="polite"><h2>Did you mean</h2><ol></ol></section>
+<section><h2>Look up a company</h2><form class="searchbar nf-search" role="search" action="/search/"><label class="sr-only" for="nf-q">Company name, USDOT or MC number</label><input id="nf-q" name="q" autocomplete="off" placeholder="Company name, USDOT or MC number"><button class="btn">Search</button></form>
+<p>Search by the name on the trailer, a USDOT number or an MC number.</p></section>
+<section><h2>Trucking companies by state</h2><ul class="nf-states">${byName.map((st) => `<li><a href="${hubOf(st)}">${esc(STATE_NAMES[st])}</a></li>`).join('')}</ul>
+<p><a href="${STATES_HUB}">All states compared</a></p></section>
+<section><h2>Popular pages</h2><ul class="nf-more">${popular.map(([p, t]) => `<li><a href="${p}">${esc(t)}</a></li>`).join('')}</ul></section>
+<script type="application/json" id="nf-data">${nfData}</script>`;
+  const html = page({ path: '/404.html', title: 'Page not found | DOTDecoded', description: 'This page does not exist on DOTDecoded.', h1: 'Page not found', noindex: true, nav: '', body })
+    .replace('</head>', `<script type="module" src="/assets/js/notfound.js"></script>\n${css}\n</head>`);
+  emit('/404.html', html);
+}
 
 // The same footer, static, in the fixed pages build-fixed.mjs copied in (core.js then leaves it alone).
 // Never in the repo itself: those files are the tracked sources.
@@ -1721,6 +1748,13 @@ if (SITE !== ROOT) {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'pages.json'), JSON.stringify(pl));
   }
+  // Every city post by first letter, for the 404 page's guess when an address names a city but no state
+  // (notfound.js): /us/city-names/<a-z>.json, { slug: [ST, ...] }, about 0.2 to 1.3 KB gz each; it reads one to three.
+  const byLetter = {};
+  for (const [st, pl] of Object.entries(places)) for (const c of pl.cities) ((byLetter[c[0]] ||= {})[c] ||= []).push(st);
+  const nd = path.join(SITE, 'us', 'city-names');
+  fs.mkdirSync(nd, { recursive: true });
+  for (const l of 'abcdefghijklmnopqrstuvwxyz0123456789') fs.writeFileSync(path.join(nd, `${l}.json`), JSON.stringify(byLetter[l] || {}));
 }
 
 // Old-name stubs again, now that the posts exist: their link list names every state hub and national post.

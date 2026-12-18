@@ -68,7 +68,8 @@ for (const [w, h] of SIZES) for (const p of PAGES) {
   const at = `${w}x${h} ${p}`;
   const fail = (m) => fails.push(`${at}: ${m}`);
   const res = await page.goto(BASE + p, { waitUntil: 'load' });
-  if (!res?.ok()) { fail(`HTTP ${res?.status()}`); await ctx.close(); continue; }
+  // A missing address answers with the 404 page (status 404, as on GitHub Pages): checked like any page.
+  if (!res?.ok() && !(res?.status() === 404 && await page.$('body[data-page="404"]'))) { fail(`HTTP ${res?.status()}`); await ctx.close(); continue; }
   await page.waitForTimeout(400);
   checks++;
   for (const [f, s] of await smallFields(page, 'body')) fail(`page field ${f} is ${s}px (iOS zooms under 16)`);
