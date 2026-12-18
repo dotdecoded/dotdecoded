@@ -635,19 +635,18 @@ ol.facts li::marker { font: .85em var(--mono); color: var(--text-2); }
 /* ---- Page chrome (core.js setupEdges, owner 2026-12-16): pull-out tabs on the left (driver tools) and right (lookup)
    edges; the ticker band pinned to the bottom of the screen as the slim bar of moving figures, with go to
    top / bottom at its end. All fixed, so they never move the page; body keeps room for the bar. Wide screens
-   (1240 px+, a margin beside the text) get 44 px labelled tabs; narrower ones a 2 rem tab with a 14 px label
-   (owner 2026-12-18: "small and small text") inside the 2.25 rem gutter of main and the footer (every width), so nothing covers text. */
+   (1240 px+, a margin beside the text) get labelled tabs; narrower ones "Driver" / "Lookup". 44 px wide, 14 px label at
+   every width; the tabs float over the text by owner decision 2026-12-18 (the body keeps its full width). */
 body { padding-bottom: 40px; }
 .ticker { position: fixed; inset: auto 0 0; z-index: 39; display: flex; border: 0; border-top: 1px solid var(--line); }
 .ticker .wrap { flex: 1; min-width: 0; }
 .ticker .tk-live small { font: 12px var(--font); color: var(--text); }
 body.consent-open .ticker { display: none; }
-.edge-tab { position: fixed; top: 42%; right: 0; z-index: 40; width: 2rem; min-height: 7rem; padding: .5rem 0; background: var(--accent-fill); color: var(--accent-ink); border: 0; border-radius: var(--radius); font: 700 14px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; cursor: pointer; writing-mode: vertical-rl; box-shadow: var(--shadow); }
+.edge-tab { position: fixed; top: 42%; right: 0; z-index: 40; width: 2.75rem; min-height: 7rem; padding: .5rem 0; background: var(--accent-fill); color: var(--accent-ink); border: 0; border-radius: var(--radius); font: 700 14px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; cursor: pointer; writing-mode: vertical-rl; box-shadow: var(--shadow); }
 .edge-tab:hover { background: var(--accent-hover); }
 .edge-l { left: 0; right: auto; rotate: 180deg; }
 .edge-tab b { display: none; font: inherit; white-space: pre; }
-@media (min-width: 1240px) { .edge-tab { width: 2.75rem; padding: 1rem 0; } .edge-tab b { display: inline; } }
-main.wrap, footer .wrap { padding: 0 2.25rem; }
+@media (min-width: 1240px) { .edge-tab { padding: 1rem 0; } .edge-tab b { display: inline; } }
 .bb-go { width: 2.5rem; background: none; color: var(--text); border: 0; border-left: 1px solid var(--line); cursor: pointer; }
 .bb-go:hover { color: var(--accent); }
 .edge-tab:focus-visible, .bb-go:focus-visible { outline: 2px solid; outline-offset: -3px; }
