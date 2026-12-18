@@ -1,0 +1,24 @@
+# Tier 1 of docs/TESTING.md on every push and pull request (any branch): every scripts/tests/*.test.mjs through
+# scripts/test.mjs. No network, no data, no secrets, about 10 seconds. datalayout and oneshot-staged are skipped here
+# (they need a data dir and a warm Socrata cache); deploy.yml runs datalayout on the release it deploys.
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unit tests (Tier 1)
+        run: node scripts/test.mjs unit --json "$RUNNER_TEMP/unit-tests.json"
