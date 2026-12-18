@@ -131,6 +131,18 @@ export function exportData(now = new Date()) {
   return { kind: 'dotdecoded-watchlist', v: 1, exported: now.toISOString().slice(0, 10), dots: getSaved(), seen: w.s, current: w.c };
 }
 
+// The fields snapOf writes. An imported file is untrusted: only these are kept, strings short, numbers finite.
+const SNAP_TEXT = { n: 80, st: 2, k: 200, r: 1 };
+const SNAP_NUM = ['d', 'x', 'a', 'p', 'g', 'gr', 'i', 'o', 'rd', 'b', 'n2', 'l', 'vi', 'vo', 'di', 'do', 'pu'];
+/** A snapshot from an imported file, cut down to snapOf's fields, or null when it is not one. */
+export function snapFromFile(x) {
+  if (!x || typeof x !== 'object' || Array.isArray(x) || !Number.isInteger(x.d)) return null;
+  const s = {};
+  for (const [k, max] of Object.entries(SNAP_TEXT)) if (typeof x[k] === 'string') s[k] = x[k].slice(0, max);
+  for (const k of SNAP_NUM) if (Number.isFinite(x[k])) s[k] = x[k];
+  return s;
+}
+
 /**
  * Merges a file made by exportData (or a plain array of USDOT numbers) into the list: companies already on it
  * keep their own snapshots, new ones come after them, up to MAX. Returns { added, already, over } or null when
@@ -147,10 +159,10 @@ export function importData(obj) {
   const add = fresh.slice(0, room);
   if (!write([...list, ...add])) return null;
   const w = getWatch();
-  const ok = (x) => x && typeof x === 'object' && Number.isInteger(x.d);
   for (const d of add) {
-    if (ok(obj.seen?.[d])) w.s[d] = obj.seen[d];
-    if (ok(obj.current?.[d])) w.c[d] = obj.current[d];
+    const s = snapFromFile(obj.seen?.[d]), c = snapFromFile(obj.current?.[d]);
+    if (s) w.s[d] = s;
+    if (c) w.c[d] = c;
   }
   setWatch(w);
   return { added: add.length, already: incoming.length - fresh.length, over: fresh.length - add.length };
