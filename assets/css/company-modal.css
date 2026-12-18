@@ -6,7 +6,7 @@
 .mini-facts dt { color: var(--text-2); }
 .mini-facts dd { margin: 0; }
 .mini-links { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 0 0 .6rem; }
-dialog.co-modal { width: min(640px, calc(100vw - 1.5rem)); max-height: calc(100dvh - 1.5rem); overflow: auto; }
+dialog.co-modal { width: min(640px, calc(100vw - 1.5rem)); max-height: calc(100dvh - 1.5rem); overflow: auto; overscroll-behavior: contain; }
 dialog.co-modal header { margin: 0; position: sticky; top: 0; z-index: 1; }
 .co-kicker { margin: 0; font: 600 .7rem/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }
 .co-body { padding: 1rem; }

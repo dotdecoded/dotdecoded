@@ -461,6 +461,8 @@ dialog.lookup .close:hover { color: var(--text); }
 @keyframes blink { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .loading::after { animation: none; } }
 
+/* iOS Safari zooms the page when a field under 16 px gets focus: phones, tablets and touch screens get 16 px. */
+@media (max-width: 860px), (pointer: coarse) { input, select, textarea { font-size: 16px !important; } }
 @media (max-width: 860px) {
   .hero .wrap { grid-template-columns: 1fr; }
   .cmd { display: none; }

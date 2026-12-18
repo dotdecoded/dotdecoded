@@ -3,6 +3,7 @@
 import { $, esc, parseQuery, resolveNumber, getMeta, track } from './core.js';
 import { companyCard, mountInsurance, cardCss } from './company-modal.js';
 import { coveragePhrase } from './coverage.js';
+import './modal-lock.js';
 
 let dlg = null, input = null;
 

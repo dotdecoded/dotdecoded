@@ -3,6 +3,7 @@
 // and "Near me" (driver-near.js). Its stylesheet and the limits file (assets/driver/truck-limits.json)
 // load here too, so pages where nobody opens them pay nothing.
 import { $, $$, esc, int, date, track, asset } from './core.js';
+import './modal-lock.js';
 
 const KEY = 'dd-driver-st';
 let cssP = null;

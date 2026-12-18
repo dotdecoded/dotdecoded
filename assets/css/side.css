@@ -1,17 +1,17 @@
 /* Page chrome, loaded on first use by assets/js/edge-act.js: the right-edge "Lookup and checks" drawer (same look
    as the driver drawer on the left, driver.css: ink header strip, mono labels, thin rules) and the bar's extra
    items (live estimates, inspection calendar). */
-dialog.side-dlg { margin: 0; inset: 0 0 0 auto; padding: 0; width: min(400px, calc(100vw - 3rem)); max-width: 100vw; height: 100dvh; max-height: 100dvh; border: 0; border-left: 2px solid var(--accent-fill); border-radius: 0; background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg); overflow: hidden; animation: side-in .22s ease-out; }
+dialog.side-dlg { margin: 0; inset: 0 0 0 auto; padding: 0; width: min(400px, calc(100vw - 3rem)); max-width: 100vw; height: 100vh; height: 100dvh; max-height: 100dvh; overscroll-behavior: contain; border: 0; border-left: 2px solid var(--accent-fill); border-radius: 0; background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg); overflow: hidden; animation: side-in .22s ease-out; }
 dialog.side-dlg[open] { display: flex; flex-direction: column; }
 dialog.side-dlg::backdrop { background: var(--backdrop); }
 @keyframes side-in { from { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { dialog.side-dlg { animation: none; } }
-.side-dlg > header { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .3rem .3rem .3rem 1rem; background: var(--strip); color: var(--strip-head); }
+.side-dlg > header { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: max(.3rem, env(safe-area-inset-top)) .3rem .3rem 1rem; background: var(--strip); color: var(--strip-head); }
 .side-dlg > header h2 { margin: 0; color: inherit; font: 700 .78rem/1.2 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
 .side-dlg .close { min-width: 2.75rem; min-height: 2.75rem; background: none; border: 0; color: inherit; font-size: 1.5rem; line-height: 1; cursor: pointer; }
 .side-dlg .close:hover { color: var(--strip-hover); }
 .side-dlg .close:focus-visible { outline: 2px solid var(--strip-head); outline-offset: -4px; }
-.side-body { overflow: auto; overscroll-behavior: contain; }
+.side-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding-bottom: env(safe-area-inset-bottom); }
 .look-form { padding: 1rem; border-bottom: 1px solid var(--line); }
 .look-form label { display: block; margin-bottom: .35rem; color: var(--text-2); font: 600 .68rem/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
 .look-form .btn { min-height: 2.75rem; }

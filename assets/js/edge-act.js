@@ -4,6 +4,7 @@
 // send their open and close events, and jump to the top or bottom of the page. The right drawer's stylesheet
 // (side.css) loads on its first open. It shows no figures of its own, so it needs no source line.
 import { $, esc, parseQuery, track, asset } from './core.js';
+import './modal-lock.js'; // the page behind an open drawer stays still
 
 const DRAWER = { l: ['dialog.drv-drawer', 'driver', 'left'], r: ['dialog.look-drawer', 'lookup', 'right'] };
 const wired = new WeakSet();
