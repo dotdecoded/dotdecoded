@@ -324,13 +324,17 @@ function setupEdges() {
     const t = e.target.closest?.('.edge-tab, .bb-go');
     if (t) edgeAct(t.matches('.bb-go') ? 'jump' : 'openEdge', t.matches('.edge-l, .bb-up') ? 'l' : 'r', 'tab');
   });
-  // Top/bottom buttons show once the page is scrolled; each hides at its own end.
+  // Top/bottom buttons show once the page is scrolled; each hides at its own end. The edge tabs show in full while
+  // the page moves (or a finger is down) and for 1 s after, then dim at rest (site.css .tab-on).
+  let tm;
   const paint = () => {
     const max = document.documentElement.scrollHeight - innerHeight, c = document.body.classList;
+    c.add('tab-on'); clearTimeout(tm); tm = setTimeout(() => c.remove('tab-on'), 1000);
     c.toggle('bb-at-top', scrollY < 300);
     c.toggle('bb-at-end', scrollY > max - 300 || max < innerHeight / 2);
   };
   addEventListener('scroll', paint, { passive: true });
+  addEventListener('touchstart', paint, { passive: true });
   paint();
   // The crawl, the live estimates, the inspection calendar item and edge swipes start on the visitor's first scroll,
   // touch, key or pointer move (edge-act.js barExtras), so a first visit that only loads the page pays nothing.
