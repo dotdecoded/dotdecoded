@@ -71,8 +71,9 @@ const road = (d, sign) => `<div class="rd-r rd-${d}"><div class="rd-s">${LANES[d
 // (never fetched, never invented); no sign when the page lacks the figure or the date.
 function signs() {
   const asOf = (document.getElementById('built-at')?.textContent.match(/as of ([^.]+)\./) || [])[1];
-  // The bar's items say what they count (build-pages barNational, core.js): matched by their words.
-  const fig = (re) => [...document.querySelectorAll('.ticker .tk-track > span')].find((s) => re.test(s.textContent))?.querySelector('b')?.textContent;
+  // The bar's items say what they count (build-pages barNational, core.js): matched by their words (once the band
+  // crawls, items come and go; edge-act.js crawl keeps the page's own in a `.tk-page` template).
+  const fig = (re) => [...document.querySelectorAll('.ticker .tk-track > span'), ...(document.querySelector('.ticker .tk-page')?.content.children || [])].find((s) => re.test(s.textContent))?.querySelector('b')?.textContent;
   const sign = (n, what) => (asOf && n ? `<div class="rd-sg"><b>${n}</b>${what}<small>FMCSA data, as of ${asOf}</small></div>` : '');
   return [sign(fig(/^[\d,]+ active trucking and bus companies in the US$/), 'active carriers'), sign(fig(/^[\d,]+ roadside inspections from /), 'inspections in 24 months')];
 }

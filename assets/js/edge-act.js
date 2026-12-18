@@ -28,104 +28,183 @@ export async function openEdge(side, via) {
   });
 }
 
-/** Plug figures into the bottom bar (live-counters and the like), before the FMCSA figures: key -> HTML of
- *  `<span>label<b>figure</b></span>` items, each with its own honest label; '' removes them; fill(el), if given, fills each copy in place first. Use it as
- *  `import('./edge-act.js').then((m) => m.barAdd('live', html))` once the ticker has its figures (pre-rendered
- *  pages: at once; core.js views refill the band when meta.json is in, which drops plugged items). */
+// ---------------------------------------------------------------- the bottom bar
+// Owner 2026-12-18: "a bit of glitches on footer where the text just disapear", then "dont make it long enough load
+// data short enought but schedule deferent thing per hour all day long". The band never holds more than the window
+// and an item or two ahead (a conveyor: an item that has left on the left is dropped, the next one is added on the
+// right), so the moving layer stays a few thousand px wide; the old loop of two to four copies of every fact reached
+// 52,000 to 61,000 px, past what Safari paints for a moving layer. Each lap reads: the source item, the pinned items
+// (barAdd: calendar, live estimates), then this hour's share of the facts (HOUR_N of them, picked from a pool shuffled
+// by the UTC day and the page path, the next slice every hour, so the whole pool goes by over the day). A new hour
+// starts at the next lap; new pinned items or facts start a new lap with the next item added.
+const V = 0.034, SPAN = 1e5, AHEAD = 240, HOUR_N = 8;
+const bar = { pin: new Map(), page: null, facts: null, lap: [], li: 0, day: -1, order: [] };
+
+/** Pin items to every lap of the bottom bar (live counters and the like), after the source item and before the facts:
+ *  key -> HTML of `<span>label<b>figure</b></span>` items, each with its own honest label; '' removes them; fill(el),
+ *  if given, fills each copy as it is added. They show from the next item added (no layout shift: items are only ever
+ *  added past the right edge). Use it as `import('./edge-act.js').then((m) => m.barAdd('live', html))`. */
 export function barAdd(key, html, fill) {
-  const tr = $('.ticker .tk-track'), w0 = tr?.scrollWidth;
-  for (const el of document.querySelectorAll(`.ticker [data-bar="${key}"]`)) el.remove();
-  if (!tr) return;
-  if (html) for (const box of [tr, ...tr.querySelectorAll('.tk-dup')]) box.insertAdjacentHTML('afterbegin', `<i class="bb-plug" data-bar="${key}" style="display:contents;font-style:normal">${html}</i>`);
-  if (fill) for (const el of document.querySelectorAll(`.ticker [data-bar="${key}"]`)) fill(el);
-  // What is on screen stays where it is (no layout shift): the crawl (below) moves on by the added width, a
-  // still band (reduced motion) scrolls by it.
-  if (tr.tkFit) tr.tkFit(true);
-  else if (matchMedia('(prefers-reduced-motion: reduce)').matches) tr.parentElement.scrollLeft += tr.scrollWidth - w0;
+  if (html) bar.pin.set(key, { html, fill }); else bar.pin.delete(key);
+  barNew();
 }
 
-/** The band's crawl (owner 2026-12-17: "sometimes text disappears"): a transform-only loop measured in px, one
- *  copy per lap at a steady 34 px/s, with as many aria-hidden copies as it takes to cover the window (no gap at
- *  2560 px or with short content). A width change (font swap, data refill, resize, figures plugged in) refits it
- *  without moving what is on screen: edge-act.js barAdd calls tr.tkFit(true) after adding at the front. Until it
- *  starts, a CSS keyframe (site.css `tk`) moves the band from the first paint; it takes over from the spot that one
- *  reached, so nothing jumps (owner 2026-12-17: "not when it stops"). A mouse resting on the figures, or keyboard
- *  focus on a link in them, pauses it; the go to top/bottom buttons and a touch never do. Reduced motion leaves the
- *  band still and scrollable (CSS). Started by barExtras (after a query view's refill), before any figure is
- *  plugged in. */
+/** One lap: the source item, the pinned items (by key), this hour's facts; before the facts are in, the page's own. */
+function lapNow() {
+  const p = bar.page || [], pool = bar.facts && [...p.slice(1), ...bar.facts];
+  if (!pool?.length) return [...p.slice(0, 1), ...[...bar.pin].sort().map((x) => x[1]), ...p.slice(1)];
+  const hr = Math.floor(Date.now() / 36e5), day = Math.floor(hr / 24);
+  if (bar.day !== day) {
+    let h = day;
+    for (const c of location.pathname) h = Math.imul(h ^ c.charCodeAt(0), 2654435761);
+    const rnd = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) + 1013904223 | 0) >>> 0) / 4294967296;
+    const a = [...pool];
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    bar.day = day; bar.order = a;
+  }
+  const o = bar.order, n = Math.min(HOUR_N, o.length);
+  return [...p.slice(0, 1), ...[...bar.pin].sort().map((x) => x[1]), ...Array.from({ length: n }, (_, i) => o[(hr * HOUR_N + i) % o.length])];
+}
+
+/** One item as an element: a lone `<span>` as it is, anything else (several spans, counters) in an inline `.bb-u`. */
+function unit(e) {
+  const t = document.createElement('template');
+  t.innerHTML = e.html ?? e;
+  const c = t.content, one = c.childElementCount === 1 && c.firstElementChild.tagName === 'SPAN' && !e.fill;
+  const el = one ? c.firstElementChild : Object.assign(document.createElement('i'), { className: 'bb-u' });
+  if (!one) el.append(c);
+  e.fill?.(el);
+  return el;
+}
+const nextUnit = () => {
+  if (bar.li >= bar.lap.length) { bar.lap = lapNow(); bar.li = 0; }
+  return unit(bar.lap[bar.li++]);
+};
+
+/** Pinned items or facts changed: the moving band starts a new lap with its next item; a still band (reduced motion)
+ *  shows the new lap at once. */
+function barNew() {
+  const tr = $('.ticker .tk-track');
+  if (!tr) return;
+  if (tr.tkRun) { bar.li = Infinity; return; }
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!bar.page) keepPage(tr);
+  bar.lap = lapNow(); bar.li = 0;
+  for (const el of tr.children) el.tkStop?.();
+  tr.replaceChildren(...bar.lap.map(unit));
+}
+/** The page's own items (the strip's first copy, then build-pages' `.tk-more` extras of a state page). */
+const pageItems = (tr) => [...[...tr.children].filter((e) => !e.matches('.tk-dup')), ...($('.ticker .tk-more')?.content.children || [])].map((e) => e.outerHTML);
+/** Note them once, and keep them in a `.tk-page` template for road.js (its signs read the page's own figures). */
+const keepPage = (tr) => {
+  bar.page = pageItems(tr);
+  tr.parentElement.append(Object.assign(document.createElement('template'), { className: 'tk-page', innerHTML: bar.page.join('') }));
+  return bar.page;
+};
+
+/** The band's crawl, from the first interaction (the CSS keyframe `tk` before it): a transform-only Web Animation
+ *  at a steady 34 px/s over a short conveyor of items (above). It takes over in the same frame from the spot the
+ *  keyframe reached, measured on the item at the window's left edge, so nothing jumps (owner 2026-12-17: "not when
+ *  it stops"). Each frame it only compares the animation's offset with the first item's width; past it, the item is
+ *  dropped and the offset taken back by the measured width, in the same frame (nothing on screen moves), and items
+ *  are added until the band reaches AHEAD px past the window (also on a resize or rotation). A mouse resting on the
+ *  figures, or keyboard focus on a link in them, pauses it; the go to top/bottom buttons and a touch never do.
+ *  Reduced motion leaves the band still and scrollable (CSS). */
 export function crawl() {
   const tr = $('.ticker .tk-track'), t = tr?.closest('.ticker');
-  if (!tr || !tr.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  let a, c = 0;
-  const box = tr.parentElement, mouse = matchMedia('(hover: hover)');
-  const hold = () => a && (box.matches(':has(:focus-visible)') || (mouse.matches && box.matches(':hover')) ? a.pause() : a.play());
-  const fit = tr.tkFit = (front) => {
-    const ds = tr.querySelectorAll('.tk-dup'), win = box.clientWidth;
-    const w = Math.round(ds[0].getBoundingClientRect().left - tr.getBoundingClientRect().left);
-    if (w <= 0 || !win) return;
-    // First fit: where the CSS keyframe has the band now (read before copies are added: it moves by a share of the width).
-    const x0 = c ? 0 : -new DOMMatrix(getComputedStyle(tr).transform).m41;
-    tr.style.animation = 'none';
-    let n = ds.length;
-    for (; n * w < win; n++) tr.append(ds[0].cloneNode(true));
-    for (; n > 1 && (n - 1) * w >= win; n--) tr.lastElementChild.remove();
-    if (w === c) return;
-    const x = c ? a.effect.getComputedTiming().progress * c : 0, d = w / 0.034;
-    a?.cancel();
-    a = tr.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-w}px)` }], { duration: d, iterations: Infinity });
-    a.currentTime = ((((c ? (front ? x + w - c : x * w / c) : x0) % w) + w) % w) / w * d;
-    c = w; hold();
+  if (!tr || tr.tkRun || !tr.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = tr.parentElement, mouse = matchMedia('(hover: hover)'), wl = box.getBoundingClientRect().left;
+  const page = bar.page || keepPage(tr), k = tr.querySelectorAll(':scope > :not(.tk-dup)').length;
+  // Every item in order (first copy, then the aria-hidden copy's), each with its place in the page's list.
+  const all = [...tr.children].flatMap((e) => (e.matches('.tk-dup') ? [...e.children] : [e]));
+  all.forEach((e, i) => { e.tkI = i % k; });
+  // Its text's left (box plus padding: the first item's padding changes with tk-run) stays where it is.
+  const tx = (e) => e.getBoundingClientRect().left + parseFloat(getComputedStyle(e).paddingLeft);
+  const ref = all.find((e) => e.getBoundingClientRect().right > wl) || all[0], x0 = tx(ref);
+  tr.style.animation = 'none';
+  for (const d of tr.querySelectorAll('.tk-dup')) d.replaceWith(...d.children);
+  tr.classList.add('tk-run');
+  while (tr.firstElementChild !== ref) tr.firstElementChild.remove();
+  bar.lap = page; bar.li = ref.tkI + 1;
+  const a = tr.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-SPAN}px)` }], { duration: SPAN / V, iterations: Infinity });
+  a.currentTime = Math.max(0, tx(ref) - x0) / V;
+  // Offsets in layout px (no transform): how far the band has moved, and where it must have more items by.
+  const off = () => (a.currentTime % (SPAN / V)) * V;
+  // The rest of the old copies beyond the window wait their turn in the page's list instead.
+  for (let l = tr.lastElementChild; l !== ref && l.offsetLeft - tr.firstElementChild.offsetLeft - off() > box.clientWidth + AHEAD; l = tr.lastElementChild) { bar.li = l.tkI; l.remove(); }
+  let w0 = 0, lim = 0;
+  const fill = () => {
+    while (tr.offsetWidth - off() < box.clientWidth + AHEAD) tr.append(nextUnit());
+    lim = tr.offsetWidth - box.clientWidth - AHEAD / 2;
   };
+  // Each frame: past the first item's width, drop it (the second item's layout offset before and after tells the
+  // exact width taken back); near the end of the items, add more.
+  const step = () => {
+    if (!tr.isConnected) return;
+    const x = off();
+    if (x >= w0 || x >= lim) {
+      let o = x, f;
+      while ((f = tr.firstElementChild) && f.nextElementSibling) {
+        const s = f.nextElementSibling, b4 = s.offsetLeft;
+        if (o < b4 - f.offsetLeft) break;
+        f.tkStop?.(); f.remove();
+        o -= b4 - s.offsetLeft;
+        if (!s.nextElementSibling) tr.append(nextUnit());
+      }
+      if (o !== x) a.currentTime = o / V;
+      fill();
+      w0 = (f = tr.firstElementChild).nextElementSibling ? f.nextElementSibling.offsetLeft - f.offsetLeft : 0;
+    }
+    requestAnimationFrame(step);
+  };
+  // (Keyboard focus on a link may scroll the window to it; leaving puts it back, where the conveyor measures from.)
+  const hold = () => (box.matches(':has(:focus-visible)') || (mouse.matches && box.matches(':hover')) ? a.pause() : (box.scrollLeft = 0, a.play()));
   if (!t.tkOn) for (const e of ['mouseover', 'mouseout', 'focusin', 'focusout']) t.addEventListener(e, () => setTimeout(() => $('.ticker .tk-track')?.tkHold?.()));
   t.tkOn = tr.tkHold = hold;
-  fit(); // now, before barExtras plugs anything in at the front (the keyframe's spot is only right for the band as it is)
-  const ro = new ResizeObserver(() => (tr.isConnected ? fit() : ro.disconnect()));
-  ro.observe(tr); ro.observe(tr.parentElement);
+  tr.tkRun = 1;
+  fill(); hold(); step();
+  const ro = new ResizeObserver(() => (tr.isConnected ? fill() : ro.disconnect()));
+  ro.observe(box);
 }
 
-/** The bar's extra figures, ahead of the FMCSA ones (core.js calls this on the first interaction): the inspection
- *  calendar item when an event is near (blitz.js blitzItem, same window as the alert under the header), then the
- *  compact live estimates (live-count.js, labelled "Live estimates" and linking to how they are made). Each goes
- *  in whole, in one step, and is skipped quietly when its data is missing. Links in the loop's hidden copy leave
- *  the tab order. */
+/** The bar's extras (core.js calls this on the first interaction): the crawl, then pinned to every lap the inspection
+ *  calendar item when an event is near (blitz.js blitzItem, same window as the alert under the header) and the
+ *  compact live estimates (live-count.js, labelled "Live estimates" and linking to how they are made), and the facts
+ *  pool (barFacts). Each is skipped quietly when its data is missing. */
 export async function barExtras(first) {
   swipes(first);
   const tr = $('.ticker .tk-track');
   if (!tr) return;
-  // A query view refills the band when meta.json is in; wait for that, or the items would be dropped.
+  // A query view refills the band when meta.json is in; wait for that, or the band would loop "Loading".
   if (/^Loading/.test(tr.textContent)) await new Promise((res) => new MutationObserver((r, o) => { o.disconnect(); res(); }).observe($('#ticker'), { childList: true }));
-  crawl();
   await loadCss();
+  crawl();
   await barFacts();
   try {
-    // Each copy of the loop gets its own counters, mounted off the page and moved in whole once filled, so the width is
-    // known in the same step (the counters keep ticking: they hold the same nodes).
-    const { mountLiveCounters } = await import('./live-count.js');
-    const lines = [...document.querySelectorAll('.ticker .tk-track, .ticker .tk-dup')].map(() => Object.assign(document.createElement('i'), { className: 'bb-lc' }));
-    await Promise.all(lines.map((el) => mountLiveCounters(el, { compact: true })));
-    barAdd('live', '<span class="bb-x">Live estimates</span>', (el) => el.append(lines.shift()));
+    // Each live item mounts its own counters at the current estimate as it is added (they keep ticking), and stops them when it is dropped.
+    const { mountLiveCounters, getSpec } = await import('./live-count.js'), spec = await getSpec();
+    if (spec.m?.length) barAdd('live', '<span class="bb-x">Live estimates</span>', (el) => {
+      const i = Object.assign(document.createElement('i'), { className: 'bb-lc' });
+      el.append(i);
+      mountLiveCounters(i, { compact: true, spec }).then((s) => { el.tkStop = s; });
+    });
   } catch { barAdd('live', ''); }
   try {
     const it = $('#blitz') && (await import('./blitz.js')).blitzItem();
     if (it) barAdd('blitz', `<span class="bb-x bb-${esc(it.phase)}">Next roadside inspection event: <a href="${esc(it.href)}">${esc(it.text)}</a></span>`);
   } catch { /* no calendar item */ }
-  for (const a of document.querySelectorAll('.ticker .tk-dup a')) a.tabIndex = -1;
 }
 
-/** The bar's facts beyond the page's own (owner 2026-12-18: "a bunch of random stuff"): `f` in estimates.json
- *  (build-pages barMore), [state code or '', item HTML]. Every national fact and 12 states, picked and ordered by a
- *  seed of the day and the page, so each day and page reads differently; the page's own state is left out (its
- *  facts are in the page). Skipped quietly without the file. */
+/** The facts pool beyond the page's own (owner 2026-12-18: "a bunch of random stuff", then "schedule deferent thing
+ *  per hour"): `f` in estimates.json (build-pages barMore), [state code or '', item HTML], every national fact and
+ *  every state but the page's own (its facts are in the page). Skipped quietly without the file. */
 async function barFacts() {
   try {
     const f = (await (await import('./live-count.js')).getSpec()).f || [];
     const own = (location.pathname.match(/^\/(?:state|city)\/([a-z]{2})\//) || [])[1]?.toUpperCase();
-    let h = Math.floor(Date.now() / 864e5);
-    for (const c of location.pathname) h = Math.imul(h ^ c.charCodeAt(0), 2654435761);
-    const rnd = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) + 1013904223 | 0) >>> 0) / 4294967296;
-    const mix = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-    const pick = [...f.filter(([st]) => !st), ...mix(f.filter(([st]) => st && st !== own)).slice(0, 12)];
-    if (pick.length) barAdd('facts', mix(pick).map(([, x]) => `<span>${x}</span>`).join(''));
+    bar.facts = f.filter(([st]) => st !== own).map(([, x]) => `<span>${x}</span>`);
+    if (!bar.page) keepPage($('.ticker .tk-track'));
+    barNew();
   } catch { /* no facts */ }
 }
 

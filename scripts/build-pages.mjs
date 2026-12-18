@@ -288,10 +288,14 @@ function barPage(p) {
   const st = (p.match(ST_PAGE)?.[1] || '').toUpperCase();
   const key = heads[st] ? st : '';
   if (barCache.has(key)) return barCache.get(key);
-  const items = [barSpan(BAR_SRC), ...(key ? barLocal(key) : []), ...barNational()];
+  // Short (owner 2026-12-18: "dont make it long ... schedule deferent thing per hour"): the source, the state's first
+  // three facts, the country's four (road.js reads two of them); the state's other facts wait in a `.tk-more`
+  // template for the hourly laps of edge-act.js crawl. One copy stays under about 5,000 px.
+  const loc = key ? barLocal(key) : [];
+  const items = [barSpan(BAR_SRC), ...loc.slice(0, 3), ...barNational()];
   // About 7.1 px a character of 15 px text plus the item's padding and rule: a lap of one copy at about 34 px/s.
   const px = items.reduce((a, h) => a + plain(h).length * 7.1 + 33, 0);
-  const html = `<span class="tk-live">Trucking facts<small>${SOURCE}, as of ${esc(longDate(BUILT).replace(/^([A-Z][a-z]{2})[a-z]*/, '$1'))}</small></span><div class="tk-win"><div class="tk-track" style="--tk-d:${Math.round(px / 34)}s">${items.join('')}</div></div>`;
+  const html = `<span class="tk-live">Trucking facts<small>${SOURCE}, as of ${esc(longDate(BUILT).replace(/^([A-Z][a-z]{2})[a-z]*/, '$1'))}</small></span><div class="tk-win"><div class="tk-track" style="--tk-d:${Math.round(px / 34)}s">${items.join('')}</div>${loc.length > 3 ? `<template class="tk-more">${loc.slice(3).join('')}</template>` : ''}</div>`;
   barCache.set(key, html);
   return html;
 }
