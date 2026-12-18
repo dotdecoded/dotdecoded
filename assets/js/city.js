@@ -1,5 +1,6 @@
 import { $, $$, params, layout, fail, getMeta, getState, getJSON, esc, int, nice, plural } from './core.js';
 import { goToPage } from './paths.js';
+import { placeRate } from './place-rate.js';
 
 // Modules load in two steps, so a visit that forwards to a pre-rendered city post or ends at "City not found"
 // downloads only what it uses: the data paths to find the city, then the view's modules once it is found.
@@ -76,8 +77,8 @@ async function main() {
   compareRates($('#oos'), {
     caption: `${city} out-of-service rates vs national averages`,
     rows: [
-      { label: `Vehicle (${plural(sum.vi, 'inspection')})`, value: sum.vi >= 5 ? sum.vo / sum.vi : null, ref: nat.vehicleOosRate, refLabel: 'National' },
-      { label: `Driver (${plural(sum.di, 'inspection')})`, value: sum.di >= 5 ? sum.do / sum.di : null, ref: nat.driverOosRate, refLabel: 'National' },
+      { label: `Vehicle (${plural(sum.vi, 'inspection')})`, value: placeRate(sum.vo, sum.vi), ref: nat.vehicleOosRate, refLabel: 'National' },
+      { label: `Driver (${plural(sum.di, 'inspection')})`, value: placeRate(sum.do, sum.di), ref: nat.driverOosRate, refLabel: 'National' },
     ],
   });
   if (c.safest.length) sortTable($('#safest'), c.safest, carrierCols(meta, { city: false }), { rank: true, caption: `Safest fleets in ${city}` });

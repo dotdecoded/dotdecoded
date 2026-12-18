@@ -2,6 +2,7 @@ import { $, params, layout, fail, getMeta, getState, getJSON, esc, int, pct, mon
 import { sourceText } from './source.js';
 import { STATE_NAMES } from './states.js';
 import { goToPage } from './paths.js';
+import { placeRate } from './place-rate.js';
 
 layout('state');
 main().catch(fail);
@@ -91,8 +92,8 @@ async function main() {
   compareRates($('#oos'), {
     caption: `${name} out-of-service rates vs national averages`,
     rows: [
-      { label: `Vehicle (${plural(sum.vi, 'inspection')})`, value: sum.vi ? sum.vo / sum.vi : null, ref: nat.vehicleOosRate, refLabel: 'National' },
-      { label: `Driver (${plural(sum.di, 'inspection')})`, value: sum.di ? sum.do / sum.di : null, ref: nat.driverOosRate, refLabel: 'National' },
+      { label: `Vehicle (${plural(sum.vi, 'inspection')})`, value: placeRate(sum.vo, sum.vi), ref: nat.vehicleOosRate, refLabel: 'National' },
+      { label: `Driver (${plural(sum.di, 'inspection')})`, value: placeRate(sum.do, sum.di), ref: nat.driverOosRate, refLabel: 'National' },
     ],
   });
   bars($('#ratings'), {
