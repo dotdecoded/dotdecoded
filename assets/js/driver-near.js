@@ -126,7 +126,7 @@ async function nearSchools(box, me, N) {
       const j = files[p.st], ci = Object.fromEntries(j.cols.map((c, i) => [c, i]));
       for (const r of j.rows) {
         if (slugify(r[ci.city]) !== p.slug) continue;
-        list.push({ ...p, name: tidy(r[ci.name]), provider: r[ci.provider] ? tidy(r[ci.provider]) : '', city: tidy(r[ci.city]), web: ci.web == null ? '' : r[ci.web] || '' });
+        list.push({ ...p, name: tidy(r[ci.name]), provider: r[ci.provider] ? tidy(r[ci.provider]) : '', city: tidy(r[ci.city]), web: /^https?:\/\//i.test(r[ci.web] || '') ? r[ci.web] : '' }); // http(s) only, never a javascript: link
       }
     }
     list.sort((a, b) => a.d - b.d || a.name.localeCompare(b.name));
