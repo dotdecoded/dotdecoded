@@ -203,9 +203,9 @@ export function layout(active) {
   };
   if (document.readyState === 'complete') gut(); else addEventListener('load', gut, { once: true });
   addEventListener('resize', gut, { passive: true });
-  // Inspection calendar alert under the header (blitz.js; the bar is in the page HTML, written by build-pages).
+  // Inspection calendar alert under the header (blitz-time.js mountBlitz; the bar is in the page HTML, written by build-pages).
   // (layout() has a local `track` for the ticker strip: pass the analytics sender by another name.)
-  if (document.getElementById('blitz')) import('./blitz.js').then((m) => m.mountBlitz(sendEvent)).catch(() => {});
+  if (document.getElementById('blitz')) import('./blitz-time.js').then((m) => m.mountBlitz(sendEvent)).catch(() => {});
   setupTracking(active);
   // Suggestions as you type, on the header and home search boxes. The module is fetched only when a
   // search box is first focused or touched, so pages that never search don't pay for it.
