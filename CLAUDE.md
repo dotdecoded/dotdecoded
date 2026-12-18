@@ -1,6 +1,16 @@
 # DOTDecoded
 
 Who’s hauling America, and how safely. Built from free FMCSA public data.
+**Brand** (owner 2026-12-18, "use d.o.t. decoded so people know how to say it ... write what it means"): the name and
+logo stay DOTDecoded (no rename of URLs or titles); it is said "D.O.T. Decoded" and means "Department of Transportation
+data, decoded". `LOGO`/`MEANING` in `assets/js/source.js` (one markup for build-pages and core.js `layout()`): a small
+line under the header logo, in full at 641-939 px and from 1,200 px, "D.O.T. data, decoded" (no wider than the logo) on
+phones and at 940-1,199 px where the nav shares the row; the logo's `aria-label` is "DOTDecoded (D.O.T. Decoded):
+Department of Transportation data, decoded". One sentence on home (under the source line, `NAME_P`) and in
+/about/#who says how it is said, that FMCSA is part of USDOT, and that the site is not affiliated with either; never a
+seal or anything that reads as a government site. Home's `WebSite` has `alternateName` ["D.O.T. Decoded", "DOT
+Decoded"] and a `description` from the meaning, its publisher the `alternateName` (`NAME_LD`, `ALT`); other pages'
+publisher stays the plain `ORG`. Cost: home first visit about +0.3 KB gz.
 Live at https://dotdecoded.com (GitHub Pages, repo dotdecoded/dotdecoded). TODO.md is the short checklist;
 docs/ROADMAP.md holds every planned feature with its data source, status and warnings.
 
