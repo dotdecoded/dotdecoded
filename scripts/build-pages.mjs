@@ -1286,7 +1286,7 @@ Object.assign(cut, CRASH.cut);
 const CAL = createCalendar({ ROOT, DATA, meta, heads, states, BUILT, YEAR, ORIGIN, statePagesBuilt, statePagePath, placeName, page, section, prose, advice, article,
   esc, int, pct, list3, noDash, longDate, sourceText, STATES_HUB, LINK });
 if (CAL.ok) BLITZ = CAL.bar ? `${CAL.bar}\n` : '';
-console.log(CAL.ok ? `inspection calendar: busiest ${CAL.busiest.m + 1}, quietest ${CAL.quietest.m + 1}; per-day files ${CAL.days ? 'yes' : 'no (older release)'}; alert ${CAL.event ? CAL.event.id : 'none'}` : 'inspection calendar: skipped (needs every place with monthly inspections)');
+console.log(CAL.ok ? `inspection calendar: busiest ${CAL.busiest.m + 1}, quietest ${CAL.quietest.m + 1}; per-day files ${CAL.days ? 'yes' : 'no (older release)'}; alert ${CAL.events.length ? CAL.events.map((e) => e.id).join(', ') : 'none'}` : 'inspection calendar: skipped (needs every place with monthly inspections)');
 
 for (const st of states) {
   if (!statePagesBuilt.has(st)) continue;
@@ -1556,7 +1556,9 @@ if (SITE !== ROOT) for (const [, , src] of FIXED) {
   const html = fs.readFileSync(file, 'utf8');
   let next = /<footer class="site-footer">[\s\S]*?<\/footer>/.test(html) ? html.replace(/<footer class="site-footer">[\s\S]*?<\/footer>/, footer()) : html.replace('</body>', `${footer()}\n</body>`);
   // The inspection calendar alert: right after <body>, so core.js's header (inserted 'afterbegin') lands above it.
-  if (BLITZ && !next.includes('id="blitz"')) next = next.replace(/<body[^>]*>\n?/, (m) => `${m}${BLITZ}`);
+  // Not on a page whose <body> says data-no-blitz: /state/ forwards almost every visit to the hub, which has the bar,
+  // and its bytes would count twice in the state budget (CLAUDE.md "Page weight", "State hubs").
+  if (BLITZ && !next.includes('id="blitz"') && !/<body[^>]*\sdata-no-blitz/.test(next)) next = next.replace(/<body[^>]*>\n?/, (m) => `${m}${BLITZ}`);
   if (next !== html) { fs.writeFileSync(file, next); fixedFooters++; }
 }
 console.log(`footer: ${Buffer.byteLength(footer())} bytes on every page, written into ${fixedFooters} fixed pages`);

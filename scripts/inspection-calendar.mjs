@@ -1,19 +1,21 @@
 // The inspection calendar post /us/inspection-calendar/ (kind `calendar`, owner request 2026-12-16: "important inspection
 // dates and the month where most inspections are performed, like some breaking news") and the site-wide alert bar.
 // Called by build-pages.mjs with its helpers (createCalendar(h)); event dates come from scripts/enforcement-events.json
-// (CVSA, official pages only), figures from the release: each place's `monthly` inspections (states/<ST>.json) and,
+// (CVSA and FMCSA, official pages only), figures from the release: each place's `monthly` inspections (states/<ST>.json) and,
 // when the release has them, inspections per day (states/<ST>-days.json, scripts/inspection-days.mjs).
 // Inspections are counted by the carrier's home state (insp_carrier_state), like every inspection figure on the site.
 import fs from 'node:fs';
 import path from 'node:path';
 import { stateDaysPath } from '../assets/js/datalayout.js';
 import { sumDays, byWeekday, eventVsBaseline, byWeek, dayIndex } from './inspection-days.mjs';
-import { rangeText, pickEvent, blitzHtml, BLITZ_PATH } from '../assets/js/blitz.js';
+import { rangeText, BLITZ_PATH } from '../assets/js/blitz.js';
+import { pickEvents, blitzHtml } from './blitz-html.mjs';
 
 export const CAL_PATH = BLITZ_PATH;
 export const CAL_STATE_MIN = 1200; // inspections in the 24 months for a place's row in the state table (about 50 a month)
 export const EVENTS_FILE = 'scripts/enforcement-events.json';
 export const CVSA_NEWS = 'https://cvsa.org/news/';
+export const FMCSA_NEWS = 'https://www.fmcsa.dot.gov/newsroom';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const daysIn = (ym) => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
@@ -48,11 +50,12 @@ export function createCalendar(h) {
   const days = dayFiles.every(Boolean) ? sumDays(dayFiles) : null;
   const winStart = `${months[0]}-01`, winEnd = `${months[23]}-${String(daysIn(months[23])).padStart(2, '0')}`;
   const inWin = (e) => e.start && e.start >= winStart && (e.end || e.start) <= winEnd;
-  const blitzes = events.filter((e) => inWin(e) && e.kind !== 'awareness');
+  // The blitz comparisons stay on CVSA's North American events (FMCSA's operations cover some states only).
+  const blitzes = events.filter((e) => inWin(e) && e.kind !== 'awareness' && !e.lead);
   const monthOfEv = (e) => months.indexOf(e.start.slice(0, 7));
-  // The alert bar: the event showing on the data date, or within a week of showing (the next build comes about a week later).
-  const barEv = pickEvent(events, BUILT, 7);
-  const bar = barEv ? blitzHtml(barEv, BUILT) : '';
+  // The alert bar: the events showing on the data date, or within a week of showing (the next build comes about a week later).
+  const barEvs = pickEvents(events, BUILT, 7);
+  const bar = barEvs.length ? blitzHtml(barEvs, BUILT) : '';
 
   // Per place: busiest and quietest calendar month (per day, both years pooled).
   const placeRows = states.map((st) => {
@@ -68,8 +71,8 @@ export function createCalendar(h) {
   const sign = (x, d = 1) => `${x >= 0 ? '+' : '-'}${Math.abs(x * 100).toFixed(d)}%`;
   const pts = (x) => `${x >= 0 ? '+' : '-'}${Math.abs(x * 100).toFixed(1)} pts`;
   const ymd = (d) => d.replace(/-/g, '');
-  const SRC = `<p class="src">${esc(sourceText(longDate(BUILT)))} Inspections of companies based in each state and territory, by the date of the inspection, ${esc(longDate(meta.window.start))} to ${esc(longDate(meta.window.end))}. Dates: <a href="${CVSA_NEWS}">CVSA</a> (Commercial Vehicle Safety Alliance), checked ${esc(longDate(events.map((e) => e.checked).sort().pop()))}.</p>`;
-  const datesSrc = `<p class="src">Dates: <a href="${CVSA_NEWS}">CVSA</a>. Event dates and focus areas are CVSA's, not FMCSA data; a date CVSA has not announced is never guessed.</p>`;
+  const SRC = `<p class="src">${esc(sourceText(longDate(BUILT)))} Inspections of companies based in each state and territory, by the date of the inspection, ${esc(longDate(meta.window.start))} to ${esc(longDate(meta.window.end))}. Dates: <a href="${CVSA_NEWS}">CVSA</a> (Commercial Vehicle Safety Alliance) and <a href="${FMCSA_NEWS}">FMCSA</a>, checked ${esc(longDate(events.map((e) => e.checked).sort().pop()))}.</p>`;
+  const datesSrc = `<p class="src">Dates: <a href="${CVSA_NEWS}">CVSA</a> and <a href="${FMCSA_NEWS}">FMCSA</a> (each event links to its page). Event dates and focus areas come from their announcements, not from FMCSA inspection data; a date not announced is never guessed.</p>`;
 
   function pages() {
     const p = CAL_PATH;
@@ -81,14 +84,14 @@ export function createCalendar(h) {
     };
     // 1. The dates
     const shown = events.filter((e) => !e.start || e.year >= +YEAR).sort((a, b) => (a.start || '9').localeCompare(b.start || '9'));
-    const evRows = shown.map((e) => `<tr id="ev-${esc(e.id)}"><td class="l"><a href="${esc(e.source)}">${esc(e.name)}</a>${e.region === 'United States' ? '<br><small>United States</small>' : ''}</td><td class="l" data-sort-value="${e.start ? ymd(e.start) : '99999999'}">${e.start ? esc(rangeText(e.start, e.end)) : esc(e.unannounced ? 'Unannounced, one day' : `Usually ${MONTHS[e.usualMonth - 1]}, dates not announced yet`)}</td><td class="l">${e.focus?.length ? esc(e.focus.join('; ')) : e.kind === 'awareness' ? 'Awareness' : 'Not announced yet'}</td><td class="l">${esc(statusOf(e))}</td></tr>`);
+    const evRows = shown.map((e) => `<tr id="ev-${esc(e.id)}"><td class="l"><a href="${esc(e.source)}">${esc(e.name)}</a>${e.lead || e.region !== 'North America' ? `<br><small>${esc([e.lead && 'FMCSA (federal)', e.region !== 'North America' && e.region].filter(Boolean).join(', '))}</small>` : ''}</td><td class="l" data-sort-value="${e.start ? ymd(e.start) : '99999999'}">${e.start ? esc(rangeText(e.start, e.end)) : esc(e.unannounced ? 'Unannounced, one day' : `Usually ${e.usual || MONTHS[e.usualMonth - 1]}, dates not announced yet`)}</td><td class="l">${e.focus?.length ? esc(e.focus.join('; ')) : e.kind === 'awareness' ? 'Awareness' : 'Not announced yet'}</td><td class="l">${esc(statusOf(e))}</td></tr>`);
     // What each program is, once (the newest entry's wording), under the table.
     const progs = [...new Map(shown.map((e) => [e.program, e])).values()];
     const whatList = `<div class="prose"><ul>${progs.map((e) => `<li><b>${esc(e.name)}</b>: ${esc(e.what)}</li>`).join('')}</ul></div>`;
     const res = events.filter((e) => e.results && e.year >= +YEAR - 1);
     const resLine = res.length ? `<p>${res.map((e) => `${esc(e.name)} ${e.year}: ${int(e.results.inspections)} ${e.program === 'bsw' ? 'brake ' : ''}inspections across North America; ${e.results.vehicleNoOosPct}% of vehicles had no ${e.program === 'bsw' ? 'brake-related ' : ''}out-of-service violation${e.results.driverNoOosPct ? ` and ${e.results.driverNoOosPct}% of drivers had none` : ''} (<a href="${esc(e.source)}">CVSA</a>).`).join(' ')}</p>` : '';
     const moved = events.find((e) => e.program === 'bsw' && e.start && e.year === +YEAR + 1 && e.usualMonth !== events.find((x) => x.program === 'bsw' && x.year === +YEAR)?.usualMonth);
-    const datesSec = section('What are the important inspection dates?', `<p>CVSA, the group of US, Canadian and Mexican inspection agencies, runs a few dated events each year. Inspections go on every day; these weeks add a burst with a declared focus.${moved ? ` In ${moved.year}, Brake Safety Week moves to ${esc(rangeText(moved.start, moved.end).replace(/, \d{4}$/, ''))} (it was in ${MONTHS[events.find((x) => x.program === 'bsw' && x.year === +YEAR).usualMonth - 1]} in ${YEAR}).` : ''} Brake Safety Day is a one-day brake blitz that is not announced in advance.</p>`
+    const datesSec = section('What are the important inspection dates?', `<p>CVSA, the group of US, Canadian and Mexican inspection agencies, runs a few dated events each year. Inspections go on every day; these weeks add a burst with a declared focus. FMCSA, the federal agency, adds its own: Our Roads, Our Safety Week each May or June and enforcement operations with state police, such as Operation SafeDRIVE.${moved ? ` In ${moved.year}, Brake Safety Week moves to ${esc(rangeText(moved.start, moved.end).replace(/, \d{4}$/, ''))} (it was in ${MONTHS[events.find((x) => x.program === 'bsw' && x.year === +YEAR).usualMonth - 1]} in ${YEAR}).` : ''} Brake Safety Day is a one-day brake blitz that is not announced in advance.</p>`
       + tbl('Inspection and enforcement dates', '<th class="l">Event</th><th class="l">Dates</th><th class="l">Focus</th><th class="l">Status</th>', evRows) + whatList + resLine + datesSrc, 'dates');
 
     // 2. Calendar months
@@ -174,7 +177,7 @@ export function createCalendar(h) {
       bswNext ? [`When is Brake Safety Week ${bswNext.year}?`, `${esc(when(bswNext))} (CVSA).${bswNext.focus?.length ? ` Focus: ${esc(bswNext.focus.join('; '))}.` : ''}`] : null,
       ['Which month has the most truck inspections?', `${MONTHS[busiest.m]}, with about ${int(Math.round(busiest.perDay))} roadside inspections a day; ${MONTHS[quietest.m]} is the quietest with about ${int(Math.round(quietest.perDay))}. FMCSA data, ${esc(longDate(meta.window.start))} to ${esc(longDate(meta.window.end))}.`],
       dayFaq,
-      ['How are these inspections counted?', `Every roadside inspection in FMCSA's inspection file for a company based in one of the ${int(states.length)} states and territories, by the date it happened, counted in the company's home state. Event dates come from CVSA, not from FMCSA data.`],
+      ['How are these inspections counted?', `Every roadside inspection in FMCSA's inspection file for a company based in one of the ${int(states.length)} states and territories, by the date it happened, counted in the company's home state. Event dates come from CVSA and FMCSA announcements, not from FMCSA inspection data.`],
     ].filter(Boolean);
     const t = 'When are trucks inspected the most?';
     const answer = `${MONTHS[busiest.m]} is the busiest month for truck inspections, with about ${int(Math.round(busiest.perDay))} a day against ${int(Math.round(quietest.perDay))} in ${MONTHS[quietest.m]}.${next ? ` Next dated event: ${esc(next.name)}, ${esc(rangeText(next.start, next.end))}.` : ''}`;
@@ -192,7 +195,7 @@ export function createCalendar(h) {
   }
 
   return {
-    ok: true, bar, event: barEv, busiest, quietest, days: !!days, placeOf,
+    ok: true, bar, event: barEvs[0] || null, events: barEvs, busiest, quietest, days: !!days, placeOf,
     natLi: () => `<li><a href="${CAL_PATH}">Inspection calendar: busiest months and blitz dates <span>${MONTHS[busiest.m]}</span></a></li>`,
     hubLinks: (st) => (placeOf[st] ? `<h3>Inspections</h3><ul class="linklist lists-one-col"><li><a href="${CAL_PATH}#st-${st.toLowerCase()}">Busiest inspection month <span>${MONTHS[placeOf[st].hi.m]}</span></a></li></ul>` : ''),
     pages,

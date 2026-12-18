@@ -3,7 +3,8 @@
 // (scripts/inspection-days.mjs) and the calendar-month figures (scripts/inspection-calendar.mjs). No data needed.
 // Usage: node scripts/tests/inspection-calendar.test.mjs
 import assert from 'node:assert/strict';
-import { rangeText, phaseOf, whenText, leadText, pickEvent, blitzHtml, blitzItem, SHOW_BEFORE, SHOW_AFTER } from '../../assets/js/blitz.js';
+import { rangeText, phaseOf, whenText, blitzItem, blitzLines, SHOW_BEFORE, SHOW_AFTER } from '../../assets/js/blitz.js';
+import { leadText, pickEvent, pickEvents, blitzHtml, resultsBy, BLITZ_MAX } from '../blitz-html.mjs';
 import { dayCounter, sumDays, byWeekday, eventVsBaseline, byWeek, dayIndex, dayDate } from '../inspection-days.mjs';
 import { calendarMonths } from '../inspection-calendar.mjs';
 
@@ -24,48 +25,84 @@ assert.equal(whenText(rc.start, rc.end, '2027-05-14'), 'Ended yesterday: results
 assert.equal(whenText(rc.start, rc.end, '2027-05-15'), 'Ended Thursday: results when CVSA publishes them.');
 assert.equal(whenText(rc.start, rc.end, '2027-05-20'), 'Ended on May 13, 2027: results when CVSA publishes them.');
 assert.equal(whenText(rc.start, rc.end, '2027-05-21'), ''); // past the showing window
-assert.equal(whenText(rc.start, rc.end, '2027-04-10'), ''); // more than 30 days ahead
-assert.equal(phaseOf(rc.start, rc.end, '2027-04-11').phase, 'soon');
-assert.equal(phaseOf(rc.start, rc.end, '2027-04-10').phase, null);
+assert.equal(SHOW_BEFORE, 150);
+assert.equal(whenText(rc.start, rc.end, '2026-12-11'), ''); // more than 150 days ahead
+assert.equal(whenText(rc.start, rc.end, '2026-12-18'), 'Starts in 144 days.');
+assert.equal(phaseOf(rc.start, rc.end, '2026-12-12').phase, 'soon');
+assert.equal(phaseOf(rc.start, rc.end, '2026-12-11').phase, null);
 assert.equal(phaseOf(rc.start, rc.end, `2027-05-${13 + SHOW_AFTER}`).phase, 'ended');
 assert.equal(phaseOf(null, null, '2027-05-01').phase, null); // undated: never shown
-assert.equal(SHOW_BEFORE, 30);
 // A Date is read as the visitor's own calendar day.
 assert.equal(phaseOf(rc.start, rc.end, new Date(2027, 4, 12, 23, 59)).phase, 'now');
+// FMCSA events: named as FMCSA's, their results are FMCSA's; an awareness week has no results line.
+const fm = { id: 'oros-2027', lead: 'FMCSA', name: 'Our Roads, Our Safety Week', kind: 'awareness', region: 'United States', start: '2027-06-01', end: '2027-06-05', focus: null };
+assert.equal(leadText(fm), 'FMCSA Our Roads, Our Safety Week (U.S.): June 1-5, 2027.');
+assert.equal(resultsBy(fm), '');
+assert.equal(resultsBy({ ...fm, kind: 'enforcement' }), 'FMCSA');
+assert.equal(resultsBy(rc), 'CVSA');
+assert.equal(whenText(fm.start, fm.end, '2027-06-08', ''), 'Ended Saturday.');
+assert.equal(whenText(fm.start, fm.end, '2027-06-06', 'FMCSA'), 'Ended yesterday: results when FMCSA publishes them.');
 
-// ---- which event the bar shows
+// ---- which events the bar shows (nearest first, at most BLITZ_MAX)
 const evs = [{ ...rc }, { id: 'bsw-2027', name: 'Brake Safety Week', kind: 'inspection', start: '2027-04-18', end: '2027-04-24' }, { id: 'bsd-2027', start: null, end: null }];
 assert.equal(pickEvent(evs, '2027-03-30')?.id, 'bsw-2027');
+assert.deepEqual(pickEvents(evs, '2027-03-30').map((e) => e.id), ['bsw-2027', 'roadcheck-2027']);
 assert.equal(pickEvent(evs, '2027-04-28')?.id, 'bsw-2027'); // ended 4 days ago, still the first showing
 assert.equal(pickEvent(evs, '2027-05-02')?.id, 'roadcheck-2027'); // BSW ended 8 days ago
-assert.equal(pickEvent(evs, '2027-02-01'), null);
-assert.equal(pickEvent(evs, '2027-03-12', 7)?.id, 'bsw-2027'); // build slack: shown from the next build on
+assert.equal(pickEvent(evs, '2026-11-01'), null);
+assert.deepEqual(pickEvents(evs, '2026-11-12').map((e) => e.id), []); // 157 days before BSW: in with a week of build slack only
+assert.equal(pickEvent(evs, '2026-11-12', 7)?.id, 'bsw-2027');
+assert.equal(pickEvent(evs, '2026-11-11', 7), null);
 assert.equal(pickEvent(evs, '2027-06-01'), null);
+const many = Array.from({ length: 6 }, (_, i) => ({ ...rc, id: `x${i}-2027`, start: `2027-05-1${i}`, end: `2027-05-1${i}` }));
+assert.equal(pickEvents(many, '2027-05-01').length, BLITZ_MAX);
 
-// ---- the bar markup and the compact item for other strips
-const html = blitzHtml(rc, '2027-04-18');
+// ---- the bar markup, the inline script and the compact item for other strips
+const html = blitzHtml(pickEvents(evs, '2027-03-30'), '2027-03-30');
 assert.ok(html.startsWith('<aside id="blitz" class="blitz"') && html.includes('data-start="2027-05-11"') && html.includes('href="/us/inspection-calendar/#ev-roadcheck-2027"'));
-assert.ok(html.includes('Starts in 23 days.') && html.includes("localStorage.getItem('dd-blitz-off')") && !/[–—]/.test(html));
-const fakeDoc = { getElementById: (id) => (id === 'blitz' ? { dataset: { id: rc.id, start: rc.start, end: rc.end, name: rc.name } } : null) };
-assert.deepEqual(blitzItem('2027-04-18', fakeDoc), { id: 'roadcheck-2027', phase: 'soon', href: '/us/inspection-calendar/#ev-roadcheck-2027', text: 'International Roadcheck May 11-13: starts in 23 days' });
-assert.equal(blitzItem('2027-06-30', fakeDoc), null);
+assert.ok(html.indexOf('bsw-2027') < html.indexOf('roadcheck-2027'), 'nearest first');
+assert.ok(html.includes('Starts in 19 days.') && html.includes('Starts in 42 days.') && html.includes("localStorage.getItem('dd-blitz-off')") && !/[–—]/.test(html));
+assert.ok(blitzHtml(fm, '2027-05-01').includes('data-by=""') && !html.includes('data-by'));
+// A fake bar: li elements with dataset, hidden and classList, as the browser has them.
+const fakeBar = (h) => {
+  const lis = [...h.matchAll(/<li data-id="([^"]+)" data-start="([^"]+)" data-end="([^"]+)"(?: data-by="([^"]*)")?><a href="[^"]+">([^<]+)</g)].map((m) => {
+    const ds = { id: m[1], start: m[2], end: m[3] };
+    if (m[4] !== undefined) ds.by = m[4];
+    const cls = new Set(), a = { firstChild: { textContent: m[5] } };
+    return { dataset: ds, hidden: false, cls, classList: { toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)) }, querySelector: () => a };
+  });
+  const el = { hidden: false, lis, querySelectorAll: () => lis };
+  return { el, doc: { getElementById: (id) => (id === 'blitz' ? el : null) } };
+};
+const bar = fakeBar(html);
+assert.deepEqual(blitzItem('2027-03-30', bar.doc), { id: 'bsw-2027', phase: 'soon', href: '/us/inspection-calendar/#ev-bsw-2027', text: 'Brake Safety Week April 18-24: starts in 19 days' });
+assert.equal(blitzItem('2027-04-28', bar.doc).text, 'Brake Safety Week April 18-24: ended Saturday: results when CVSA publishes them');
+assert.equal(blitzItem('2027-05-02', bar.doc).id, 'roadcheck-2027');
+assert.equal(blitzItem('2027-06-30', bar.doc), null);
 assert.equal(blitzItem('2027-04-18', { getElementById: () => null }), null);
-// The inline hide script agrees with phaseOf at the window edges (run it against a fake element).
+assert.deepEqual(blitzLines('2027-04-20', bar.doc).map((x) => [x.id, x.phase]), [['bsw-2027', 'now'], ['roadcheck-2027', 'soon']]);
+// The inline hide script agrees with phaseOf at the window edges (run it against the fake bar).
 const runInline = (today, dismissed = null) => {
   const js = html.match(/<script>([\s\S]*)<\/script>/)[1].replace("document.getElementById('blitz')", 'el');
-  const el = { dataset: { id: rc.id, start: rc.start, end: rc.end }, hidden: false };
+  const { el } = fakeBar(html);
   const RealDate = Date;
   const Fake = class extends RealDate { constructor(...a) { super(...(a.length ? a : [`${today}T12:00:00`])); } };
   Fake.UTC = RealDate.UTC; Fake.parse = RealDate.parse;
   new Function('el', 'Date', 'localStorage', js)(el, Fake, { getItem: () => dismissed });
-  return el.hidden;
+  return { bar: el.hidden, lines: el.lis.map((l) => (l.hidden ? '-' : l.cls.has('now') ? 'now' : 'on')).join(' ') };
 };
-assert.equal(runInline('2027-04-11'), false);
-assert.equal(runInline('2027-04-10'), true);
-assert.equal(runInline('2027-05-20'), false);
-assert.equal(runInline('2027-05-21'), true);
-assert.equal(runInline('2027-04-20', 'roadcheck-2027'), true);
-assert.equal(runInline('2027-04-20', 'bsw-2027'), false);
+assert.deepEqual(runInline('2026-11-18'), { bar: true, lines: '- -' }); // BSW 151 days out
+assert.deepEqual(runInline('2026-11-19'), { bar: false, lines: 'on -' }); // BSW 150 days out, Roadcheck 173
+assert.deepEqual(runInline('2027-04-20'), { bar: false, lines: 'now on' });
+assert.deepEqual(runInline('2027-05-01'), { bar: false, lines: 'on on' }); // BSW ended 7 days ago
+assert.deepEqual(runInline('2027-05-02'), { bar: false, lines: '- on' });
+assert.deepEqual(runInline('2027-05-20'), { bar: false, lines: '- on' });
+assert.deepEqual(runInline('2027-05-21'), { bar: true, lines: '- -' });
+// Dismissed: hidden while every line showing was dismissed; a newer event brings the bar back (old single-id values too).
+assert.equal(runInline('2027-03-30', 'bsw-2027 roadcheck-2027').bar, true);
+assert.equal(runInline('2027-03-30', 'bsw-2027').bar, false);
+assert.equal(runInline('2026-11-20', 'bsw-2027').bar, true);
+assert.equal(runInline('2027-05-05', 'bsw-2027').bar, false);
 
 // ---- inspections per day
 const c = dayCounter('20241201', '20241215');
