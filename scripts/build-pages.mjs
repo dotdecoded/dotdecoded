@@ -238,30 +238,63 @@ function censusLine(st) {
 }
 const histNote = (ch) => (ch ? `<p class="muted tiles-chg">Changes compare this data (${esc(longDate(BUILT))}) with the figures we saved on ${list3([H_WEEK, H_YEAR].filter(Boolean).map((h) => esc(longDate(h.dataDate))))}. Out-of-service rates cover a rolling 24-month window, so they move slowly.</p>` : '');
 
-// The ticker band (same markup as core.js tickerHtml): national figures, then each state's truck
-// out-of-service rate with its move against the national rate. Scrolls slowly; still for reduced motion.
-const TICKER = (() => {
-  const items = [
-    ['Built', longDate(BUILT)], ['Window', `${longDate(meta.window.start)} to ${longDate(meta.window.end)}`],
-    ['Natl vehicle OOS', pct(NAT.vehicleOosRate)], ['Natl driver OOS', pct(NAT.driverOosRate)], ['Inspections', int(NAT.totalInsp)],
-  ].map(([k, v]) => `<span>${esc(k)}<b>${esc(v)}</b></span>`);
-  const us = { carriers: 0, powerUnits: 0 };
-  for (const s of meta.states) {
-    const h = JSON.parse(fs.readFileSync(path.join(DATA, 'states', `${s.st}.json`), 'utf8')).summary;
-    if (h) { us.carriers += h.carriers; us.powerUnits += h.powerUnits; }
-    const r = h ? prate(h.vo, h.vi) : null;
-    if (r == null || h.insp < 500) continue;
-    const d = (r - NAT.vehicleOosRate) * 100;
-    items.push(`<span>${s.st}<b>${pct(r)}</b><i class="dn ${d > 0 ? 'dn-bad' : 'dn-good'}">${d > 0 ? '▲+' : '▼-'}${Math.abs(d).toFixed(1)}</i></span>`);
-  }
-  items.splice(5, 0, '<span>Vehicle OOS by state, vs national:</span>');
-  // US fleet moves since the saved weeks (history/), only when an earlier week exists.
-  const hs = [H_WEEK, H_YEAR].filter(Boolean).map((h) => [h, histRow(h, 'US')]).filter(([, o]) => o);
-  if (hs.length) items.splice(5, 0, ...[['US carriers', 'carriers'], ['US trucks', 'powerUnits']].map(([k, f]) => `<span>${k}<b>${int(us[f])}</b>${hs.map(([h, o]) => chgCount(us[f], o[f], h).replace('<span class="dn dn-flat">', '<i class="dn">').replace(/<\/span>$/, '</i>')).join('')}</span>`));
-  // One copy only, to keep pages light; static-page.js (core.js layout) adds the looping copy.
-  // The label carries the data date ("FMCSA data, as of Dec 16, 2026"): the band is the bottom bar (edge.js).
-  return `<span class="tk-live"><i class="pulse"></i>${SOURCE}<small> as of ${esc(longDate(BUILT).replace(/^([A-Z][a-z]{2})[a-z]*/, '$1'))}</small></span><div class="tk-win"><div class="tk-track">${items.join('')}</div></div>`;
-})();
+// The bar of moving figures pinned to the bottom of every page (same markup as core.js tickerHtml; owner 2026-12-18:
+// "numbers we dont understand ... have a bunch of random stuff on that footer and make the text a bit bigger"). Every
+// item says in plain words what its number is, for where and when; no bare codes. The page carries a few (barPage):
+// a state or city page its state's facts first, then the country's. The rest (every state, records and counts from
+// across the site, barMore below) is `f` in assets/live/estimates.json, which edge-act.js barExtras reads on the
+// first interaction, like the live counters, so first visits stay light. Moves from the first paint (site.css `tk`;
+// --tk-d sets the keyframe's lap to about 34 px/s for this strip, estimated from its text).
+const ST_PAGE = /^\/(?:state|city)\/([a-z]{2})\//;
+const barSpan = (h) => `<span>${h}</span>`;
+const BAR_SRC = `Trucking facts from ${SOURCE}, as of ${longDate(BUILT)}`;
+const barNational = () => [
+  barSpan(`<b>${int(US_CARRIERS)}</b> active trucking and bus companies in the US`),
+  barSpan(`Nationwide, <b>${pct(NAT.vehicleOosRate)}</b> of truck inspections ended <a href="/learn/out-of-service/">out of service</a>: the truck was taken off the road until a problem was fixed`),
+  barSpan(`Nationwide, <b>${pct(NAT.driverOosRate)}</b> of driver inspections ended with the driver out of service`),
+  barSpan(`<b>${int(NAT.totalInsp)}</b> roadside inspections from ${WIN_FROM} to ${WIN_TO}`),
+];
+// The 50 states and DC with a page's worth of data (STATE_MIN, like statePagesBuilt) and their figures, for rankings.
+const barRanked = (f, dir = 1) => states.filter((st) => rankedAsState(st) && heads[st]?.summary && heads[st].summary.carriers >= STATE_MIN.carriers
+  && heads[st].summary.insp >= STATE_MIN.insp && f(st) != null).sort((a, b) => dir * (f(a) - f(b)));
+const barVr = (st) => prate(heads[st].summary.vo, heads[st].summary.vi);
+const barWeek = (st) => NEWS[st]?.week.length;
+const barBiggest = (st) => {
+  const e = (heads[st]?.rankings || []).find((l) => l.slug === 'biggest');
+  return e ? (rankingOf(st, e)?.rows || []).find(fine) || null : null;
+};
+/** The state's own facts for its hub and every post under /state/<st>/ and /city/<st>/. */
+function barLocal(st) {
+  const s = heads[st]?.summary;
+  if (!s) return [];
+  const w = esc(placeName(st)), out = [];
+  const rateItem = (r, n, what, nat) => (r != null ? `${w}: <b>${pct(r)}</b> of ${what} inspections ended out of service (national ${pct(nat)})`
+    : `${w}: ${int(n)} ${what} inspections, not enough data for an out-of-service rate (a rate needs ${PLACE_MIN})`);
+  out.push(rateItem(prate(s.vo, s.vi), s.vi, 'truck', NAT.vehicleOosRate), rateItem(prate(s.do, s.di), s.di, 'driver', NAT.driverOosRate));
+  const most = barRanked((x) => heads[x].summary.carriers, -1), at = most.indexOf(st);
+  out.push(`<b>${int(s.carriers)}</b> active trucking and bus companies based in ${w}${at >= 0 ? `, the ${at ? `${ordinal(at + 1)} most` : 'most'} of the ${statesWord(most)}` : ''}`);
+  if (barWeek(st) != null) out.push(`<b>${int(barWeek(st))}</b> new trucking companies registered in ${w} this week`);
+  if (BADGE) out.push(`<b>${int(BADGE.byState[st] || 0)}</b> companies in ${w} earn our safety badge`);
+  out.push(`<b>${int(s.crashes)}</b> truck and bus crashes involving ${w} companies from ${WIN_FROM} to ${WIN_TO} (crash reports do not show fault)`);
+  const sz = heads[st].sizes || [], listed = sz.reduce((a, x) => a + x.carriers, 0), one = sz.find((x) => x.label === '1')?.carriers;
+  if (listed >= 100 && one != null) out.push(`<b>${pct(one / listed, 0)}</b> of ${w} companies run a single truck (self-reported)`);
+  const big = barBiggest(st);
+  if (big) out.push(`Biggest fleet based in ${w}: <b>${esc(nice(big[R.name]))}</b>, ${int(big[R.pu])} trucks (self-reported)`);
+  return out.map((h) => barSpan(h));
+}
+const barCache = new Map();
+/** The bar for one page path: a few items, local first. */
+function barPage(p) {
+  const st = (p.match(ST_PAGE)?.[1] || '').toUpperCase();
+  const key = heads[st] ? st : '';
+  if (barCache.has(key)) return barCache.get(key);
+  const items = [barSpan(BAR_SRC), ...(key ? barLocal(key) : []), ...barNational()];
+  // About 7.1 px a character of 15 px text plus the item's padding and rule: a lap of one copy at about 34 px/s.
+  const px = items.reduce((a, h) => a + plain(h).length * 7.1 + 33, 0);
+  const html = `<span class="tk-live">Trucking facts<small>${SOURCE}, as of ${esc(longDate(BUILT).replace(/^([A-Z][a-z]{2})[a-z]*/, '$1'))}</small></span><div class="tk-win"><div class="tk-track" style="--tk-d:${Math.round(px / 34)}s">${items.join('')}</div></div>`;
+  barCache.set(key, html);
+  return html;
+}
 const plain = (h) => String(h).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
 
 /**
@@ -321,7 +354,7 @@ ${ld}
 </head>
 <body data-nav="${nav}" data-page="${p === '/404.html' ? '404' : p === '/' ? 'index' : p.split('/')[1]}">
 <a class="skip" href="${p}#main">Skip to content</a>
-<div class="ticker" aria-label="FMCSA data at a glance"><div class="wrap" id="ticker" tabindex="-1">${TICKER}</div></div>
+<div class="ticker" aria-label="Trucking facts from FMCSA data"><div class="wrap" id="ticker" tabindex="-1">${barPage(p)}</div></div>
 <header class="site-header"><div class="wrap">
 <a class="logo" href="/" aria-label="DOTDecoded home">DOT<span>Decoded</span></a>
 <nav class="site-nav" aria-label="Main"><a href="/search/">Search</a><a href="${STATES_HUB}"${cur('state')}>States</a><a href="/rankings/"${cur('ranking')}>Rankings</a><a href="/compare/">Compare</a><a href="/tools/">Tools</a><a href="/learn/">Learn</a></nav>
@@ -1522,11 +1555,80 @@ if (SITE !== ROOT) for (const [, , src] of FIXED) {
 }
 console.log(`footer: ${Buffer.byteLength(footer())} bytes on every page, written into ${fixedFooters} fixed pages`);
 
+// The bar's facts beyond the page's own (barPage above): `f` in assets/live/estimates.json, read by edge-act.js barExtras
+// on the first interaction, which shows every national fact and a few states a day (a different pick and order each
+// day and page), leaving out the page's own state (its facts are in the page). [state code or '', item HTML]; every
+// figure from this build's data, every count with what it counts, where and when, crashes with the fault note.
+function barMore() {
+  const out = [], nat = (h) => out.push(['', h]);
+  const link = (href, h) => (href ? `<a href="${href}">${h}</a>` : h);
+  const stA = (st) => link(statePagesBuilt.has(st) ? statePagePath(st) : null, esc(placeName(st)));
+  const sum = (f) => states.reduce((a, st) => a + (f(heads[st]) || 0), 0);
+  const vr = barRanked(barVr), dr = barRanked((st) => prate(heads[st].summary.do, heads[st].summary.di));
+  if (vr.length) nat(`Lowest share of truck inspections ending out of service among the ${statesWord(vr)}: ${stA(vr[0])}, <b>${pct(barVr(vr[0]))}</b> (national ${pct(NAT.vehicleOosRate)})`);
+  if (dr.length) nat(`Lowest share of driver inspections ending out of service among the ${statesWord(dr)}: ${stA(dr[0])}, <b>${pct(prate(heads[dr[0]].summary.do, heads[dr[0]].summary.di))}</b> (national ${pct(NAT.driverOosRate)})`);
+  const most = barRanked((st) => heads[st].summary.carriers, -1);
+  if (most.length > 1) nat(`Most trucking companies of the ${statesWord(most)}: ${stA(most[0])}, <b>${int(heads[most[0]].summary.carriers)}</b>, then ${stA(most[1])} (${int(heads[most[1]].summary.carriers)})`);
+  const wk = states.filter((st) => barWeek(st) != null).sort((a, b) => barWeek(b) - barWeek(a));
+  if (wk.length) nat(`${link(newUs ? NEW_US_PATH : null, `<b>${int(wk.reduce((a, st) => a + barWeek(st), 0))}</b> new trucking companies`)} registered across the US this week; the most in ${stA(wk[0])} (${int(barWeek(wk[0]))})`);
+  const cities = states.flatMap((st) => (statePages[st]?.cities || []).map((c) => ({ st, c }))).sort((a, b) => b.c.summary.carriers - a.c.summary.carriers);
+  if (cities[0]) nat(`Biggest trucking city: ${link(cityPagePath(cities[0].st, cities[0].c.slug), `${esc(nice(cities[0].c.name))}, ${cities[0].st}`)}, <b>${int(cities[0].c.summary.carriers)}</b> active companies`);
+  const big = heads.US && barBiggest('US');
+  if (big) nat(`${link(natSlugs.has('biggest') ? rankingPagePath('US', 'biggest') : null, 'Biggest fleet in the US')}: <b>${esc(nice(big[R.name]))}</b>, ${int(big[R.pu])} trucks (self-reported)`);
+  if (BADGE) nat(`${link('/about/#badge', `<b>${int(BADGE.total)}</b> companies earn our safety badge`)}: better than national out-of-service rates`);
+  nat(`${link(CRASH.us && CRASH.posts.size ? crashPagePath('US') : null, `<b>${int(US_CRASHES)}</b> truck and bus crashes`)} reported from ${WIN_FROM} to ${WIN_TO} (crash reports do not show fault)`);
+  const ms = (d) => Date.parse(String(d).replace(/^(\d{4})-?(\d{2})-?(\d{2}).*$/, '$1-$2-$3'));
+  const days = Math.round((ms(meta.window.end) - ms(meta.window.start)) / 864e5) + 1;
+  if (days > 300) nat(`About <b>${int(Math.round(NAT.totalInsp / days))}</b> roadside inspections a day, ${WIN_FROM} to ${WIN_TO}`);
+  if (CAL.ok) nat(`Busiest month for roadside inspections: ${link(CAL_PATH, `<b>${MONTHS[CAL.busiest.m]}</b>`)}, about ${int(Math.round(CAL.busiest.perDay))} a day`);
+  const sizes = {};
+  for (const st of states) for (const x of heads[st].sizes || []) sizes[x.label] = (sizes[x.label] || 0) + x.carriers;
+  const listed = Object.values(sizes).reduce((a, n) => a + n, 0);
+  if (listed && sizes['1'] != null) nat(`<b>${pct(sizes['1'] / listed, 0)}</b> of US trucking companies run a single truck (self-reported)`);
+  if (sizes['501+']) nat(`<b>${int(sizes['501+'])}</b> US companies run more than 500 trucks (self-reported)`);
+  const unrated = meta.states.reduce((a, x) => a + (x.ratings?.none || 0), 0);
+  if (unrated) nat(`<b>${pct(unrated / US_CARRIERS, 0)}</b> of active companies have ${link('/learn/safety-rating/', 'no FMCSA safety rating')}`);
+  const cargo = {};
+  for (const st of states) for (const x of heads[st].cargo || []) cargo[x.slug] = (cargo[x.slug] || 0) + x.carriers;
+  const top = Object.entries(cargo).filter(([k]) => CARGO_NOUN[k]).sort((a, b) => b[1] - a[1]);
+  if (top.length > 2) nat(`Most common cargo: <b>${CARGO_NOUN[top[0][0]]}</b> (${int(top[0][1])} companies), then ${CARGO_NOUN[top[1][0]]} (${int(top[1][1])}) and ${CARGO_NOUN[top[2][0]]} (${int(top[2][1])}), self-reported`);
+  if (cargo.hazmat) nat(`<b>${int(cargo.hazmat)}</b> companies say they haul hazardous materials (self-reported)`);
+  if (cargo.passengers) nat(`<b>${int(cargo.passengers)}</b> bus and passenger companies are active in the US`);
+  if (TW.ok) nat(link(TW.usPath, `<b>${int(TW.count)}</b> towing companies are registered with FMCSA`));
+  if (SCH && schoolRank.length) {
+    const n = Object.keys(schoolData).filter((st) => STATE_NAMES[st]).reduce((a, st) => a + schoolData[st].rows.length, 0);
+    nat(`${link(schoolsPagePath('US'), `<b>${int(n)}</b> CDL school locations`)} open to the public, on FMCSA's training registry as of ${esc(longDate(SCH.asOf))}`);
+  }
+  if (DL.on) nat(`${link(trainingPagePath('US'), `<b>${int(DL.total())}</b> trucking fleets`)} run their own registered CDL training`);
+  if (revokedUs) nat(`Trucking authority revoked or inactive this week: ${link(REVOKED_US_PATH, `<b>${int(revokedUs.total)}</b> companies`)}`);
+  const vf = path.join(DATA, 'viol', 'US.json');
+  if (fs.existsSync(vf)) {
+    const v = read(vf), names = Object.fromEntries((read(path.join(DATA, 'viol', 'meta.json')).categories || []).map((c) => [c.key, c.label]));
+    const cats = (v.categories || []).filter((c) => names[c.key]);
+    const byN = [...cats].sort((a, b) => b.n - a.n)[0], byO = [...cats].sort((a, b) => b.oos - a.oos)[0];
+    if (byN && v.violations) nat(`Most common problem written up at roadside inspections: ${link('/violations/?st=US', `<b>${esc(names[byN.key])}</b>`)}, ${pct(byN.n / v.violations)} of ${int(v.violations)} violations, ${WIN_FROM} to ${WIN_TO}`);
+    if (byO && byO.oos) nat(`Most common out-of-service violation at roadside inspections: <b>${esc(names[byO.key])}</b> (${int(byO.oos)}), ${WIN_FROM} to ${WIN_TO}`);
+  }
+  const hw = [H_WEEK, H_YEAR].filter(Boolean).map((h) => [h, histRow(h, 'US')]).find(([, o]) => o?.carriers);
+  if (hw) { const d = US_CARRIERS - hw[1].carriers; nat(`Active trucking and bus companies in the US: <b>${int(US_CARRIERS)}</b>, ${d === 0 ? 'the same as' : `${d > 0 ? 'up' : 'down'} ${int(Math.abs(d))} from`} ${esc(longDate(hw[0].dataDate))}`); }
+  // Every state's truck rate (the page's own state is left out in the browser: it is in the page).
+  for (const st of states) {
+    const s = heads[st]?.summary, r = s && prate(s.vo, s.vi);
+    if (r != null) out.push([st, `${stA(st)}: <b>${pct(r)}</b> of truck inspections ended out of service (national ${pct(NAT.vehicleOosRate)})`]);
+  }
+  return out.map(([st, h]) => [st, noDash(h)]);
+}
+const BAR_MORE = barMore();
+console.log(`bar facts: ${BAR_MORE.filter(([st]) => !st).length} national, ${BAR_MORE.filter(([st]) => st).length} states, ${Buffer.byteLength(JSON.stringify(BAR_MORE))} bytes`);
+
 // Live estimates for any page (assets/js/live-count.js mountLiveCounters(el, { compact: true })), and the
 // accuracy table in the built /about/ (#est-acc keeps its no-data text when nothing was checked yet).
-if (SITE !== ROOT && LIVE) {
+// The same file carries the bar's facts (`f`, barMore), so the bar reads one stamped file on the first interaction.
+if (SITE !== ROOT) {
   fs.mkdirSync(path.join(SITE, 'assets', 'live'), { recursive: true });
-  fs.writeFileSync(path.join(SITE, 'assets', 'live', 'estimates.json'), JSON.stringify(LIVE.spec));
+  fs.writeFileSync(path.join(SITE, 'assets', 'live', 'estimates.json'), JSON.stringify({ ...LIVE?.spec, f: BAR_MORE }));
+}
+if (SITE !== ROOT && LIVE) {
   const about = path.join(SITE, 'about', 'index.html'), acc = accuracyHtml(LIVE.checks, LIVE.h);
   if (acc && fs.existsSync(about)) {
     const html = fs.readFileSync(about, 'utf8');

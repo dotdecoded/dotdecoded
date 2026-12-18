@@ -68,7 +68,9 @@ export function liveBand(metrics, checks, spec, h) {
     const chk = c ? `<div class="note lc-c">${esc(periodText(c, monthYear))}: we estimated ${int(c.est)} on ${esc(longDate(c.made))}; FMCSA data shows ${int(c.act)} (${offText(c)}).</div>` : '';
     return `<div class="tile"><div class="label">${esc(L.label)}, <span class="lc-y">${m.y}</span></div><div class="value" data-id="${m.id}">${int(m.b)}</div><div class="note lc-s"><b>Actual</b></div><div class="note">Actual through ${esc(longDate(m.through))}: ${int(m.b)}.</div><div class="note">Rate: ${rate}.</div><div class="note">${esc(L.note)}</div>${chk}</div>`;
   };
-  const json = JSON.stringify({ ...spec, m: spec.m.map(({ l, s, ...m }) => m) }) // labels are for the compact line only (assets/live/estimates.json).replace(/&/g, '&amp;').replace(/'/g, '&#39;');
+  // Labels and notes are for the bar's compact line only (assets/live/estimates.json). (The escaping used to sit
+  // after this comment on one line, so it never ran; the spec has no & or ' today, so the output is the same.)
+  const json = JSON.stringify({ ...spec, m: spec.m.map(({ l, s, q, ...m }) => m) }).replace(/&/g, '&amp;').replace(/'/g, '&#39;');
   return `<section class="sec live" id="live"><h2>How many so far this year?</h2>
 <p class="muted">Each number starts as the latest actual count in FMCSA data, then (with JavaScript on) moves forward in real time: an estimate, ticking at the recent rate, until new data shows the real figure.</p>
 <div class="tiles lc" id="live-tiles" data-spec='${json}'>${metrics.map(tile).join('')}</div>${inlinePaint()}

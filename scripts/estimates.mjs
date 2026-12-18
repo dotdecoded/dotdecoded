@@ -200,7 +200,8 @@ export const offBy = (c) => (c.est > 0 ? (c.act - c.est) / c.est : null);
 
 /** The browser spec (assets/live/estimates.json and the home band's data-spec): only what ticking needs. */
 export function browserSpec(metrics, asOf, src) {
-  return { asOf, src, m: metrics.map((m) => ({ id: m.id, l: LABELS[m.id].label, s: LABELS[m.id].short, b: m.b, y: m.y, t: m.t, e: m.e, r: m.r })) };
+  // q: a note after the figure in the bar's compact line (crashes: the fault note).
+  return { asOf, src, m: metrics.map((m) => ({ id: m.id, l: LABELS[m.id].label, s: LABELS[m.id].short, ...(m.id === 'crash' ? { q: 'crash reports do not show fault' } : {}), b: m.b, y: m.y, t: m.t, e: m.e, r: m.r })) };
 }
 
 function round2(x) { return Math.round(x * 100) / 100; }

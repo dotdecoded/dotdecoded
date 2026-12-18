@@ -96,6 +96,7 @@ export async function barExtras(first) {
   if (/^Loading/.test(tr.textContent)) await new Promise((res) => new MutationObserver((r, o) => { o.disconnect(); res(); }).observe($('#ticker'), { childList: true }));
   crawl();
   await loadCss();
+  await barFacts();
   try {
     // Each copy of the loop gets its own counters, mounted off the page and moved in whole once filled, so the width is
     // known in the same step (the counters keep ticking: they hold the same nodes).
@@ -106,9 +107,26 @@ export async function barExtras(first) {
   } catch { barAdd('live', ''); }
   try {
     const it = $('#blitz') && (await import('./blitz.js')).blitzItem();
-    if (it) barAdd('blitz', `<span class="bb-x bb-${esc(it.phase)}">Inspection calendar <a href="${esc(it.href)}">${esc(it.text)}</a></span>`);
+    if (it) barAdd('blitz', `<span class="bb-x bb-${esc(it.phase)}">Next roadside inspection event: <a href="${esc(it.href)}">${esc(it.text)}</a></span>`);
   } catch { /* no calendar item */ }
   for (const a of document.querySelectorAll('.ticker .tk-dup a')) a.tabIndex = -1;
+}
+
+/** The bar's facts beyond the page's own (owner 2026-12-18: "a bunch of random stuff"): `f` in estimates.json
+ *  (build-pages barMore), [state code or '', item HTML]. Every national fact and 12 states, picked and ordered by a
+ *  seed of the day and the page, so each day and page reads differently; the page's own state is left out (its
+ *  facts are in the page). Skipped quietly without the file. */
+async function barFacts() {
+  try {
+    const f = (await (await import('./live-count.js')).getSpec()).f || [];
+    const own = (location.pathname.match(/^\/(?:state|city)\/([a-z]{2})\//) || [])[1]?.toUpperCase();
+    let h = Math.floor(Date.now() / 864e5);
+    for (const c of location.pathname) h = Math.imul(h ^ c.charCodeAt(0), 2654435761);
+    const rnd = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) + 1013904223 | 0) >>> 0) / 4294967296;
+    const mix = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const pick = [...f.filter(([st]) => !st), ...mix(f.filter(([st]) => st && st !== own)).slice(0, 12)];
+    if (pick.length) barAdd('facts', mix(pick).map(([, x]) => `<span>${x}</span>`).join(''));
+  } catch { /* no facts */ }
 }
 
 /** A swipe back toward the drawer's own edge closes it. */

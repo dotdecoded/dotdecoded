@@ -125,13 +125,14 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1rem 0; }
 ::selection { background: var(--accent-fill); color: var(--accent-ink); }
 
 /* ---------- status strip */
-.ticker { background: var(--strip); border-bottom: 1px solid var(--line); font: 500 .7rem/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+.ticker { background: var(--strip); border-bottom: 1px solid var(--line); font: 15px/1 var(--font); color: var(--text-2); }
 .ticker .wrap { display: flex; align-items: center; white-space: nowrap; overflow: hidden; } /* the figures scroll in .tk-win */
-.ticker span { padding: 0 .9rem; border-right: 1px solid var(--line); line-height: 28px; }
+.ticker span { padding: 0 1rem; border-right: 1px solid var(--line); line-height: 39px; }
 .ticker span:first-child { padding-left: 0; color: var(--accent); }
 .ticker span:last-child { border-right: 0; }
-.ticker b { color: var(--text); font-weight: 600; margin-left: .45rem; }
-.ticker .pulse { display: inline-block; width: 6px; height: 6px; background: var(--accent); margin-right: .5rem; vertical-align: 1px; }
+.ticker b { color: var(--text); font: 600 .95em var(--mono); }
+.ticker a { color: var(--accent); text-decoration-color: currentColor; }
+.ticker a:hover { color: var(--text); }
 
 /* The strip carries its own inks (an ink bar in terminal light). */
 .ticker { --text: var(--strip-text); --text-2: var(--strip-text-2); --accent: var(--strip-accent); --line: var(--strip-line); --good-ink: var(--strip-good); --bad-ink: var(--strip-bad); }
@@ -510,7 +511,7 @@ a.chip, button.chip { display: inline-flex; align-items: center; min-height: 24p
 /* ---- Header layout (WS6): fixed heights per width, so the space can be reserved before core.js
    injects the ticker and header (no layout shift), and a one-row nav that scrolls sideways when it does not fit. ---- */
 :root { --ticker-h: 29px; --hdr-row: 3.25rem; --hdr-nav: 0rem; --hdr-h: calc(var(--hdr-row) + var(--hdr-nav) + 1px); }
-.ticker .wrap { height: 28px; }
+.ticker .wrap { height: 39px; }
 .site-header .wrap { display: grid; grid-template-columns: auto minmax(0, auto) minmax(min-content, 1fr) auto; grid-template-areas: "logo nav cmd toggle"; grid-template-rows: var(--hdr-row); align-items: center; column-gap: 1.25rem; row-gap: 0; min-height: 0; padding-top: 0; padding-bottom: 0; }
 .site-header .logo { grid-area: logo; }
 .site-header .site-nav { grid-area: nav; margin: 0; align-self: stretch; align-items: center; flex-wrap: nowrap; }
@@ -558,11 +559,11 @@ body.consent-open main { padding-bottom: 7rem; }
    What changed is the order: one grid and spacing, thin rules, quote-box tiles with up/down moves against
    the national figure, a one-row phone header, key columns only on phones, readable sans for post text. ---- */
 /* Ticker band: a fixed live label, then a slow scroll of figures that loops (the copy is aria-hidden). */
-.ticker .tk-live { flex: none; padding-right: .9rem; border-right: 1px solid var(--line); color: var(--accent); }
+.ticker .tk-live { flex: none; display: grid; align-content: center; padding-right: .9rem; border-right: 1px solid var(--line); color: var(--accent); font: 700 13px/1.3 var(--font); }
 .ticker .tk-win { flex: 1; min-width: 0; overflow: hidden; }
 /* It moves from the first paint (owner 2026-12-17): this keyframe over the two copies, until edge-act.js crawl()
    takes over on the first interaction from the same spot (px-measured, copies to cover the window). */
-.ticker .tk-track { display: inline-flex; white-space: nowrap; animation: tk 260s linear infinite; }
+.ticker .tk-track { display: inline-flex; white-space: nowrap; animation: tk var(--tk-d, 70s) linear infinite; }
 @keyframes tk { to { transform: translateX(-50%); } }
 .ticker .tk-dup { display: inline-flex; }
 .ticker .tk-track span:first-child { padding-left: .9rem; color: inherit; }
@@ -571,7 +572,6 @@ body.consent-open main { padding-bottom: 7rem; }
   .ticker .tk-dup { display: none; }
   .ticker .tk-win { overflow-x: auto; scrollbar-width: none; }
 }
-.ticker .dn { margin-left: .35rem; }
 /* Up/down against national: arrow and sign in text, colour as a second cue. */
 .dn { font: 600 .8em var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dn-bad { color: var(--bad-ink); }
@@ -637,10 +637,10 @@ ol.facts li::marker { font: .85em var(--mono); color: var(--text-2); }
    top / bottom at its end. All fixed, so they never move the page; body keeps room for the bar. Wide screens
    (1240 px+, a margin beside the text) get 44 px labelled tabs; narrower ones a 2 rem tab with a 14 px label
    (owner 2026-12-18: "small and small text") inside the 2.25 rem gutter of main and the footer (every width), so nothing covers text. */
-body { padding-bottom: 29px; }
+body { padding-bottom: 40px; }
 .ticker { position: fixed; inset: auto 0 0; z-index: 39; display: flex; border: 0; border-top: 1px solid var(--line); }
 .ticker .wrap { flex: 1; min-width: 0; }
-.ticker .tk-live small { font-size: inherit; color: var(--text); }
+.ticker .tk-live small { font: 12px var(--font); color: var(--text); }
 body.consent-open .ticker { display: none; }
 .edge-tab { position: fixed; top: 42%; right: 0; z-index: 40; width: 2rem; min-height: 7rem; padding: .5rem 0; background: var(--accent-fill); color: var(--accent-ink); border: 0; border-radius: var(--radius); font: 700 14px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; cursor: pointer; writing-mode: vertical-rl; box-shadow: var(--shadow); }
 .edge-tab:hover { background: var(--accent-hover); }
@@ -654,7 +654,7 @@ main.wrap, footer .wrap { padding: 0 2.25rem; }
 .bb-go i { display: inline-block; width: .5rem; height: .5rem; border: solid; border-width: 2px 2px 0 0; rotate: -45deg; }
 .bb-dn i { rotate: 135deg; }
 .bb-at-top .bb-up, .bb-at-end .bb-dn { visibility: hidden; }
-@media (max-width: 640px) { .ticker .tk-live { display: flex; flex-direction: column; justify-content: center; font-size: .6rem; line-height: 1.2; } .ticker .pulse { display: none; } }
+@media (max-width: 640px) { .ticker .tk-live { display: none; } }
 
 /* Scrollbars (owner 2026-12-17: "take the colour theme ... gradient, and its background too, all scrolls"). Every
    scroll area: a track in the surface tint, a rounded thumb in the theme's two series colours (3:1 or more against

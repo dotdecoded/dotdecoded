@@ -133,11 +133,11 @@ export const carrierName = (c) => nice(c.dba || c.name);
  *  analytics used when pages were files like learn-mc-number.html, so reports stay comparable). */
 const pageType = (p) => p.replace(/^\/|\/$|\.html$/g, '').replace(/^tools\/(?=.)/, 'tool-').replace(/^rankings$/, 'ranking').replace(/\//g, '-') || 'index';
 
-/** The ticker band (pinned to the bottom of the screen, setupEdges): a live label with the data date, then the
- *  items twice (the copy is aria-hidden) so the CSS scroll loops without a gap. Same markup as the band
- *  scripts/build-pages.mjs writes into the article pages. */
+/** The bar of moving figures (pinned to the bottom of the screen, setupEdges): a "Trucking facts" label with the
+ *  data date, then the items twice (the copy is aria-hidden) so the CSS scroll loops without a gap. Same markup as
+ *  the bar scripts/build-pages.mjs writes into the article pages (barPage); every item says what its number is. */
 export function tickerHtml(items, asOf) {
-  return `<span class="tk-live"><i class="pulse"></i>${SOURCE}${asOf ? `<small> as of ${esc(asOf)}</small>` : ''}</span><div class="tk-win"><div class="tk-track">${items.join('')}<span class="tk-dup" aria-hidden="true">${items.join('')}</span></div></div>`;
+  return `<span class="tk-live">Trucking facts${asOf ? `<small>${SOURCE}, as of ${esc(asOf)}</small>` : ''}</span><div class="tk-win"><div class="tk-track">${items.join('')}<span class="tk-dup" aria-hidden="true">${items.join('')}</span></div></div>`;
 }
 
 export function layout(active) {
@@ -175,15 +175,14 @@ export function layout(active) {
     if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
     e.preventDefault(); cmd.focus();
   });
+  // The national items of build-pages barNational in the same words; the rest come with edge-act.js barExtras.
   if (!pre) getMeta().then((m) => {
-    $('#ticker').innerHTML = tickerHtml([
-      ['Built', date(m.builtAt.slice(0, 10))],
-      ['Window', `${date(m.window.start)} to ${date(m.window.end)}`],
-      ['Natl vehicle OOS', pct(m.national.vehicleOosRate)],
-      ['Natl driver OOS', pct(m.national.driverOosRate)],
-      ['Inspections', int(m.national.totalInsp)],
-      ...m.states.map((s) => [`${s.st} carriers`, int(s.carriers)]),
-    ].map(([k, v]) => `<span>${esc(k)}<b>${esc(v)}</b></span>`), date(m.builtAt.slice(0, 10))); }).catch(() => {});
+    const d = date(m.builtAt.slice(0, 10)), n = m.national, o = (r, w) => `Nationwide, <b>${pct(r)}</b> of ${w} inspections ended out of service`;
+    $('#ticker').innerHTML = tickerHtml([`Trucking facts from ${SOURCE}, as of ${d}`,
+      `<b>${int(m.states.reduce((a, s) => a + s.carriers, 0))}</b> active trucking and bus companies in the US`,
+      o(n.vehicleOosRate, 'truck'), o(n.driverOosRate, 'driver'),
+      `<b>${int(n.totalInsp)}</b> roadside inspections from ${date(m.window.start)} to ${date(m.window.end)}`,
+    ].map((h) => `<span>${h}</span>`), d); }).catch(() => {});
   // The built site has the footer in every page (scripts/build-pages.mjs). Served without it (the repo
   // root in a local preview), add the same markup, with the data date once meta.json is in.
   if (!$('.site-footer')) import('./footer.js').then(({ footerHtml, dataLine }) => {

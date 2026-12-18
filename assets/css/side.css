@@ -23,10 +23,8 @@ dialog.side-dlg::backdrop { background: var(--backdrop); }
 .side-links span { display: block; margin-top: .15rem; color: var(--text-2); font-size: .85rem; line-height: 1.4; }
 /* Bar extras: the compact live counters (live-count.js .lc1) and the calendar item take the ticker item look. */
 .ticker .bb-lc { display: contents; }
-.ticker .lc1 { display: inline; margin: 0; padding: 0 .9rem; border-right: 1px solid var(--line); font-size: inherit; line-height: 28px; color: var(--text-2); }
+.ticker .lc1 { display: inline; margin: 0; padding: 0 1rem; border-right: 1px solid var(--line); font-size: inherit; line-height: 39px; color: var(--text-2); }
 .ticker .lc1 span { padding: 0; border: 0; }
-.ticker .lc1 b { margin-left: .45rem; font: inherit; font-weight: 600; color: var(--text); }
-.ticker a { color: var(--accent); text-decoration-color: currentColor; }
-.ticker a:hover { color: var(--text); }
+.ticker .lc1 b { font: 600 .95em var(--mono); color: var(--text); }
 .ticker .bb-x { color: var(--accent); }
-.ticker .bb-x a { margin-left: .45rem; color: var(--text); font-weight: 600; }
+.ticker .bb-x a { color: var(--text); font-weight: 600; }

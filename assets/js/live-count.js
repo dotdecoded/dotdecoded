@@ -6,7 +6,8 @@
 import { asset } from './core.js';
 
 let specP = null;
-const getSpec = () => (specP ||= fetch(asset('/assets/live/estimates.json')).then((r) => {
+// Also read by edge-act.js barExtras for the bar's facts (`f`, written in the same file by build-pages).
+export const getSpec = () => (specP ||= fetch(asset('/assets/live/estimates.json')).then((r) => {
   if (!r.ok) throw new Error(`estimates ${r.status}`);
   return r.json();
 }).catch((e) => { specP = null; throw e; }));
@@ -56,7 +57,8 @@ export async function mountLiveCounters(el, { compact = false, spec = null } = {
     for (const m of spec.m) {
       const s = document.createElement('span'), y = document.createElement('span'), b = document.createElement('b');
       s.className = 'lc1'; y.className = 'lc-y'; y.textContent = m.y; b.dataset.id = m.id;
-      s.append(`${m.s} `, y, ' ', b); frag.append(s);
+      // "New trucking companies so far in 2026: 158,237" (crashes: then the fault note).
+      s.append(`${m.l} so far in `, y, ': ', b, m.q ? ` (${m.q})` : ''); frag.append(s);
     }
     const a = document.createElement('a');
     a.className = 'lc1 lc-src'; a.href = '/about/#estimates'; a.textContent = `Estimates, ticking at the recent rate. ${spec.src}`;
