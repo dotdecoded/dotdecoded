@@ -76,10 +76,10 @@ for (const [w, h] of SIZES) for (const p of PAGES) {
 
   let y0c = null;
   const opens = [
-    ['left', 'dialog.drv-drawer', async () => page.$eval('.edge-l', (b) => b.click())],
-    ['right', 'dialog.look-drawer', async () => page.$eval('.edge-r', (b) => b.click())],
+    ['left', 'dialog.drv-drawer', async () => page.$eval('.edge-l', (b) => { b.focus({ preventScroll: true }); b.click(); })],
+    ['right', 'dialog.look-drawer', async () => page.$eval('.edge-r', (b) => { b.focus({ preventScroll: true }); b.click(); })],
     ['company', 'dialog.co-modal', async () => { const a = page.locator('main a[href*="/carrier/?dot="]:not([data-full])').first(); if (!(await a.count())) return false; await a.evaluate((x) => x.scrollIntoView({ block: 'center' })); await page.waitForTimeout(150); y0c = await at0(page); await a.click(); }],
-    ['lookup', 'dialog.lookup:not(.co-modal)', async () => { if (!(await page.locator('.hdr-lookup').isVisible())) return false; await page.$eval('.hdr-lookup', (b) => b.click()); }],
+    ['lookup', 'dialog.lookup:not(.co-modal)', async () => { if (!(await page.locator('.hdr-lookup').isVisible())) return false; await page.$eval('.hdr-lookup', (b) => { b.focus({ preventScroll: true }); b.click(); }); }],
   ];
   for (const [name, sel, open] of opens) {
     await page.evaluate(() => scrollTo(0, Math.min(700, document.documentElement.scrollHeight - innerHeight - 50)));
@@ -121,7 +121,7 @@ for (const [w, h] of SIZES) for (const p of PAGES) {
   // pop-up, then the drawer, and the page is back where it was.
   await page.evaluate(() => scrollTo(0, 500)); await page.waitForTimeout(150);
   const y0 = await at0(page);
-  await page.$eval('.edge-r', (b) => b.click()); await page.waitForSelector('dialog.look-drawer[open]');
+  await page.$eval('.edge-r', (b) => { b.focus({ preventScroll: true }); b.click(); }); await page.waitForSelector('dialog.look-drawer[open]');
   await page.fill('#look-q', '21800'); await page.keyboard.press('Enter');
   try { await page.waitForSelector('dialog.lookup[open]:not(.co-modal)', { timeout: 5000 }); } catch { fail('stacked: the lookup pop-up did not open from the drawer'); }
   await page.waitForTimeout(300);

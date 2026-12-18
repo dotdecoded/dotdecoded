@@ -3,7 +3,6 @@
 import { $, esc, parseQuery, resolveNumber, getMeta, track } from './core.js';
 import { companyCard, mountInsurance, cardCss } from './company-modal.js';
 import { coveragePhrase } from './coverage.js';
-import './modal-lock.js';
 
 let dlg = null, input = null;
 
@@ -17,7 +16,7 @@ function build() {
         <div class="lookup-result" aria-live="polite"></div>
       </form>
     </dialog>`);
-  dlg = $('dialog.lookup'); input = $('#lookup-q');
+  input = $('#lookup-q'); dlg = input.closest('dialog'); // not $('dialog.lookup'): the company pop-up (.lookup.co-modal) may come first
   const out = $('.lookup-result', dlg);
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
   $('.close', dlg).addEventListener('click', () => dlg.close());

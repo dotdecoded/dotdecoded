@@ -12,7 +12,7 @@ import { oosVerdict, RATING } from './safety.js';
 import { authoritySummary, isActive } from './authority.js';
 import { carrierBadge, BADGE_LINE } from './badge-rule.js';
 import { sourceText } from './source.js';
-import './modal-lock.js';
+import './edge-act.js'; // its modal lock: the page behind the pop-up stays still
 
 // ---------------------------------------------------------------- the summary (also the quick lookup's result)
 

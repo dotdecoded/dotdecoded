@@ -4,7 +4,6 @@
 // send their open and close events, and jump to the top or bottom of the page. The right drawer's stylesheet
 // (side.css) loads on its first open. It shows no figures of its own, so it needs no source line.
 import { $, esc, parseQuery, track, asset } from './core.js';
-import './modal-lock.js'; // the page behind an open drawer stays still
 
 const DRAWER = { l: ['dialog.drv-drawer', 'driver', 'left'], r: ['dialog.look-drawer', 'lookup', 'right'] };
 const wired = new WeakSet();
@@ -212,4 +211,43 @@ export async function openLook(opener) {
   for (const o of document.querySelectorAll('dialog[open]')) if (o !== dlg) o.close();
   if (!dlg.open) dlg.showModal();
   $('#look-q').focus();
+}
+
+// ---------------------------------------------------------------- modal lock
+
+// The page behind a modal stays still (owner 2026-12-18: "back stuff from the modal can still be scrolled").
+// Loading this module wraps showModal for the whole page: the drawers (this file, driver.js), the company pop-up
+// and the Quick DOT lookup (company-modal.js imports this file for it; lookup.js imports company-modal.js). While any modal is open the
+// body is pinned (position: fixed at minus the scroll position, html overflow hidden), which also stops iOS
+// Safari's touch and rubber-band scrolling of the page; the position comes back exactly when the last one closes.
+// A second modal over the first (the lookup pop-up from the right drawer) keeps the lock.
+const P = HTMLDialogElement.prototype, showM = P.showModal, de = document.documentElement;
+let lockY = -1;
+
+const anyOpen = () => { try { return !!document.querySelector('dialog:modal'); } catch { return !!document.querySelector('dialog[open]'); } };
+
+function lock() {
+  if (lockY >= 0) return;
+  lockY = scrollY;
+  const bar = innerWidth - de.clientWidth, b = document.body.style;
+  de.style.overflow = 'hidden';
+  Object.assign(b, { position: 'fixed', top: `${-lockY}px`, left: '0', right: '0', paddingRight: bar ? `${bar}px` : '' });
+}
+
+function unlock() {
+  if (lockY < 0 || anyOpen()) return;
+  const b = document.body.style;
+  for (const k of ['position', 'top', 'left', 'right', 'paddingRight']) b[k] = '';
+  de.style.overflow = '';
+  de.style.scrollBehavior = 'auto';
+  scrollTo(0, lockY);
+  de.style.scrollBehavior = '';
+  lockY = -1;
+}
+
+if (!P.ddLock) {
+  P.ddLock = true;
+  P.showModal = function () { lock(); try { showM.call(this); } catch (e) { unlock(); throw e; } };
+  // close does not bubble; a capturing listener on the document still sees every dialog's.
+  document.addEventListener('close', () => unlock(), true);
 }
