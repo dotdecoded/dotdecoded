@@ -53,5 +53,7 @@ Promise.all([getMeta(), getJSON('data/viol/meta.json').catch(() => null)]).then(
 
   // Every source in meta (Motus included once the build adds it), plus the violations file.
   const sources = { ...m.sources, ...(v?.sources?.violations ? { violations: v.sources.violations } : {}) };
-  $('#source-list').innerHTML = Object.values(sources).map((s) => `<li><a href="${esc(s.url)}">${esc(s.name)}</a>${s.updated ? `, updated ${date(s.updated)}` : ''}</li>`).join('');
+  // A source links only to an https address (the data is a downloaded release: never a javascript: link from it).
+  const link = (s) => (/^https:\/\//i.test(s.url || '') ? `<a href="${esc(s.url)}">${esc(s.name)}</a>` : esc(s.name));
+  $('#source-list').innerHTML = Object.values(sources).map((s) => `<li>${link(s)}${s.updated ? `, updated ${date(s.updated)}` : ''}</li>`).join('');
 }).catch(console.error);
