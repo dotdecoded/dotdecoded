@@ -1282,7 +1282,7 @@ Object.assign(cut, CRASH.cut);
 const CAL = createCalendar({ ROOT, DATA, meta, heads, states, BUILT, YEAR, ORIGIN, statePagesBuilt, statePagePath, placeName, page, section, prose, advice, article,
   esc, int, pct, list3, noDash, longDate, sourceText, STATES_HUB, LINK });
 if (CAL.ok) BLITZ = CAL.bar ? `${CAL.bar}\n` : '';
-console.log(CAL.ok ? `inspection calendar: busiest ${CAL.busiest.m + 1}, quietest ${CAL.quietest.m + 1}; per-day files ${CAL.days ? 'yes' : 'no (older release)'}; alert ${CAL.event ? CAL.event.id : 'none'}` : 'inspection calendar: skipped (needs every place with monthly inspections)');
+console.log(CAL.ok ? `inspection calendar: busiest ${CAL.busiest.m + 1}, quietest ${CAL.quietest.m + 1}; per-day files ${CAL.days ? 'yes' : 'no (older release)'}; alert ${CAL.events.length ? CAL.events.map((e) => e.id).join(', ') : 'none'}` : 'inspection calendar: skipped (needs every place with monthly inspections)');
 
 for (const st of states) {
   if (!statePagesBuilt.has(st)) continue;

@@ -193,7 +193,7 @@ function build() {
   document.body.insertAdjacentHTML('beforeend', `<dialog class="side-dlg look-drawer" aria-labelledby="look-t"><header><h2 id="look-t">Lookup and checks</h2><button class="close" type="button" aria-label="Close">×</button></header>
 <div class="side-body"><form class="look-form" role="search" novalidate><label for="look-q">USDOT, MC number or company name</label>
 <div class="searchbar"><input id="look-q" name="q" autocomplete="off" placeholder="e.g. 21800, MC123456 or a name"><button class="btn">Check</button></div>
-<p class="side-fine">A number opens the quick lookup; a name goes to search.</p></form>
+<p class="side-fine">A number opens the quick lookup; a name goes to search.</p></form>${$('#blitz') ? '<section class="side-cal side-links" aria-labelledby="look-cal"></section>' : ''}
 <nav class="side-links" aria-label="Lookup and checks">${LINKS.map(([href, t, d]) => `<a href="${href}"><b>${esc(t)}</b><span>${esc(d)}</span></a>`).join('')}</nav></div></dialog>`);
   dlg = $('dialog.look-drawer');
   $('.close', dlg).addEventListener('click', () => dlg.close());
@@ -204,6 +204,7 @@ function build() {
     o.setAttribute('aria-expanded', 'false');
     if (o.isConnected && o.getClientRects().length) o.focus();
   });
+  $('.side-cal', dlg)?.addEventListener('click', calClick);
   $('form', dlg).addEventListener('submit', (e) => {
     e.preventDefault();
     const v = $('#look-q').value.trim();
@@ -227,8 +228,38 @@ export async function openLook(opener) {
   dlg.opener = opener || null;
   opener?.setAttribute('aria-expanded', 'true');
   for (const o of document.querySelectorAll('dialog[open]')) if (o !== dlg) o.close();
+  await calFill();
   if (!dlg.open) dlg.showModal();
   $('#look-q').focus();
+}
+
+// The inspection calendar in the drawer (owner 2026-12-18: "when the inspection calendar bar is dismissed we should
+// be able to see it again ... grouped with lookup pull"): the events of the page's alert bar (blitz.js, read from
+// the page, no fetch; the module is already loaded by core.js on a page with the bar), a link to the calendar, and
+// "Show the alert again" when the visitor dismissed the bar. Refilled on every open, so the countdowns are current.
+async function calFill() {
+  const box = $('.side-cal', dlg), bar = $('#blitz');
+  if (!box || !bar) return;
+  const { blitzLines, rangeText, whenText, BLITZ_PATH } = await import('./blitz.js');
+  const lines = blitzLines();
+  box.innerHTML = `<h3 id="look-cal">Inspection calendar</h3><ul>${lines.map((x) => `<li${x.phase === 'now' ? ' class="now"' : ''}><a href="${BLITZ_PATH}#ev-${esc(x.id)}" data-ev="${esc(x.id)}"><b>${esc(x.name)}</b><span>${esc(`${rangeText(x.start, x.end)}. ${whenText(x.start, x.end, new Date(), x.by)}`)}</span></a></li>`).join('')}
+<li><a href="${BLITZ_PATH}" data-ev="all"><b>${lines.length ? 'All dates and the busiest months' : 'No inspection event in the next five months'}</b><span>The inspection calendar: CVSA and FMCSA dates, inspections by month.</span></a></li></ul>${lines.length && bar.hidden ? '<p><button class="btn side-again" type="button">Show the alert again</button></p>' : ''}`;
+}
+
+async function calClick(e) {
+  const a = e.target.closest('a[data-ev]');
+  if (a) { track('blitz_drawer_click', { event_id: a.dataset.ev }); return; }
+  if (!e.target.closest('.side-again')) return;
+  const bar = $('#blitz'), { BLITZ_OFF, blitzLines } = await import('./blitz.js'), lines = blitzLines();
+  try { localStorage.removeItem(BLITZ_OFF); } catch { /* private mode */ }
+  bar.hidden = false;
+  track('blitz_alert_show_again', { event_id: lines[0]?.id || '', count: lines.length });
+  // After the close: the modal lock gives the scroll position back and the drawer focuses its tab first.
+  dlg.addEventListener('close', () => {
+    scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    $('#blitz li:not([hidden]) a')?.focus({ preventScroll: true });
+  }, { once: true });
+  dlg.close();
 }
 
 // ---------------------------------------------------------------- modal lock

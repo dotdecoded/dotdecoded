@@ -138,19 +138,25 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1rem 0; }
 .ticker { --text: var(--strip-text); --text-2: var(--strip-text-2); --accent: var(--strip-accent); --line: var(--strip-line); --good-ink: var(--strip-good); --bad-ink: var(--strip-bad); }
 
 /* Inspection calendar alert under the header (assets/js/blitz.js; written into the page by build-pages, hidden
-   before paint when dismissed or out of its window). Tokens only; the dot blinks only without reduced motion. */
+   before paint when dismissed or out of its window). One line per event, nearest first; the lines after the first
+   are smaller and drop the focus text. Tokens only; the dot blinks only without reduced motion. */
 .blitz { background: var(--warn-bg); border-bottom: 1px solid var(--line); font-size: .85rem; line-height: 1.4; }
 .blitz[hidden] { display: none; }
-.blitz .wrap { display: flex; align-items: center; gap: .35rem .75rem; padding-top: .4rem; padding-bottom: .4rem; }
+.blitz .wrap { display: flex; align-items: center; gap: .35rem .75rem; padding-top: .2rem; padding-bottom: .2rem; }
 .blitz-tag { flex: none; font: 700 .66rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--warn-ink); }
 .blitz-tag .pulse { display: inline-block; width: 6px; height: 6px; background: var(--bad); margin-right: .4rem; vertical-align: 1px; }
-.blitz-msg { flex: 1; min-width: 0; color: var(--text); text-decoration-color: color-mix(in srgb, var(--text) 35%, transparent); }
-.blitz-msg:hover { color: var(--link); }
+.blitz-l { flex: 1; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.blitz-l li { padding: .2rem 0; }
+.blitz-l li:not([hidden]) ~ li { font-size: .8rem; }
+.blitz-l li:not([hidden]) ~ li .blitz-f { display: none; }
+.blitz-l .now a { font-weight: 600; }
+.blitz-l a { color: var(--text); text-decoration-color: color-mix(in srgb, var(--text) 35%, transparent); }
+.blitz-l a:hover { color: var(--link); }
 .blitz-when { color: var(--warn-ink); }
 .blitz-x { flex: none; background: transparent; border: 1px solid transparent; color: var(--text-2); font: 1.15rem/1 var(--font); min-width: 2rem; min-height: 2rem; cursor: pointer; border-radius: var(--radius); }
 .blitz-x:hover { color: var(--text); border-color: var(--line-2); }
 @media (prefers-reduced-motion: no-preference) { .blitz-tag .pulse { animation: blink 1.6s steps(1) infinite; } }
-@media (max-width: 640px) { .blitz .wrap { flex-wrap: wrap; position: relative; padding-right: 2.75rem; } .blitz-msg { flex-basis: 100%; } .blitz-x { position: absolute; right: .5rem; top: .25rem; } }
+@media (max-width: 640px) { .blitz .wrap { flex-wrap: wrap; position: relative; padding-right: 2.75rem; } .blitz-l { flex-basis: 100%; } .blitz-l li:not([hidden]) ~ li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .blitz-x { position: absolute; right: .5rem; top: .25rem; } }
 @media print { .blitz { display: none; } }
 
 /* ---------- header / footer */

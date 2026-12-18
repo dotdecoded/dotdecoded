@@ -21,6 +21,14 @@ dialog.side-dlg::backdrop { background: var(--backdrop); }
 .side-links a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .side-links b { display: block; color: var(--link); font-weight: 600; }
 .side-links span { display: block; margin-top: .15rem; color: var(--text-2); font-size: .85rem; line-height: 1.4; }
+/* The inspection calendar in the drawer (edge-act.js calFill): the alert bar's events, the calendar link, "Show the alert again". */
+.side-cal { border-bottom: 1px solid var(--line); }
+.side-cal h3 { margin: 0; padding: 1rem 1rem .35rem; color: var(--text-2); font: 600 .68rem/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.side-cal ul { margin: 0; padding: 0; list-style: none; }
+.side-cal li:last-child a { border-bottom: 0; }
+.side-cal .now span { color: var(--text); font-weight: 600; }
+.side-cal p { margin: 0; padding: 0 1rem 1rem; }
+.side-cal .side-again { min-height: 2.75rem; }
 /* Bar extras: the compact live counters (live-count.js .lc1) and the calendar item take the ticker item look. */
 .ticker .bb-lc { display: contents; }
 .ticker .lc1 { display: inline; margin: 0; padding: 0 1rem; border-right: 1px solid var(--line); font-size: inherit; line-height: 39px; color: var(--text-2); }
