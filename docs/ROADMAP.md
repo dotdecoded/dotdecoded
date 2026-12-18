@@ -140,6 +140,7 @@ Tier 4: 0 done, 0 partly, 5 not started (36 to 38 unblocked by the weekly histor
 | National average on every number (part 10) | One averages file | **done** (`meta.national`, ticker, up/down vs national) | Date each average |
 | Night mode with big text (part 10) | CSS | **done** as the terminal theme (light and dark, toggle) | Check contrast in both |
 | Save this company, no account (part 10) | localStorage | **done**: `/saved/` | try/catch around storage |
+| Broker watchlist (ideas PDF section 36) | localStorage + the weekly carrier and insurance files | **done 2026-12-18**: `/saved/` lists changes since the last visit, Watch in the company pop-up, export/import, cap 300 | Facts with dates only; data is weekly, so say the data date |
 | Works offline (part 10) | Manifest + service worker | **not started** | Show the data date; limit cache size |
 | MCS-150 due date checker (part 11) | Pure math | **done**: `/tools/mcs150/` | Word "may be overdue" carefully |
 | Trucking deadlines calendar (part 11) | UCR, IFTA, 2290, MCS-150 | **done**: `/tools/deadlines/`; source text not re-verified (TODO) | Show "checked on [date]" |

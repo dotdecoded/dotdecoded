@@ -4,7 +4,7 @@ import {
 } from './core.js';
 import { badge, oosVerdict, RATING, OPERATION, suspectSize } from './safety.js';
 import { placeName } from './states.js';
-import { isSaved, toggleSaved, storageWorks } from './saved-store.js';
+import { isSaved, isFull, toggleSaved, storageWorks, snapOf, MAX } from './saved-store.js';
 import { sourceText } from './source.js';
 import { carrierBadge, BADGE_LINE } from './badge-rule.js';
 import { isActive, entryStatus, authoritySummary, kinds as authKinds, STATUS_BADGE, suspText } from './authority.js';
@@ -359,7 +359,15 @@ function render(c, meta) {
     $('.lbl', saveBtn).textContent = on ? 'Saved' : 'Save';
     saveBtn.title = on ? 'Remove from your saved companies' : 'Save to your list on this device (see /saved/)';
   };
-  if (saveBtn) { paint(); saveBtn.addEventListener('click', () => { track(toggleSaved(c.dot) ? 'company_save' : 'company_unsave', { dot: c.dot }); paint(); }); }
+  if (saveBtn) {
+    paint();
+    saveBtn.addEventListener('click', () => {
+      // A full list (saved-store.js MAX) says so instead of saving; a new one keeps a snapshot for the watchlist.
+      if (!isSaved(c.dot) && isFull()) { $('.lbl', saveBtn).textContent = `List full (${MAX})`; saveBtn.title = `Your saved list is full (${MAX} companies): remove some on /saved/`; return; }
+      track(toggleSaved(c.dot, snapOf(c, meta)) ? 'company_save' : 'company_unsave', { dot: c.dot });
+      paint();
+    });
+  }
   if (insOk) whenNear($('#insurance'), () => import('./insurance.js').then((m) => m.mount($('#insurance'), c, meta, saferUrl(c.dot))));
   if (badgeOk) whenNear($('#badge-slot'), () => import('./carrier-badge.js')
     .then((m) => m.renderBadge($('#badge-slot'), c, meta, vV, dV, windowText, saferUrl))
