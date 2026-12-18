@@ -126,8 +126,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1rem 0; }
 
 /* ---------- status strip */
 .ticker { background: var(--strip); border-bottom: 1px solid var(--line); font: 500 .7rem/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
-.ticker .wrap { display: flex; align-items: center; gap: 0; overflow-x: auto; white-space: nowrap; scrollbar-width: none; min-height: 28px; }
-.ticker .wrap::-webkit-scrollbar { display: none; }
+.ticker .wrap { display: flex; align-items: center; white-space: nowrap; overflow: hidden; } /* the figures scroll in .tk-win */
 .ticker span { padding: 0 .9rem; border-right: 1px solid var(--line); line-height: 28px; }
 .ticker span:first-child { padding-left: 0; color: var(--accent); }
 .ticker span:last-child { border-right: 0; }
@@ -165,7 +164,6 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1rem 0; }
 @media (max-width: 939px) { .site-header .wrap:has(.hdr-near) { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "logo cmd near toggle" "nav nav nav nav"; } }
 @media (max-width: 640px) { .hdr-near { justify-content: center; min-width: 2.75rem; } .hdr-near span, .wrap:has(.hdr-near) .theme-toggle span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
 .site-header { background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 30; }
-.site-header .wrap { display: flex; align-items: center; gap: .5rem 1.25rem; min-height: 52px; flex-wrap: wrap; }
 /* Site version watermark (scripts/stamp.mjs, core.js setupVersion): big faint type behind the nav links (their
    grid area, sized to it with cqw), never clickable or focusable; warning tint when page and script builds differ. */
 .site-header .wrap { position: relative; isolation: isolate; }
@@ -243,13 +241,12 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1rem 0; }
 .searchbar input:focus { border-color: var(--accent); }
 .searchbar .btn { border-radius: 0 var(--radius) var(--radius) 0; }
 input:focus-visible, .btn:focus-visible, a:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.cmd input:focus-visible { outline: 0; }
 .btn:focus-visible { outline-color: var(--focus-on-accent); }
 select { font: .8rem var(--mono); padding: .45rem .6rem; border-radius: var(--radius); border: 1px solid var(--line-2); background: var(--inset); color: var(--text); max-width: 100%; }
 label { font: 600 .72rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }
 
 /* ---------- layout pieces */
-main { padding: 1.5rem 0; min-height: 50vh; }
+main { padding: 1.5rem 0; }
 main > h1 { margin-bottom: .6rem; }
 .lede { color: var(--text-2); max-width: 52rem; }
 .hero { border-bottom: 1px solid var(--line); padding: 2.75rem 0 2.5rem;
@@ -296,7 +293,7 @@ main > h1 { margin-bottom: .6rem; }
 .tile { background: var(--surface); padding: .8rem .9rem; min-width: 0; }
 .tile .label { font: 600 .68rem var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--text-2); }
 .tile .value { font: 600 1.7rem/1.25 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--text); }
-.tile .note { font-size: .76rem; color: var(--text-2); }
+.tile .note { color: var(--text-2); }
 .src { font-size: .78rem; color: var(--text-2); margin: .75rem 0 0; }
 .crumbs { font: 500 .72rem var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); margin-bottom: .9rem; }
 .crumbs a { color: var(--text-2); text-decoration: none; }
@@ -512,7 +509,7 @@ a.chip, button.chip { display: inline-flex; align-items: center; min-height: 24p
 /* ---- Header layout (WS6): fixed heights per width, so the space can be reserved before core.js
    injects the ticker and header (no layout shift), and a one-row nav that scrolls sideways when it does not fit. ---- */
 :root { --ticker-h: 29px; --hdr-row: 3.25rem; --hdr-nav: 0rem; --hdr-h: calc(var(--hdr-row) + var(--hdr-nav) + 1px); }
-.ticker .wrap { height: 28px; min-height: 0; }
+.ticker .wrap { height: 28px; }
 .site-header .wrap { display: grid; grid-template-columns: auto minmax(0, auto) minmax(min-content, 1fr) auto; grid-template-areas: "logo nav cmd toggle"; grid-template-rows: var(--hdr-row); align-items: center; column-gap: 1.25rem; row-gap: 0; min-height: 0; padding-top: 0; padding-bottom: 0; }
 .site-header .logo { grid-area: logo; }
 .site-header .site-nav { grid-area: nav; margin: 0; align-self: stretch; align-items: center; flex-wrap: nowrap; }
@@ -560,12 +557,11 @@ body.consent-open main { padding-bottom: 7rem; }
    What changed is the order: one grid and spacing, thin rules, quote-box tiles with up/down moves against
    the national figure, a one-row phone header, key columns only on phones, readable sans for post text. ---- */
 /* Ticker band: a fixed live label, then a slow scroll of figures that loops (the copy is aria-hidden). */
-.ticker .wrap { display: flex; overflow: hidden; }
 .ticker .tk-live { flex: none; padding-right: .9rem; border-right: 1px solid var(--line); color: var(--accent); }
 .ticker .tk-win { flex: 1; min-width: 0; overflow: hidden; }
 /* It moves from the first paint (owner 2026-12-17): this keyframe over the two copies, until edge-act.js crawl()
    takes over on the first interaction from the same spot (px-measured, copies to cover the window). */
-.ticker .tk-track { display: inline-flex; white-space: nowrap; will-change: transform; animation: tk 260s linear infinite; }
+.ticker .tk-track { display: inline-flex; white-space: nowrap; animation: tk 260s linear infinite; }
 @keyframes tk { to { transform: translateX(-50%); } }
 .ticker .tk-dup { display: inline-flex; }
 .ticker .tk-track span:first-child { padding-left: .9rem; color: inherit; }
