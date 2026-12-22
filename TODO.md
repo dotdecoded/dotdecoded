@@ -5,6 +5,7 @@ The short checklist. Features, their data and the book's warnings are in docs/RO
 commit, and new work gets an item here before it starts. Updated 2026-12-16.
 
 ## Work in progress (helpers' branches; each is ticked here with its date when the coordinator merges it)
+- [ ] `quizbuffet-link` (owner 2026-12-21: link the two sites both ways): footer line "Studying for your CDL? Free CDL practice test at QuizBuffet." and one sentence in the driver advice of every CDL school post to QuizBuffet's CDL Class A practice test (`QB_CDL` in footer.js, utm_source=dotdecoded, utm_campaign=sister_site). QuizBuffet links back from its side tab and its CDL Class A page (to /us/cdl-schools/).
 - [x] (2026-12-18) `security-roadmap` (owner 2026-12-18: "a road map for cyber test"): docs/SECURITY.md (threat model, every area with risk, protection, check and status, test roadmap), `scripts/security-check.mjs` (offline over the built site, workflows and `assets/js`; `--live` headers report) with `scripts/tests/security-check.test.mjs`, non-blocking step in `deploy.yml`. Fixed: school links and the registry link http(s) only (F1), one-shot data job read-only (F2), About page sources https only (F3), watchlist import keeps only snapshot fields (F4)
   - [ ] G1: no CSP or framing protection (GitHub Pages sends no custom headers): build hashes for the inline scripts, then a meta CSP or Cloudflare response headers (docs/SECURITY.md section 3)
   - [ ] Make the deploy's security check blocking (drop `continue-on-error`) after a few clean deploys

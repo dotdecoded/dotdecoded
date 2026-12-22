@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STATE_NAMES } from '../assets/js/states.js';
-import { footerHtml } from '../assets/js/footer.js';
+import { footerHtml, QB_CDL } from '../assets/js/footer.js';
 import { SOURCE, sourceText, LOGO, MEANING } from '../assets/js/source.js';
 import { stampSite } from './stamp.mjs';
 import { writeStubs } from './legacy-stubs.mjs';
@@ -1143,6 +1143,7 @@ function schoolAdvice(where, s, { cities = 0, travel = 0, priv = 0, city = null,
     national ? 'You can train in one state and take the skills test in another.' : city ? `You can also train elsewhere in ${esc(city)} or in another state and test there.` : cities >= 3 ? `Schools sit in ${plural(cities, 'city', 'cities')}; you can also train in a neighboring state and test there.` : 'You can also train in a neighboring state and test there.',
     travel ? `${plural(travel, 'trainer comes', 'trainers come')} to you instead of teaching at a fixed site.` : '',
     `Ask your state workforce office about funding, and ask carriers about paid training. Before your test, <a href="https://tpr.fmcsa.dot.gov/Check">check that your school reported your training</a>.`,
+    `For the written knowledge tests (general knowledge, air brakes, combination vehicles), our sister site QuizBuffet has a <a href="${QB_CDL}">free CDL Class A practice test</a>.`,
   ];
   const hirer = [
     priv ? `${int(priv)} more locations${national ? ' nationwide' : ` in ${W}`} train only their own people. If you run a fleet or a school district, you can register your own program too.` : 'If you run a fleet or a school district, you can register your own training program on the registry.',
