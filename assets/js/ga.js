@@ -17,6 +17,22 @@ const END = 'https://www.google-analytics.com/g/collect';
 const SES = 'ga_' + TID.slice(2);
 const HALF_HOUR = 18e5;
 const ASKED = /^(Europe\/|Atlantic\/(Reykjavik|Canary|Madeira|Azores|Faroe)|Arctic\/|Asia\/(Nicosia|Famagusta))/;
+// Owner switch (owner 2026-12-25, CLAUDE.md "Owner switch (GA4)"): `?owner-gradi-7429` on any page saves localStorage
+// `owner-gradi-7429` = '1' and from then on this browser sends nothing (no hit, no cookie); `?owner-gradi-7429=off`
+// removes it. Hits also go out only on the live host (dotdecoded.com, www.dotdecoded.com), never on localhost or a
+// copy, unless localStorage `ga-local` = '1' (browser tests that want hits). Checked once, before any hit.
+const OWNER = 'owner-gradi-7429';
+const LIVE = /^(www\.)?dotdecoded\.com$/.test(location.hostname);
+/** True when this page must send nothing: the owner's own browser, or not the live site. Never throws. */
+export function gaOff() {
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.has(OWNER)) { if (q.get(OWNER) === 'off') localStorage.removeItem(OWNER); else localStorage.setItem(OWNER, '1'); }
+    if (localStorage.getItem(OWNER) === '1') return true;
+    return !LIVE && localStorage.getItem('ga-local') !== '1';
+  } catch { return !LIVE; }
+}
+const OFF = gaOff();
 const P = Math.floor(Math.random() * 2147483647); // page load id
 const host = location.hostname;
 const DOMAIN = /(^|\.)dotdecoded\.com$/.test(host) ? ';domain=dotdecoded.com' : '';
@@ -63,6 +79,7 @@ function hit(en, params, first) {
 
 /** Sends one GA4 event (or keeps it until the visitor answers the banner). Never throws. */
 export function send(en, params) {
+  if (OFF) return;
   try {
     if (consent === 'granted') hit(en, params, en === 'page_view' && !n);
     else if (consent === 'ask') queue.push([en, params]);
