@@ -7,7 +7,8 @@
  * part-<id>.json (sha256, bytes, fetch times). A part is done when both assets are there. The cycle's
  * settings (anchor, deadline) are written once, in the release notes, when the cycle starts.
  *
- * Times are UTC. Defaults (owner decision 2026-12-16): weekly window from Saturday 00:00 to Tuesday 06:00;
+ * Times are UTC. Defaults (owner decision 2026-12-30, was Saturday 00:00 to Tuesday 06:00): weekly window from
+ * Wednesday 17:00 (12 pm Eastern in winter, 1 pm in summer) to Saturday 23:00;
  * New Year window January 1 00:00 to January 3 00:00 (it wins over a weekly window on those days).
  */
 import { STATE_NAMES } from '../assets/js/states.js';
@@ -32,8 +33,9 @@ const ymd = (d) => d.toISOString().slice(0, 10).replace(/-/g, '');
 const midnight = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 
 export const DEFAULTS = {
-  weekStartDow: 6,     // Saturday
-  weekHours: 78,       // Saturday 00:00 + 78 h = Tuesday 06:00 (the deadline)
+  weekStartDow: 3,     // Wednesday
+  weekStartHour: 17,   // 17:00 UTC = 12 pm Eastern (standard time; 1 pm during daylight time)
+  weekHours: 78,       // Wednesday 17:00 + 78 h = Saturday 23:00 (the deadline)
   newYearHours: 48,    // January 1 00:00 + 48 h = January 3 00:00
   reportHours: 6,      // after a deadline, runs this long still report on the cycle (then: outside any window)
 };
@@ -48,9 +50,10 @@ export function cycleAt(now, o = DEFAULTS) {
   const ny = new Date(Date.UTC(new Date(t).getUTCFullYear(), 0, 1));
   const nyEnd = +ny + o.newYearHours * 36e5;
   if (t >= +ny && t < nyEnd) return { id: `ny-${ny.getUTCFullYear()}`, kind: 'newyear', start: ny, deadline: new Date(nyEnd), expired: false };
-  const day = midnight(new Date(t));
+  const h = (o.weekStartHour || 0) * 36e5;
+  const day = midnight(new Date(t - h));
   const back = (day.getUTCDay() - o.weekStartDow + 7) % 7;
-  const start = new Date(+day - back * DAY);
+  const start = new Date(+day - back * DAY + h);
   const deadline = new Date(+start + o.weekHours * 36e5);
   const weekly = { id: `wk-${ymd(start)}`, kind: 'weekly', start, deadline };
   if (t < +deadline) return { ...weekly, expired: false };
@@ -133,7 +136,7 @@ export function assign(todo, shards, perShard) {
 export function runSettings(kind, env = {}) {
   const n = (k, d) => (Number(env[k]) > 0 ? Number(env[k]) : d);
   if (kind === 'newyear') return { shards: n('STAGE_NY_PARALLEL', 4), perShard: n('STAGE_NY_PARTS', 10), budgetMin: n('STAGE_NY_BUDGET_MIN', 15) };
-  return { shards: n('STAGE_PARALLEL', 1), perShard: n('STAGE_PARTS', 6), budgetMin: n('STAGE_BUDGET_MIN', 40) };
+  return { shards: n('STAGE_PARALLEL', 4), perShard: n('STAGE_PARTS', 6), budgetMin: n('STAGE_BUDGET_MIN', 40) };
 }
 
 /**

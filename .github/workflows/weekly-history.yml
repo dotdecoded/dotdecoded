@@ -9,14 +9,14 @@
 #   3. When a new week was saved: runs deploy.yml, which checks the data site serves the same release first
 #      (data site first, then this site; see deploy.yml and CLAUDE.md "Build pipeline and deploy").
 #
-# Fresh data comes from weekly-data.yml (Mondays and January 1), which publishes the data-* release and then
-# dispatches this workflow with that tag and deploy=false (it deploys the sites itself). The Tuesday schedule is
+# Fresh data comes from weekly-data.yml (the Wednesday to Saturday window and January 1), which publishes the data-* release and then
+# dispatches this workflow with that tag and deploy=false (it deploys the sites itself). The Sunday schedule is
 # the safety net: when the week is already saved it commits nothing and deploys nothing.
 name: Weekly history
 
 on:
   schedule:
-    - cron: '0 11 * * 2' # Tuesdays 11:00 UTC, after the weekend FMCSA refresh and a Monday data release
+    - cron: '0 11 * * 0' # Sundays 11:00 UTC, after the Saturday 23:00 data deadline
   workflow_dispatch:
     inputs:
       tag:

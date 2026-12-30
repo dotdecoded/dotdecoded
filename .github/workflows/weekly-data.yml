@@ -12,9 +12,9 @@
 #     SODA_APP_TOKEN secret is set; by hand: -f mode=oneshot.
 #
 # When (UTC). Exactly one scheduled path publishes per window; a run with nothing to do ends in seconds.
-#   - Weekly window Saturday 00:00 to Tuesday 06:00, hourly at :17. The first run starts the cycle (its moment is
+#   - Weekly window Wednesday 17:00 (12 pm Eastern) to Saturday 23:00, hourly at :17 (owner 2026-12-30). The first run starts the cycle (its moment is
 #     the data date, meta.builtAt), later runs fetch more parts, the run that completes it publishes. A week whose
-#     ISO week already has a data release is skipped (history keeps one file per ISO week). The 06:17 Tuesday run
+#     ISO week already has a data release is skipped (history keeps one file per ISO week). The 23:17 Saturday run
 #     fails loudly if the week was not published by the deadline; the previous release then stays live.
 #   - New Year window January 1 00:00 to January 3 00:00, every 20 minutes with 4 parallel fetch jobs, so the
 #     data dated January 1 (every "(YEAR)" title flips with it) is published on New Year's Day.
@@ -30,8 +30,9 @@ name: Weekly data
 
 on:
   schedule:
-    - cron: '17 * * * 6,0,1'    # Saturday, Sunday, Monday hourly: the weekly window
-    - cron: '17 0-6 * * 2'      # Tuesday up to the 06:00 deadline, plus the 06:17 run that reports a missed week
+    - cron: '17 17-23 * * 3'    # Wednesday from 17:00 UTC (12 pm Eastern, 1 pm in summer): the weekly window opens
+    - cron: '17 * * * 4,5'      # Thursday, Friday hourly
+    - cron: '17 0-23 * * 6'     # Saturday up to the 23:00 deadline, plus the 23:17 run that reports a missed week
     - cron: '3,23,43 * 1,2 1 *' # January 1 and 2, every 20 minutes: the New Year window
     - cron: '17 0 3 1 *'        # January 3: reports a missed New Year cycle
   workflow_dispatch:
