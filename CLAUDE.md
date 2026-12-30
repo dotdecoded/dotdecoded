@@ -377,6 +377,10 @@ GitHub Pages serves `/assets/` with a 4 hour max-age and the file names carry no
 - Size (2026-12-16): main site about 130 MB by the deploy check's byte count (129.6 MB after the blog layer, ~3,900 posts; it was 920 MB with data/), data site 795 MB. GitHub Pages: 1 GB per site, ~100 GB/month bandwidth (soft) per site.
 
 ## Staged weekly data (since 2026-12-16, owner decision)
+- **2026-12-30:** cycle `wk-20261226` missed its deadline with 15 of 114 parts (no `SODA_APP_TOKEN`: every state part
+  sat on Socrata 429/503 for 6 min; GitHub also ran only about 13 of the 78 hourly crons). Owner decision: no Socrata
+  account or token. Scheduled weekly runs now use 4 fetch jobs (`STAGE_PARALLEL` default 4, was 1), like the hand runs
+  that built the first releases. To catch up a missed week, start hand runs with `-f mode=staged -f parallel=4`.
 Why: anonymous Socrata calls from GitHub's shared runner IPs get throttled for long spells (dry run 49874850802 died at
 CA; 49878427939 sat on 429/503 at AZ for 15 minutes and gave up). Short runs on fresh runners spread that out.
 - **Parts** (`scripts/stage-lib.mjs` `partIds`, 114): `global` (national averages, OOS orders, dataset dates, pending
@@ -418,7 +422,7 @@ CA; 49878427939 sat on 429/503 at AZ for 15 minutes and gave up). Short runs on 
   fetched in the new year only.
 - **By hand and faster**: `gh workflow run weekly-data.yml -R dotdecoded/dotdecoded -f mode=staged -f parallel=4`
   runs 4 fetch jobs at once (each its own runner and IP, so throttling hits them separately; scheduled weekly runs
-  use 1, New Year 4). Run it again to fetch more parts: each run takes up to `STAGE_PARTS` (6) parts per job and
+  use 4 since 2026-12-30, New Year 4). Run it again to fetch more parts: each run takes up to `STAGE_PARTS` (6) parts per job and
   stops starting parts after `STAGE_BUDGET_MIN` (40). The run that completes the set assembles and publishes (add
   `-f publish=false` for a dry run). Outside a window a hand run works on its own cycle `man-YYYYMMDD` (release
   `stage-man-YYYYMMDD`, data date = its first run, deadline a week later), skipped once a `data-*` release dated
